@@ -1354,3 +1354,7 @@ body.role-ga .aa-fab{display:none!important}
 @media (max-width:380px){.qa-grid{grid-template-columns:1fr}}.aa-head .grow,.qa-ht{flex:1 1 auto}
 .qa-ul{margin:0;padding:0;list-style:none;display:grid;gap:3px}
 .qa-ul li{padding-left:12px;position:relative}.qa-ul li::before{content:"•";position:absolute;left:0;color:var(--muted)}
+
+/* notices lighter (v4.60.0): the bell list draws 50 rows at a time */
+.ntf-more{margin:6px 4px 2px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--accent);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.ntf-more:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}

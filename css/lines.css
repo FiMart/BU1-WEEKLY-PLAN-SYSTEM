@@ -66,7 +66,7 @@
   .line-tabs.slim .lt{padding:9px 6px}
 }
 
-/* plan form: สายงาน as three picture buttons (Flow Meter · Instrument · ทั้งสองสาย) */
+/* plan form: สายงาน as three picture tick buttons (Flow Meter · Instrument · On-Site), several may be on */
 .seg.line-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;background:none;border:0;justify-self:stretch}
 .line-seg .ls-ico,.line-seg .ls-t{padding:0;font-weight:inherit;box-shadow:none}
 .line-seg label{--lc:var(--accent);position:relative;min-width:0}
@@ -336,3 +336,9 @@
 /* the plan drawer of a plan with Weekly plan calibration / instrument rows: wide enough for the sheet (user, 7 Oct 2026) */
 #dlg.wide.sheets{width:min(1240px,100vw);width:min(1240px,calc(100 * var(--vw,1vw)))}
 #dlg.sheets .dv-cal .cal-scroll,#dlg.sheets .dv-cal .iw-scroll{max-width:100%}
+/* สายงาน ticked in ข้อมูลหลัก › หัวข้องาน (v4.54.0): small tick chips Flow Meter · Instrument · On-Site */
+.ln-chk{display:inline-flex;flex-wrap:wrap;gap:4px}
+.ln-chk label{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:12px;cursor:pointer;white-space:nowrap}
+.ln-chk label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.ln-chk input{margin:0;width:14px;height:14px}
+.add-row .ln-chk{align-self:center}

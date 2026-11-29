@@ -48,18 +48,18 @@
         add("link", {
           rel: "icon",
           type: "image/svg+xml",
-          href: "assets/favicon.svg?v=4.52.2",
+          href: "assets/favicon.svg?v=4.63.0",
         });
         add("link", {
           rel: "icon",
           type: "image/png",
           sizes: "32x32",
-          href: "assets/favicon-32.png?v=4.52.2",
+          href: "assets/favicon-32.png?v=4.63.0",
         });
         add("link", {
           rel: "apple-touch-icon",
           sizes: "180x180",
-          href: "assets/apple-touch-icon.png?v=4.52.2",
+          href: "assets/apple-touch-icon.png?v=4.63.0",
         });
         add("meta", { name: "theme-color", content: "#0D46B5" });
       })();
@@ -86,7 +86,7 @@
       })();
     </script>
     <noscript
-      ><link rel="icon" type="image/png" href="assets/favicon-32.png?v=4.52.2"
+      ><link rel="icon" type="image/png" href="assets/favicon-32.png?v=4.63.0"
     /></noscript>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -109,6 +109,7 @@
     <link rel="stylesheet" href="css/plan-day.css" />
     <link rel="stylesheet" href="css/ncr.css" />
     <link rel="stylesheet" href="css/jobs.css" />
+    <link rel="stylesheet" href="css/lab.css" />
     <link rel="stylesheet" href="css/responsive.css" />
     <link rel="stylesheet" href="css/scale.css" />
     <link rel="stylesheet" href="css/type.css" />
@@ -133,7 +134,7 @@
         <span class="sb-mark">BU1</span
         ><span class="org-chip"
           ><img
-            src="assets/flowlab-logo.png?v=4.52.2"
+            src="assets/flowlab-logo.png?v=4.63.0"
             alt="FLOWLAB &amp; SERVICE"
             width="480"
             height="240" /></span
@@ -260,6 +261,17 @@
               d="m8 8.5 1.4 1.4L12 7.3M8 13.5l1.4 1.4L12 12.3M14 9h3M14 14h3M8 18h9"
             /></svg
           ><span>Check Sheet</span><b class="nav-badge" id="csBadge" hidden></b>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-view="lab"
+          title="Lab · บอร์ดเครื่องใน Lab · กำหนดส่ง Report · เครื่องมือมาตรฐาน"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9.5 3.5h5M10.5 3.5v6L5.2 18.2A1.6 1.6 0 0 0 6.6 20.5h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 9.5v-6" />
+            <path d="M7.8 14.5h8.4" /></svg
+          ><span>Lab</span><b class="nav-badge" id="labBadge" hidden></b>
         </button>
         <div class="sb-grp" role="presentation">ติดตาม / รายงาน</div>
         <button
@@ -478,7 +490,7 @@
           data-action="about"
           title="เกี่ยวกับระบบ · ประวัติเวอร์ชัน"
         >
-          v4.52.2 · BU1 Lab
+          v4.63.0 · BU1 Lab
         </button>
       </div>
     </aside>
@@ -492,7 +504,7 @@
         <span class="sb-mark">BU1</span
         ><span class="org-chip"
           ><img
-            src="assets/flowlab-logo.png?v=4.52.2"
+            src="assets/flowlab-logo.png?v=4.63.0"
             alt="FLOWLAB &amp; SERVICE"
             width="480"
             height="240" /></span
@@ -631,6 +643,10 @@
           <rect x="4" y="3.5" width="16" height="17" rx="2.2" />
           <path d="M8 8.5h8M8 12h8M8 15.5h5" /></svg
         >Booking
+      </button>
+      <button type="button" data-view="lab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.5h5M10.5 3.5v6L5.2 18.2A1.6 1.6 0 0 0 6.6 20.5h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 9.5v-6" /><path d="M7.8 14.5h8.4" /></svg
+        >Lab
       </button>
       <button type="button" data-view="odoc">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -1099,7 +1115,7 @@
                 <div
                   class="seg line-seg"
                   id="f-line"
-                  role="radiogroup"
+                  role="group"
                   aria-labelledby="lblLine"
                 ></div>
               </div>
@@ -1322,6 +1338,12 @@
                   hidden
                 ></button>
               </div>
+
+              <div class="fl"
+                ><b>เครื่องมือมาตรฐาน</b
+                ><small>ที่ใช้ในงานนี้ · หมดอายุก่อนวันงานจะขึ้นเตือน</small></div
+              >
+              <div class="fv" id="f-stdBox"></div>
 
               <div class="fl fl-full" id="lblTr">
                 <b>วิธีเดินทาง</b
@@ -2172,7 +2194,7 @@
         <div class="auth-brand">
           <span class="org-chip"
             ><img
-              src="assets/flowlab-logo.png?v=4.52.2"
+              src="assets/flowlab-logo.png?v=4.63.0"
               alt="FLOWLAB &amp; SERVICE"
               width="480"
               height="240" /></span
@@ -2219,7 +2241,7 @@
           <div class="auth-brand mobile">
             <span class="org-chip"
               ><img
-                src="assets/flowlab-logo.png?v=4.52.2"
+                src="assets/flowlab-logo.png?v=4.63.0"
                 alt="FLOWLAB &amp; SERVICE"
                 width="480"
                 height="240" /></span
@@ -2566,6 +2588,8 @@
     <script src="js/features/iso.js"></script>
     <script src="js/features/ncr.js"></script>
     <script src="js/features/jobs.js"></script>
+    <script src="js/features/mp-jobs.js"></script>
+    <script src="js/features/lab.js"></script>
     <script src="js/features/checksheets.js"></script>
     <script src="js/features/onsite-docs.js"></script>
     <script src="js/features/morning-report.js"></script>

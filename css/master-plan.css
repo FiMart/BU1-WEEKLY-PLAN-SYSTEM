@@ -206,3 +206,47 @@
 .mp-delbtn:disabled{opacity:.5;cursor:not-allowed}
 /* empty month: the icon in the open tab's colour */
 #mpBody .empty-ico{background:color-mix(in srgb,var(--lc) 12%,var(--surface));color:var(--lc)}
+
+/* Request No. head rows + meters 1.1, 1.2 … (v4.58.0, user: "ให้โชว์ Request No. เป็น แถวที่ 1 ก่อนแล้ว JB-xxx-xxxx ให้เป็น 1.1 1.2"):
+   the head row holds the Request No.; inside a group the same column shows each meter's JOB No. */
+.mp-tbl .no{width:84px;min-width:84px;max-width:84px}
+.mp-tbl .rq{left:84px;width:148px;min-width:148px;max-width:148px}
+.mp-tbl:not(.ins) .tg{left:232px}
+.mp-tbl td.no span{min-width:30px;text-align:left}
+.mp-tbl tr.mp-grp>td{background:color-mix(in srgb,var(--lc,#0b8fd6) 11%,var(--surface));border-top:2px solid color-mix(in srgb,var(--lc,#0b8fd6) 50%,var(--line));height:28px}
+.mp-tbl tr.mp-grp>td.no{color:var(--ink);font-weight:700}
+.mp-tbl tr.mp-grp>td.rq{font-weight:700;color:var(--ink);padding:0 6px}
+.mp-tbl.ed tr.mp-grp>td.rq{padding:0}
+#view .mp-tbl tr.mp-grp .rq .mp-in{font-weight:700;color:var(--ink)}
+.mp-tbl td.mp-gsum{padding:0 10px;text-align:left;color:var(--ink-2);font-size:12px;white-space:nowrap}
+.mp-tbl td.mp-gsum span{position:sticky;left:240px;display:inline-block}
+.mp-tbl tr.mp-grp:hover .mp-plus{opacity:1}
+.mp-tbl tr.mp-grp:hover>td{filter:none}
+.mp-tbl tr.mp-row.sub>td.rq{box-shadow:inset 3px 0 0 color-mix(in srgb,var(--lc,#0b8fd6) 60%,transparent)}
+#view .mp-tbl tr.mp-row.sub td.jn .mp-in{padding-left:12px;font-size:11.5px}
+.mp-tbl tr.mp-row.sub td.jn{padding-left:12px;font-size:11.5px}
+.mp-tbl.ed tr.mp-row.sub td.jn{padding-left:0}
+
+/* Cal อย่างเดียว / ไปหน้างาน per Request No. (v4.59.0): head-row choice, Weekly Plan check, filter chips */
+.mp-tbl td.mp-gsum .mp-gin{display:inline-flex;align-items:center;gap:8px}
+#view .mp-tbl select.mp-svc{height:24px;min-height:0;padding:0 24px 0 8px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background-color:var(--surface);color:var(--ink);width:auto}
+#view .mp-tbl select.mp-svc.cal{border-color:#0b8fd6;color:#0b6fae;background-color:color-mix(in srgb,#0b8fd6 10%,var(--surface))}
+#view .mp-tbl select.mp-svc.site{border-color:#c2410c;color:#b13c0a;background-color:color-mix(in srgb,#f97316 12%,var(--surface))}
+#view .mp-tbl select.mp-svc.mix{border-style:dashed}
+.mp-svcb{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.mp-svcb.cal{background:color-mix(in srgb,#0b8fd6 14%,var(--surface));color:#0b6fae}
+.mp-svcb.site{background:color-mix(in srgb,#f97316 16%,var(--surface));color:#b13c0a}
+.mp-wp{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid transparent;font-family:inherit;line-height:1.5}
+.mp-wp.ok{background:color-mix(in srgb,#16a34a 13%,var(--surface));color:var(--good-ink,#15803d)}
+.mp-wp.bad{background:color-mix(in srgb,#dc2626 12%,var(--surface));color:#b91c1c;border-color:color-mix(in srgb,#dc2626 35%,transparent)}
+button.mp-wp.bad{cursor:pointer}button.mp-wp.bad:hover{background:color-mix(in srgb,#dc2626 20%,var(--surface))}
+:root[data-theme="dark"] .mp-svcb.cal,:root[data-theme="dark"] #view .mp-tbl select.mp-svc.cal{color:#7cc4f5}
+:root[data-theme="dark"] .mp-svcb.site,:root[data-theme="dark"] #view .mp-tbl select.mp-svc.site,:root[data-theme="dark"] .mp-wp.bad{color:#fdba74}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .mp-svcb.cal,:root:not([data-theme="light"]) #view .mp-tbl select.mp-svc.cal{color:#7cc4f5}
+  :root:not([data-theme="light"]) .mp-svcb.site,:root:not([data-theme="light"]) #view .mp-tbl select.mp-svc.site,:root:not([data-theme="light"]) .mp-wp.bad{color:#fdba74}}
+.mp-svcf{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}
+.mp-svcf button{font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.mp-svcf button[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.mp-svcf button.cal[aria-pressed="true"]{background:#0b8fd6;border-color:#0b8fd6;color:#fff}
+.mp-svcf button.site[aria-pressed="true"]{background:#c2410c;border-color:#c2410c;color:#fff}
+.mp-card-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

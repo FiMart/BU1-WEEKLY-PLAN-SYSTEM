@@ -1,0 +1,68 @@
+/* BU1 Weekly Plan · Lab page (js/features/lab.js, v4.63.0): board of meters in the lab, report due list, standards register; plan form picker */
+.lb{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.lb>.panel{grid-column:1/-1;min-width:0;grid-template-columns:minmax(0,1fr)}/* .span-12 would make 12 implicit columns here; the board scrolls inside */
+.lb>.panel>*{min-width:0;max-width:100%}
+.lb .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.lb-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.lb-tabs button{font:inherit;font-weight:600;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.lb-tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.lb-n{display:inline-block;min-width:18px;padding:0 6px;border-radius:999px;background:var(--warn);color:#1a1300;font-size:11px;line-height:18px;text-align:center}
+.lb-n.bad{background:var(--crit,#d03b3b);color:#fff}
+.lb-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.lb-tools input[type="search"]{flex:1 1 240px;min-width:0}
+.lb-chips{display:inline-flex;flex-wrap:wrap;gap:4px}
+.lb-chips button{font:inherit;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.lb-chips button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.lb-all{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-2)}
+.lb-set{display:inline-flex;gap:5px;align-items:center;font-weight:600;color:var(--ink)}.lb-set input{width:64px;min-height:0;height:28px;padding:0 6px}
+
+/* the board: one column per stage, scrolls sideways on small screens */
+.lb-board{display:grid;grid-template-columns:repeat(7,minmax(190px,1fr));gap:8px;overflow-x:auto;padding-bottom:6px}
+.lb-col{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:180px;min-width:0}
+.lb-col>header{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12.5px}
+.lb-col>header span{min-width:22px;padding:0 7px;border-radius:999px;background:var(--surface);border:1px solid var(--line);text-align:center;font:600 11.5px/20px var(--f-mono)}
+.lb-col.done{opacity:.85}
+.lb-cards{display:grid;gap:6px;padding:8px;align-content:start}
+.lb-empty{margin:6px 0;text-align:center;color:var(--muted)}
+.lb-card{background:var(--surface);border:1px solid var(--line);border-left:4px solid #0b8fd6;border-radius:9px;padding:7px 9px;display:grid;gap:3px;font-size:12.5px;min-width:0}
+.lb-card.ins{border-left-color:#b0479a}
+.lb-ch{display:flex;justify-content:space-between;gap:6px;align-items:center}.lb-ch b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-cm,.lb-cc{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lb-cc .lnk{font:inherit;font-weight:600}
+.lb-stay{flex:none;padding:0 7px;border-radius:999px;font:600 11px/18px var(--f-mono);background:var(--surface-2);border:1px solid var(--line);color:var(--ink-2)}
+.lb-stay.warn{background:color-mix(in srgb,var(--warn) 22%,var(--surface));border-color:var(--warn);color:#7a5200}
+.lb-stay.crit{background:color-mix(in srgb,#d03b3b 16%,var(--surface));border-color:#d03b3b;color:#b42323}
+.lb-stay.ok{background:color-mix(in srgb,#0ca30c 14%,var(--surface));border-color:#0ca30c;color:#0b6b0b}
+.lb-rep{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.lb-rep small{color:var(--muted)}
+.lb-ca{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:3px}.lb-ca .btn.sm{min-height:0;height:28px;padding:0 10px;font-size:12px}
+.lb-qc{font:600 11.5px/24px var(--f-mono);padding:0 8px;border-radius:7px;border:1px solid var(--line);background:var(--surface-2);color:var(--accent);cursor:pointer}
+.lb-qc.add{color:var(--ink-2);border-style:dashed;font-family:inherit}
+.lb-tab td .sub{display:block;color:var(--muted);font-size:12px}.lb-tab .sub.bad{color:#b42323;font-weight:600}
+:root[data-theme="dark"] .lb-stay.warn{color:#ffd27a}:root[data-theme="dark"] .lb-stay.crit{color:#ff9b9b}:root[data-theme="dark"] .lb-stay.ok{color:#8fe08f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .lb-stay.warn{color:#ffd27a}:root:not([data-theme="light"]) .lb-stay.crit{color:#ff9b9b}:root:not([data-theme="light"]) .lb-stay.ok{color:#8fe08f}}
+
+/* standards: state chip, register rows, dialog */
+.std-st{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+.std-st.ok{background:color-mix(in srgb,#0ca30c 14%,var(--surface));color:#0b6b0b}
+.std-st.warn{background:color-mix(in srgb,var(--warn) 24%,var(--surface));color:#7a5200}
+.std-st.bad{background:color-mix(in srgb,#d03b3b 16%,var(--surface));color:#b42323;border-color:color-mix(in srgb,#d03b3b 40%,transparent)}
+.std-st.muted{background:var(--surface-2);color:var(--muted)}
+.std-tab tr.off td{opacity:.55}
+.std-dlg{width:min(720px,calc(100vw - 24px));padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--ink)}
+.std-dlg::backdrop{background:rgba(6,14,27,.45)}
+.std-f>header,.std-f>footer{display:flex;align-items:center;gap:8px;padding:12px 16px}.std-f>header{border-bottom:1px solid var(--line)}.std-f>footer{border-top:1px solid var(--line)}
+.std-f h2{margin:0;font-size:16px;flex:1}.std-f .grow{flex:1}
+.std-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:14px 16px}
+.std-g .field{display:grid;gap:4px;margin:0}.std-g .field>span{font-size:12.5px;font-weight:600;color:var(--ink-2)}.std-g .field.wide,.std-act{grid-column:1/-1}
+.std-act{display:flex;gap:8px;align-items:center;font-size:13px}
+.std-f .form-err{margin:0 16px 10px}
+@media (max-width:620px){.std-g{grid-template-columns:minmax(0,1fr)}}
+
+/* the plan form / plan view: standards used */
+.std-picked,.std-view{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px}.std-view{margin:0}
+.std-pk{display:inline-flex;align-items:center;gap:5px;padding:2px 4px 2px 10px;border-radius:999px;font-size:12.5px;border:1px solid var(--line);background:var(--surface-2)}
+.std-view .std-pk{padding-right:10px}
+.std-pk small{color:var(--muted)}.std-pk button{border:0;background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer;padding:0 4px}
+.std-pk.ok{border-color:color-mix(in srgb,#0ca30c 45%,var(--line))}.std-pk.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,var(--surface))}
+.std-pk.bad{border-color:#d03b3b;background:color-mix(in srgb,#d03b3b 12%,var(--surface));color:#b42323}
+.std-warn{margin:0 0 6px;padding:6px 10px;border-radius:9px;background:color-mix(in srgb,#d03b3b 10%,var(--surface));color:#b42323;font-size:12.5px;font-weight:600}
+#f-stdBox select{max-width:100%}

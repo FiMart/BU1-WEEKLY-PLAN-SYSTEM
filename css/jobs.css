@@ -211,3 +211,21 @@
   .air-t td:first-child{grid-row:span 3}
   .air-t th{white-space:normal}
 }
+/* ใบรับคำร้องที่มาจาก Master Plan / สาย Instrument (v4.55.0) */
+.jb-tab .jb-src{color:var(--accent)!important;font-weight:600}
+/* JOB No. of a meter (v4.56.0): input + ออกเลข button, the number in the card head, a short flash when issued */
+.jb-jobno{display:flex;gap:6px;align-items:center}.jb-jobno input{flex:1;min-width:0;text-transform:uppercase}
+.jb-ih .jb-jn{padding:1px 8px;border-radius:6px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));font-size:12px}
+input.jb-new{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 45%,transparent);transition:box-shadow .3s}
+/* Instrument meters in a request (v4.57.0): kind switch in the card head, an Instrument card tinted with the Instrument colour */
+.jb-kind{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line)}
+.jb-kind label{position:relative;cursor:pointer}
+.jb-kind input{position:absolute;opacity:0;pointer-events:none}
+.jb-kind span{display:block;padding:2px 10px;border-radius:999px;font:600 11.5px var(--f-body);color:var(--ink-2)}
+.jb-kind input:checked+span{background:var(--accent);color:var(--accent-ink)}
+.jb-item.ins .jb-kind input:checked+span{background:#b0479a;color:#fff}
+.jb-kind input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+.jb-item.ins{border-color:color-mix(in srgb,#b0479a 40%,var(--line))!important;background:color-mix(in srgb,#b0479a 5%,var(--surface))}
+.jb-addrow{display:flex;gap:8px;flex-wrap:wrap}
+/* เลขที่คำร้อง = PN (v4.58.0): a request without one yet */
+.jb-tab .jb-nopn{color:var(--warn);font-weight:700}
