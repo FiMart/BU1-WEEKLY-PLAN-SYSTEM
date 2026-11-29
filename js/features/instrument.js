@@ -72,7 +72,7 @@ function loadIns(v){insItems=insOf(v);renderInsForm();syncInsRows()}
 const insForSave=()=>insItems.map(x=>Object.assign({},x,...INS_FIELDS.map(f=>({[f]:insStr(x[f]).trim()})),
   {certs:x.certs.map(c=>Object.assign({},c,...INS_CERT_FIELDS.map(f=>({[f]:insStr(c[f]).trim()})))).filter(c=>INS_CERT_FIELDS.some(f=>c[f]))}))
   .filter(x=>INS_FIELDS.some(f=>x[f])||x.certs.length);
-function syncInsRows(){const on=curLine()==='ins'||insItems.length>0;document.querySelectorAll('#formFields .ins-row').forEach(el=>{el.hidden=!on})}
+function syncInsRows(){const on=lineList(curLine()).includes('ins')||insItems.length>0;document.querySelectorAll('#formFields .ins-row').forEach(el=>{el.hidden=!on})}
 function addIns(from){
   if(insItems.length>=INS_MAX){toast(`ใส่ได้ไม่เกิน ${INS_MAX} รายการต่อแผน`);return}
   const last=from||insItems[insItems.length-1];
@@ -160,7 +160,7 @@ function insWeekRows(tasks){
 }
 function insWeekHtml(list){/* list: as calWeekHtml */
   const force=!!list;const rows=insWeekRows(list||S.tasks.filter(planMatch));
-  if(!force&&S.line!=='ins'&&(S.line||!rows.length))return '';
+  if(!force&&!lineSel().includes('ins')&&(lineSel().length||!rows.length))return '';
   const s=insStats(rows.map(r=>r.x));
   return `<section class="cal-week ins-week" aria-label="Weekly plan instrument">
     <header class="cw-head"><div class="cw-title ins">${INS_ICON}<div><h2>Weekly plan instrument</h2><p>${esc(fmtShort(S.week))} – ${esc(fmtShort(addDays(S.week,6)))} ${be(addDays(S.week,6))} · รายการเครื่องมือ Instrument ในสัปดาห์นี้${S.canWrite&&rows.length?' · แก้ Remove / Cal / install, Actual และ Remark ในตารางได้ทันที':''}</p></div></div>

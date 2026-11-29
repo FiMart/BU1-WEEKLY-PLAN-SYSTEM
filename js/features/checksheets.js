@@ -60,7 +60,7 @@ const CS_FORMS={
       {id:'work',t:'งานที่ทำต่อ Tag',ok:1,table:{k:'items',min:3,cols:[['tag','Tag / SN',2],['product','Product',1],['type','Type',1],['size','Size',1],['cls','Class',1],['gasket','Gasket','sel',['','Customer','FLS']],
         ['dis','Disconnection','chk'],['ins','Installation','chk'],['torque','Test Torque','chk'],['zero','Set zero','chk'],['loop','Loop test','chk'],['linear','Input linear','chk'],['leak','Test leak','chk'],['hiab','Hiab (Ton)',1],['crane','Crane (Ton)',1],['other','Other',2]]}},
       {id:'result',t:'ผล / ปัญหาของงาน',ok:1,fields:[['remark','Remark','area'],['result','Result / Work Problem','area'],['additional','Additional','area']]},
-      {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab leader'],['customer','Customer'],['gov','Government',1]],need:['leader','customer']}]}
+      {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab'/* was "Flowlab leader" (user, 29 Nov 2026); key unchanged, saved signatures stay */],['customer','Customer'],['gov','Government',1]],need:['leader','customer']}]}
 };
 const CS_STATE={draft:{th:'กำลังทำ',c:'var(--warn)'},submitted:{th:'รออนุมัติ',c:'var(--accent)'},approved:{th:'อนุมัติแล้ว',c:'var(--good)'},rejected:{th:'ตีกลับแก้ไข',c:'var(--crit)'}};
 const csById=id=>S.checks.find(c=>c.id===id)||null;
@@ -352,45 +352,62 @@ async function csPrint(){const c=csEdit;if(!c)return;await qrReady();csOpenPrint
 async function csPdf(btn){const c=csEdit;if(!c)return;await qrReady();pdfExport([csPdfDoc(c)],`${c.no}_${CS_FORMS[c.form].code}.pdf`,btn)}
 const csPdfDoc=c=>({html:csPrintHtml(c),orient:'p',foot:`${CS_FORMS[c.form].code} · ${c.no}${c.planNo?' · '+c.planNo:''}`});
 function csPrintHtml(c){
-  const F=CS_FORMS[c.form];const box=b=>b?'☑':'☐';
-  const hv=([k,l,t,o])=>{const v=c.h[k];return `<tr><th>${esc(l)}</th><td>${t==='checks'?o.map(x=>`${box((v||[]).includes(x))} ${esc(x)}`).join(' &nbsp; '):t==='yn'?`${box(v==='yes')} Yes ${box(v==='no')} No`:t==='radio'?o.map(x=>`${box(v===x)} ${esc(x)}`).join(' &nbsp; '):t==='date'&&v?esc(fmtDay(v)):esc(v||'')}</td></tr>`};
+  /* v4.62.0 (user, 29 Nov 2026: every document as an A4 sheet in the middle of the screen, bigger text, balanced tables, equal boxes): the head
+     = print kit (QR · logo · form name · number box), the head fields two pairs a row (lists of choices / long text take the whole row),
+     every section a box with a title band (its confirm on the right), checklists two to a row, tables with columns weighted like the form
+     (tick columns narrow, their labels upright when there are many), equal signature boxes. FLS-F-122 keeps its paper layout (csDataBody). */
+  const F=CS_FORMS[c.form];const box=b=>b?'☑':'☐';const df=c.form==='data';
+  const val=([k,,t,o])=>{const v=c.h[k];return t==='checks'?o.map(x=>`<span class="op">${box((v||[]).includes(x))} ${esc(x)}</span>`).join(''):t==='yn'?`<span class="op">${box(v==='yes')} Yes</span><span class="op">${box(v==='no')} No</span>`:t==='radio'?o.map(x=>`<span class="op">${box(v===x)} ${esc(x)}</span>`).join(''):t==='date'&&v?esc(fmtDay(v)):esc(v||'')};
+  const wide=d=>d[2]==='checks'||d[2]==='radio'||d[2]==='area';
+  const kv=defs=>{const out=[];let row=[];const flush=()=>{if(!row.length)return;out.push(`<tr>${row.map(d=>`<th>${esc(d[1])}</th><td${row.length===1?' colspan="3"':''}>${val(d)||'&nbsp;'}</td>`).join('')}</tr>`);row=[]};
+    defs.forEach(d=>{if(wide(d)){flush();row=[d];flush()}else{row.push(d);if(row.length===2)flush()}});flush();return out.length?`<table class="pk-kv pt">${out.join('')}</table>`:''};
+  const item=(s,raw,i)=>{const it=csItemDef(raw);const v=c.v[csItemKey(s,i)];
+    return `<div class="iv"><span class="b">${it.t==='o'?'•':box(v===true||(v&&v.on))}</span><span>${esc(it.l)}${it.t==='o'?` · ${it.o.map(x=>`<span class="op">${box(v===x)} ${esc(x)}</span>`).join('')}`:''}${it.t==='val'?` : <b>${esc(v&&v.val||'')}</b>`:''}</span></div>`};
+  /* two equal columns, read down the left one first; the line between them sits in the middle of every box */
+  const items=s=>{const l=s.items||[];if(!l.length)return '';const h=Math.ceil(l.length/2);
+    return `<div class="it pt" style="grid-template-rows:repeat(${h},auto)">${l.map((raw,i)=>item(s,raw,i)).join('')}</div>`};
+  const tbl=T=>{if(!T)return '';const cols=T.cols;const tot=cols.reduce((a,[,,w])=>a+(w==='chk'?0:typeof w==='number'?w:1),0)||1;const up=cols.filter(x=>x[2]==='chk').length>3;
+    const th=([,l,w])=>w==='chk'?`<th class="ck">${up?`<span class="vt">${esc(l)}</span>`:esc(l)}</th>`:`<th style="width:${Math.round((typeof w==='number'?w:1)/tot*(up?72:94))}%">${esc(l)}</th>`;
+    return `${T.title?`<p class="tt pt">${esc(T.title)}</p>`:''}<table class="tb pt${cols.length>9?' many':''}"><thead><tr><th style="width:22px">#</th>${cols.map(th).join('')}</tr></thead><tbody>${csRows(c,T).map((r,ri)=>`<tr><td class="c">${ri+1}</td>${cols.map(([k,,w])=>`<td${w==='chk'?' class="c"':''}>${w==='chk'?box(r[k]):esc(r[k]||'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`};
+  const sigs=s=>(s.sign||[]).length?`<div class="pk-sig cs pt">${s.sign.map(([k,l,gov])=>{const g=(c.sig||{})[k];
+    return `<div><b>${esc(l)}${gov&&g&&g.kind?' · '+esc((CS_SIGN_GOV.find(x=>x[0]===g.kind)||[])[1]||''):''}</b><i>${g&&g.img?`<img src="${g.img}" alt="">`:''}</i><span>${g&&g.img?`${esc(g.name||'')} · ${esc(jbWhen(g.at))}`:'ชื่อ ............................ วันที่ ........ / ........ / ........'}</span></div>`}).join('')}</div>`:'';
   const sec=s=>{const st=(c.steps||{})[s.id];
-    const items=(s.items||[]).map((raw,i)=>{const it=csItemDef(raw);const v=c.v[csItemKey(s,i)];return `<tr><td>${it.t==='o'?it.o.map(x=>`${box(v===x)} ${esc(x)}`).join(' '):box(v===true||(v&&v.on))}</td><td>${esc(it.l)}${it.t==='val'?` : <b>${esc(v&&v.val||'')}</b>`:''}</td></tr>`}).join('');
-    const tbl=T=>!T?'':`${T.title?`<p><b>${esc(T.title)}</b></p>`:''}<table class="tb${T.cols.length>9?' many':''}"><tr><th>#</th>${T.cols.map(([,l])=>`<th>${esc(l)}</th>`).join('')}</tr>${csRows(c,T).map((r,ri)=>`<tr><td>${ri+1}</td>${T.cols.map(([k,,w])=>`<td>${w==='chk'?box(r[k]):esc(r[k]||'')}</td>`).join('')}</tr>`).join('')}</table>`;
-    const fl=(s.fields||[]).map(([k,l,t])=>`<tr><th>${esc(l)}</th><td>${t==='yn'?`${box(c.h[k]==='yes')} ใช่ ${box(c.h[k]==='no')} ไม่ใช่`:esc(c.h[k]||'')}</td></tr>`).join('');
-    const sg=(s.sign||[]).map(([k,l,gov])=>{const g=(c.sig||{})[k];return `<div class="sg"><b>${esc(l)}${gov&&g&&g.kind?' · '+esc((CS_SIGN_GOV.find(x=>x[0]===g.kind)||[])[1]||''):''}</b>${g&&g.img?`<img src="${g.img}"><span>${esc(g.name||'')} · ${esc(jbWhen(g.at))}</span>`:'<span class="ln"></span>'}</div>`}).join('');
-    return `<h2>${esc(s.t)}${st&&st.at?` <span class="ok">${st.res==='pass'?'QC Pass':st.res==='fail'?'QC Fail':'ยืนยันแล้ว'} · ${csWho(st.by)} · ${esc(jbWhen(st.at))}${st.note?' · '+esc(st.note):''}</span>`:''}</h2>
-      ${items?`<table class="it">${items}</table>`:''}${tbl(s.table)}${tbl(s.table2)}${fl?`<table>${fl}</table>`:''}${sg?`<div class="sgs">${sg}</div>`:''}`};
+    return `<div class="pk-sec${(s.table&&csRows(c,s.table).length>12)?' split':''}"><div class="pk-sh"><span>${esc(s.t)}</span>${st&&st.at?`<small class="okc">✓ ${st.res==='pass'?'QC Pass':st.res==='fail'?'QC Fail':'ยืนยันแล้ว'} · ${csWho(st.by)} · ${esc(jbWhen(st.at))}${st.note?' · '+esc(st.note):''}</small>`:''}</div>
+      ${items(s)}${tbl(s.table)}${tbl(s.table2)}${kv(s.fields||[])}${sigs(s)}</div>`};
   const st=CS_STATE[c.state]||CS_STATE.draft;
   /* QR on the head = a link that opens this sheet (js/features/qr.js); FLS-F-122 is laid out like the paper form */
-  const qr=qrBlock(qrLink('cs',c.id),[c.planNo,c.no]);const df=c.form==='data';
+  const qr=qrBlock(qrLink('cs',c.id),[c.planNo,c.no]);
   const head=df?`<div class="df-hd"><div class="df-qr">${qr||`<b>${esc(c.planNo||'')}</b><span>${esc(c.no)}</span>`}</div><h1>DATA FLOW METER CHECK SHEET</h1><div class="df-org">${orgLogo(34)}</div></div>`
-    :`<div class="hd"><div style="display:flex;gap:10px;align-items:center">${qr}${orgLogo(42)}<div><b>${esc(ORG_NAME)} · ${esc(DASH_ORG)}</b><h1>${esc(F.name)}</h1></div></div><p>${esc(c.no)} · Request No. ${esc(c.planNo||'—')}<br>สถานะ: ${esc(st.th)}</p></div>`;
-  const body=df?csDataBody(c):`<table>${F.head.map(hv).join('')}</table>${F.secs.map(sec).join('')}`;
-  const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>${esc(c.no)} · ${esc(F.code)}</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap">
-<style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:10.5px/1.45 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#0b1b33;margin:14px;max-width:188mm}
+    :pkHead({qr,org:esc(DASH_ORG),title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')],['สถานะ',esc(st.th)]]}});
+  const body=df?csDataBody(c):`<div class="pk-sec"><div class="pk-sh"><span>ข้อมูลทั่วไป</span></div>${kv(F.head)}</div>${F.secs.map(sec).join('')}`;
+  const appr=`<div class="pk-sec"><div class="pk-sh"><span>การอนุมัติ</span><small>${esc(st.th)}</small></div><table class="pk-kv"><tr><th>ส่งตรวจ</th><td>${c.submittedAt?`${csWho(c.submittedBy)} · ${esc(jbWhen(c.submittedAt))}`:'—'}</td><th>${c.state==='approved'?'อนุมัติโดย':'สถานะ'}</th><td>${c.state==='approved'?`<b>${csWho(c.approvedBy)}</b> · ${esc(jbWhen(c.approvedAt))}${c.approveNote?' · '+esc(c.approveNote):''}`:esc(st.th)}</td></tr></table></div>`;
+  const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.no)} · ${esc(F.code)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@600;700&display=swap">
+<style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:${df?10.5:11.5}px/1.45 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#0b1b33;margin:14px;max-width:188mm}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:10px;padding:8px 12px;background:#eef3fa;border-radius:8px}.bar button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:0;background:#1462d0;color:#fff;cursor:pointer}
-.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1462d0;padding-bottom:6px;margin-bottom:8px}.hd h1{font-size:16px;margin:0}.hd p{margin:0;text-align:right}
-table{border-collapse:collapse;width:100%;margin:4px 0 6px}th,td{border:1px solid #9fb0c8;padding:3px 6px;text-align:left;vertical-align:top}th{background:#f3f7fd;font-weight:600;width:34%}.it td:first-child{width:28px;text-align:center}.tb th{width:auto}.many{font-size:9px}.many th,.many td{padding:2px 3px}
-h2{font-size:12px;margin:10px 0 3px;padding:3px 6px;background:#e8eef8}h2 .ok{font-weight:400;font-size:10.5px;color:#1f6f43}.sgs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.sg{border:1px solid #9fb0c8;padding:5px;display:grid;gap:3px;min-height:70px}.sg img{max-width:100%;height:56px;object-fit:contain}.sg .ln{border-bottom:1px solid #0b1b33;height:40px}
-.ap{margin-top:10px;border:1.5px solid #0b1b33;padding:6px 8px}.foot{text-align:right;color:#4a5b75;margin-top:6px}
+.op{display:inline-block;margin-right:12px;white-space:nowrap}.okc{color:#1f6f43!important;font-weight:600!important}
+.pk-sec>.pt+.pt{border-top:1px solid #0b1b33}
+.it{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:column;background:linear-gradient(#c9d3e1,#c9d3e1) 50% 0/1px 100% no-repeat}.iv{display:flex;gap:7px;padding:3px 9px;border-bottom:1px solid #e1e7ef;align-items:baseline}.iv .b{flex:none;width:14px;text-align:center}table.pk-kv th{width:21%}
+table.tb{border-collapse:collapse;width:100%}table.tb th,table.tb td{border:1px solid #9fb0c8;padding:3px 6px;text-align:left;vertical-align:middle}table.tb th{background:#f3f6fb;text-align:center;font-weight:600;font-size:.92em;line-height:1.2}
+table.tb tr>*:first-child{border-left:0}table.tb tr>*:last-child{border-right:0}table.tb thead tr>*{border-top:0}table.tb tbody tr:last-child>td{border-bottom:0}table.tb td{height:22px}table.tb td.c{text-align:center}table.tb tbody tr:nth-child(even) td{background:#fafbfd}
+table.tb th.ck{width:24px;padding:3px 1px}table.tb.many{font-size:.86em}table.tb.many th,table.tb.many td{padding:2px 3px}.vt{writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap;display:inline-block}
+.tt{margin:0;padding:3px 9px;font-weight:700;background:#f5f8fc}
+.pk-sig.cs{margin:0;padding:8px 9px;gap:10px}.pk-sig.cs i{min-height:46px;display:flex;align-items:flex-end;justify-content:center}.pk-sig.cs img{max-width:100%;height:50px;object-fit:contain}
 .df-hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-bottom:6px}.df-hd h1{font-size:17px;margin:0;letter-spacing:.02em;text-align:center}.df-qr{justify-self:start;display:grid;justify-items:center;font-size:9px}.df-org{justify-self:end}
 .df-cu{display:flex;justify-content:space-between;gap:12px;margin:2px 0 6px;font-size:11px}.df-cu u{text-decoration:none;border-bottom:1px solid #0b1b33;padding:0 8px}
 .df-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px}.df-col{display:grid;gap:6px;align-content:start}
-table.df-box,table.df-cfg{border:2px solid #0b1b33;margin:0;width:100%}
+table.df-box,table.df-cfg{border:2px solid #0b1b33;margin:0;width:100%;border-collapse:collapse}
 th.df-t{width:auto!important;text-align:center!important;background:#d9dde3!important;border-bottom:2px solid #0b1b33!important;font-weight:700;padding:2px 0!important;font-size:10.5px}
-table.df-box th,table.df-box td{border:0;padding:2px 5px;background:none;height:19px;vertical-align:bottom}table.df-box th{width:38%;text-align:right;font-weight:600;white-space:nowrap}table.df-box td.df-cl{width:8px;padding:2px 0}table.df-box .df-v{word-break:break-word}.df-yn{padding:3px 12px!important}
+table.df-box th,table.df-box td{border:0;padding:2px 5px;background:none;height:19px;vertical-align:bottom;text-align:left}table.df-box th{width:38%;text-align:right;font-weight:600;white-space:nowrap}table.df-box td.df-cl{width:8px;padding:2px 0}table.df-box .df-v{word-break:break-word}.df-yn{padding:3px 12px!important}
 table.df-box tr:not(:last-child)>*{border-bottom:1px solid #9fb0c8}/* one line across the whole box under every row (user, 19 Nov 2026: "แก้ไขเส้นไม่เต็มกรอบ") */
-table.df-cfg th{text-align:center;font-size:9.5px;background:#f3f5f8;padding:2px 3px}table.df-cfg td{height:17px;padding:1px 4px;font-size:10px;word-break:break-word}table.df-cfg tr>:nth-child(n+2):nth-child(-n+4){border-left:2px solid #0b1b33}
+table.df-cfg th,table.df-cfg td{border:1px solid #9fb0c8}table.df-cfg th{text-align:center;font-size:9.5px;background:#f3f5f8;padding:2px 3px}table.df-cfg td{height:17px;padding:1px 4px;font-size:10px;word-break:break-word}table.df-cfg tr>:nth-child(n+2):nth-child(-n+4){border-left:2px solid #0b1b33}
 .df-c{text-align:center!important;padding:1px 0!important;font-size:11px!important}.df-hp{font-size:9px!important;line-height:1.3}
 .df-sg{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px;margin-top:10px}.df-sg div{display:grid;gap:3px}.df-sg span{border-bottom:1px solid #0b1b33;min-height:20px;display:flex;gap:6px;align-items:flex-end}.df-sg small{color:#4a5b75;font-size:8.5px}.df-ri i{font-style:normal;color:#4a5b75}
-.df-code{display:flex;justify-content:space-between;color:#0b1b33;margin-top:6px;font-weight:600}
-@media print{.bar{display:none}body{margin:0;max-width:none}}${typeof isoPageCss==='function'?isoPageCss('docs'):''}</style></head><body>
+@media print{.bar{display:none}body{margin:0;max-width:none}}${typeof isoPageCss==='function'?isoPageCss('docs'):''}</style>${sheetHead('a4p',11)}</head><body>
 <div class="bar">${printBackHtml()}<button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>${esc(F.code)} · ${esc(c.no)}</span></div>
-${head}${body}
-<div class="ap"><b>การอนุมัติ</b> · ส่งตรวจ ${c.submittedAt?`${csWho(c.submittedBy)} ${esc(jbWhen(c.submittedAt))}`:'—'} · ${c.state==='approved'?`อนุมัติโดย <b>${csWho(c.approvedBy)}</b> ${esc(jbWhen(c.approvedAt))}${c.approveNote?' · '+esc(c.approveNote):''}`:esc(st.th)}</div>
-${df?`<p class="df-code"><span>พิมพ์จากระบบ ${esc(jbWhen(new Date()))}</span><span>${esc(F.code)} REV.${esc(F.rev)}</span></p>`:`<p class="foot">${esc(F.code)} · พิมพ์จากระบบ ${esc(jbWhen(new Date()))}</p>`}</body></html>`;
+<div class="sheet">${head}${body}
+${appr}
+<div class="pk-ft"><span>${esc(ORG_NAME)} · พิมพ์จากระบบ ${esc(jbWhen(new Date()))}</span><span><b>${esc(F.code)}${F.rev?' REV.'+esc(F.rev):''}</b></span></div></div></body></html>`;
   return html;
 }
 

@@ -204,24 +204,25 @@ function typeOptions(cur,blank){
   const l=activeTypes().slice();if(cur&&!l.some(t=>t.id===cur)){const t=jobTypes().find(x=>x.id===cur);l.push(t||{id:cur,name:cur})}
   const opt=t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`;
   const head=blank?`<option value="">${blank}</option>`:'';
-  if(!l.some(t=>LINE[t.line]))return head+l.map(opt).join('');
-  return head+LINES.map(ln=>{const g=l.filter(t=>t.line===ln.id);return g.length?`<optgroup label="${esc(ln.name)}">${g.map(opt).join('')}</optgroup>`:''}).join('')
-    +(()=>{const g=l.filter(t=>!LINE[t.line]);return g.length?`<optgroup label="ใช้ได้ทั้งสองสาย">${g.map(opt).join('')}</optgroup>`:''})();
+  /* a type goes under its one line; several lines or On-Site → "หลายสาย / On-Site" */
+  const one=t=>{const l=lineList(t.line);return l.length===1&&LINE[l[0]]?l[0]:''};
+  if(!l.some(one))return head+l.map(opt).join('');
+  return head+LINES.map(ln=>{const g=l.filter(t=>one(t)===ln.id);return g.length?`<optgroup label="${esc(ln.name)}">${g.map(opt).join('')}</optgroup>`:''}).join('')
+    +(()=>{const g=l.filter(t=>!one(t));return g.length?`<optgroup label="หลายสาย / On-Site">${g.map(opt).join('')}</optgroup>`:''})();
 }
-/* สายงาน field of the plan form: hidden for leave; a job type that belongs to one line selects it.
-   Not required (user, 6 Oct 2026): "ทั้งสองสาย" (value '') = no line, the plan shows on both tabs */
-$('#f-line').innerHTML=LINES.concat([LINE_BOTH]).map(l=>`<label style="--lc:${l.color}"><input type="radio" name="f-line" id="f-line-${l.id||'both'}" value="${l.id}"><span><span class="ls-ico">${l.icon}</span><span class="ls-t"><b>${esc(l.short)}</b><small>${esc(l.id?l.tag:'ไม่ระบุสาย')}</small></span></span></label>`).join('');
-const curLine=()=>(isLeaveId($('#f-type').value)?'':((document.querySelector('input[name="f-line"]:checked')||{}).value||''));
-function setLine(id){const v=LINE[id]?id:'';document.querySelectorAll('input[name="f-line"]').forEach(r=>{r.checked=r.value===v})}
+/* สายงาน field of the plan form: hidden for leave; picking a job type ticks its lines. Not required; tick as many as fit
+   (user, 27 Nov 2026) — Flow Meter · Instrument · On-Site (was ทั้งสองสาย: shows on every tab); saved as 'fm,onsite' … */
+$('#f-line').innerHTML=LINES.concat([LINE_ONSITE]).map(l=>`<label style="--lc:${l.color}"><input type="checkbox" name="f-line" id="f-line-${l.id}" value="${l.id}"><span><span class="ls-ico">${l.icon}</span><span class="ls-t"><b>${esc(l.short)}</b><small>${esc(l.id==='onsite'?'ทุกแท็บ':l.tag)}</small></span></span></label>`).join('');
+const curLine=()=>(isLeaveId($('#f-type').value)?'':lineList([...document.querySelectorAll('input[name="f-line"]:checked')].map(r=>r.value).join(',')).join(','));
+function setLine(v){const on=lineList(v);document.querySelectorAll('input[name="f-line"]').forEach(r=>{r.checked=on.includes(r.value)})}
 function syncLineField(fromType){
   const leave=isLeaveId($('#f-type').value);document.querySelectorAll('#formFields .line-row').forEach(el=>{el.hidden=leave});
   $('#f-statusWrap').hidden=noStatusId($('#f-type').value);if(typeof syncReason==='function')syncReason();/* leave and ประเภทระบบ have no สถานะงาน (user, 14 Oct 2026) */
   if(typeof syncTeamNeed==='function')syncTeamNeed();/* no head count on leave */
-  const ty=jobTypes().find(x=>x.id===$('#f-type').value);const own=ty&&LINE[ty.line]?ty.line:'';
-  if(fromType&&own)setLine(own);
-  $('#lblLine small').textContent=own?`หัวข้องานนี้เป็นของ ${LINE[own].short}`:'ไม่บังคับ · หัวข้องานนี้ใช้ได้ทั้งสองสาย';
-}
-$('#f-type').addEventListener('change',()=>syncLineField(true));
+  const ty=jobTypes().find(x=>x.id===$('#f-type').value);const own=ty?lineList(ty.line):[];
+  if(fromType&&own.length)setLine(own.join(','));
+  $('#lblLine small').textContent=own.length?`ติ๊กได้หลายอัน · หัวข้องานนี้เป็นของ ${own.map(x=>LINE_ANY[x].short).join(' + ')}`:'ไม่บังคับ · ติ๊กได้หลายอัน';
+}$('#f-type').addEventListener('change',()=>syncLineField(true));
 
 /* สีของแผน (user, 9 Oct 2026): "ตาม Plan No." (the colour the Plan No. gives, '' saved) · the palette · any colour.
    attr = data-pc (the form) or data-pcv (the plan view, saved at once) */

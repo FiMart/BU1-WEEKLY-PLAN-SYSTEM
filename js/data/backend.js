@@ -37,12 +37,12 @@ const CENTRAL_TYPES=[
   {id:'site_survey',name:'Site Survey',color:'#64748b'},
 ];
 /* entity -> public tables it is read from (for realtime) */
-const CENTRAL_TABLES={tasks:['bookings','leaves'],staff:['people'],resources:['cranes'],config:['app_settings'],ncr:['app_settings'],jobs:['app_settings'],checks:['app_settings'],mpfm:['app_settings'],mpins:['app_settings'],mrep:['app_settings'],audit:['app_settings'],projects:[],photos:[],filechunks:[]};
+const CENTRAL_TABLES={tasks:['bookings','leaves'],staff:['people'],resources:['cranes'],config:['app_settings'],ncr:['app_settings'],jobs:['app_settings'],checks:['app_settings'],mpfm:['app_settings'],mpins:['app_settings'],mrep:['app_settings'],audit:['app_settings'],lab:['app_settings'],std:['app_settings'],/* Lab board + standards register (js/features/lab.js) */equipment:[],/* the old app's equipment table, read once to seed the register */projects:[],photos:[],filechunks:[]};
 const CFG_ID='bu1wp_config',NCR_PREFIX='bu1wp_ncr:',LEAVE_PREFIX='leave:';
 /* entities kept as rows of app_settings, one row per record, id = prefix + record id */
 /* data.ga… fields this app writes itself (GA Fleet's request fields, see gaFields): not GA's answer (gaMore) */
 const GA_OWN=['gaDepart','gaPattern','gaUrgent','gaCargo','gaNote','gaRequestedAt','gaCancel','gaWholeRange'];
-const KV_PREFIX={ncr:NCR_PREFIX,jobs:'bu1wp_job:',checks:'bu1wp_chk:',/* Check Sheet (js/features/checksheets.js) *//* ใบรับคำร้องขอรับบริการสอบเทียบ (js/features/jobs.js) */mpfm:'bu1wp_mpfm:',mpins:'bu1wp_mpins:',mrep:'bu1wp_mrep:',/* รายงานแผนตอนเช้า (js/features/morning-report.js), one row per person per day, data.month */audit:'bu1wp_audit:',photos:'bu1wp_photo:',filechunks:'bu1wp_file:'};
+const KV_PREFIX={ncr:NCR_PREFIX,jobs:'bu1wp_job:',checks:'bu1wp_chk:',/* Check Sheet (js/features/checksheets.js) *//* ใบรับคำร้องขอรับบริการสอบเทียบ (js/features/jobs.js) */mpfm:'bu1wp_mpfm:',mpins:'bu1wp_mpins:',mrep:'bu1wp_mrep:',lab:'bu1wp_lab:',std:'bu1wp_std:',/* Lab: a meter's stages by item id · the standards register (js/features/lab.js) *//* รายงานแผนตอนเช้า (js/features/morning-report.js), one row per person per day, data.month */audit:'bu1wp_audit:',photos:'bu1wp_photo:',filechunks:'bu1wp_file:'};
 const readOnlyErr=()=>({code:'read_only',message:'read-only: writing to the central database is switched off (BU1_CONFIG.readOnly)'});
 const unsupportedErr=e=>({code:'unsupported',message:`${e}: no storage on the central database yet`});
 
@@ -107,7 +107,7 @@ function supabaseBackend(client,{dept}){
       contact:contactMerge(x.contact,x.contactTel),contactTel:'',/* ผู้ติดต่อ = one field; older rows: the phone moves in as they are read */sale:x.sale||'',guests:asList(x.guests),prep:asList(x.prep),
       staffIds:asList(d.workers),teamNeed:Number(x.teamNeed)||0,/* จำนวน Team Service ที่ต้องการ (0 = ไม่ระบุ) */status:x.status||st,statusNote:d.problem||'',ncrId:x.ncrId||'',cont:!!x.cont,contNext:x.contNext||'',/* ไม่เสร็จ · งานต่อเนื่อง (no NCR) */
       doneSum:x.doneSum||'',doneBy:x.doneBy||null,doneAt:x.doneAt||'',/* สรุปงาน (user, 14 Oct 2026) */doneTeam:Array.isArray(x.doneTeam)?x.doneTeam:[],doneGuests:Array.isArray(x.doneGuests)?x.doneGuests:[],doneIn:x.doneIn||'',doneOut:x.doneOut||'',doneAway:x.doneAway&&typeof x.doneAway==='object'?x.doneAway:{},/* คนเข้างานจริง + เวลา + เหตุผลที่ไม่ได้ไป (user, 4 Nov 2026) */jobId:x.jobId||'',/* ใบรับคำร้องขอรับบริการสอบเทียบ it was made from */
-      photoIds:asList(x.photoIds),fileIds:asList(x.fileIds),files:asList(x.files),reports:asList(x.reports),docNA:asList(x.docNA),docTrack:x.docTrack&&typeof x.docTrack==='object'&&!Array.isArray(x.docTrack)?x.docTrack:{},history:asList(x.history),calItems:asList(x.calItems),insItems:asList(x.insItems),sharedTeam:!!d.allowSharedTeam,
+      photoIds:asList(x.photoIds),fileIds:asList(x.fileIds),files:asList(x.files),reports:asList(x.reports),docNA:asList(x.docNA),docTrack:x.docTrack&&typeof x.docTrack==='object'&&!Array.isArray(x.docTrack)?x.docTrack:{},history:asList(x.history),calItems:asList(x.calItems),insItems:asList(x.insItems),stdIds:asList(x.stdIds),/* เครื่องมือมาตรฐานที่ใช้ (js/features/lab.js) */sharedTeam:!!d.allowSharedTeam,
       createdBy:d.createdBy||x.createdBy||null,createdAt:x.createdAt||'',updatedAt:x.updatedAt||'',updatedBy:x.updatedBy||null,
       tag:d.tag||'',groupId:d.groupId||null,src:'bookings',_crane:asList(d.crane)/* the vehicle ids GA Fleet reads (read only; '_' keeps it out of ISO history) */};
   }
@@ -188,6 +188,7 @@ function supabaseBackend(client,{dept}){
       photoIds:asList(t.photoIds),fileIds:asList(t.fileIds),files:asList(t.files),/* the pictures and files themselves: app_settings rows */
       calItems:asList(t.calItems),/* Weekly plan calibration rows (js/features/calibration.js) */
       insItems:asList(t.insItems),/* Weekly plan instrument rows + certificates (js/features/instrument.js) */
+      stdIds:asList(t.stdIds),/* เครื่องมือมาตรฐานที่ใช้ (js/features/lab.js, user 29 Nov 2026) */
       history:asList(t.history),
       docNA:asList(t.docNA),/* เอกสารหลังจบงาน marked ไม่มีสำหรับงานนี้: 'sr' | 'qc' | 'job' */
       docTrack:t.docTrack&&typeof t.docTrack==='object'&&!Array.isArray(t.docTrack)?t.docTrack:{},/* ติดตามเอกสาร Onsite {step: date | 'na' | 'need', note} (js/features/onsite-docs.js) */
@@ -295,6 +296,7 @@ function supabaseBackend(client,{dept}){
       else if(entity==='staff')rows=(await selectAll('people')).map(staffOf);
       else if(entity==='resources')rows=(await selectAll('cranes')).map(resourceOf);
       else if(entity==='config')rows=await listConfig();
+      else if(entity==='equipment')rows=(await selectAll('equipment')).map(r=>Object.assign({},r.data||{},{id:r.id}));/* read only (lab.js seeds the standards register from it) */
       else if(KV_PREFIX[entity])return listKv(entity,f);
       else rows=[];/* projects: no central storage yet */
       return f.id!=null&&entity!=='tasks'?rows.filter(r=>r.id===String(f.id)):rows;

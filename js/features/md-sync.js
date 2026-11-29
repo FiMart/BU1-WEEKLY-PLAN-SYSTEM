@@ -92,7 +92,7 @@ async function mdScan(){
   try{
     const tasks=await Store.all('tasks');const list=[];
     tasks.forEach(t=>{const f=mdFix(t);if(f)list.push({coll:'tasks',id:t.id,date:t.date||'',name:[t.planNo,typeLabel(t)].filter(Boolean).join(' · '),cust:t.customer||'',ch:f.ch,notes:f.notes})});
-    (S.jobs||[]).forEach(j=>{const s=mdSaleName(j.sale);if(s)list.push({coll:'jobs',id:j.id,date:j.wantFrom||'',name:`ใบรับคำร้อง ${j.jobNo}${j.planNo?' · '+j.planNo:''}`,cust:j.customer||'',ch:{sale:s},notes:[['Sale',j.sale,s]]})});
+    (S.jobs||[]).forEach(j=>{const s=mdSaleName(j.sale);if(s)list.push({coll:'jobs',id:j.id,date:j.wantFrom||'',name:`ใบรับคำร้อง ${jbNo(j)}`,cust:j.customer||'',ch:{sale:s},notes:[['Sale',j.sale,s]]})});
     list.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
     mds.list=list;mds.n=tasks.length;mds.sel=new Set(list.map(x=>x.coll+'|'+x.id));mds.at=new Date().toISOString();
   }catch(err){toast(errText(err));mds.list=null}

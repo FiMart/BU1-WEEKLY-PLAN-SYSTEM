@@ -16,6 +16,7 @@ const NTF_CATS=[
   ['gareq','คำขอรถ GA (สำหรับ GA)','<path d="M5 16.5V12l1.8-4.6A2 2 0 0 1 8.7 6h6.6a2 2 0 0 1 1.9 1.4L19 12v4.5"/><path d="M4 16.5h16v2.5H4z"/><path d="M12 2.5v2.5M9.5 3.5l1 1.5M14.5 3.5l-1 1.5"/>'],
   ['mrep','รายงานแผนตอนเช้า','<path d="M12 3v2M5.6 5.6 7 7M3 12h2M17 7l1.4-1.4M19 12h2"/><path d="M7.5 16a4.5 4.5 0 0 1 9 0"/><path d="M3 19.5h18"/><path d="m10 11.5 1.5 1.5 3-3"/>'],
   ['odoc','เอกสาร Onsite ค้าง','<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M14 3v5h5v3M8.5 9h3M8.5 12.5h5"/><circle cx="17" cy="17" r="3.6"/><path d="M17 15.3v1.9l1.2.8"/>'],
+  ['lab','Lab · Report / เครื่องมือมาตรฐาน','<path d="M9.5 3.5h5M10.5 3.5v6L5.2 18.2A1.6 1.6 0 0 0 6.6 20.5h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 9.5v-6"/><path d="M7.8 14.5h8.4"/>'],
   ['safety','บัตร Safety','<path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>'],
 ];
 const NTF_CAT=Object.fromEntries(NTF_CATS.map(([k,l,i])=>[k,{l,i}]));
@@ -30,9 +31,11 @@ const ntfKeyOf=()=>`bu1wp.ntf|${S.backend||'local'}|${typeof DEPT==='function'?D
 function ntfLoad(){
   const k=ntfKeyOf();if(NTF.key===k)return;NTF.key=k;let d=null;try{d=JSON.parse(localStorage.getItem(k)||'null')}catch(e){}
   NTF.snap=d&&d.snap||null;NTF.list=d&&Array.isArray(d.list)?d.list:[];NTF.read=new Set(d&&d.read||[]);NTF.seen=new Set(d&&d.seen||[]);
-  NTF.prefs=Object.assign({off:[],sys:'all'},d&&d.prefs);NTF.live=[];NTF.range=null;NTF.rangeAt=0;
+  NTF.prefs=Object.assign({off:[],sys:'all'},d&&d.prefs);NTF.live=[];NTF.range=null;NTF.rangeAt=0;NTF.dsig='';NTF.cl=null;NTF.saved='';
 }
-function ntfSave(){try{localStorage.setItem(NTF.key,JSON.stringify({snap:NTF.snap,list:NTF.list.slice(0,150),read:[...NTF.read].slice(-600),seen:[...NTF.seen].slice(-600),prefs:NTF.prefs}))}catch(e){}}
+/* written only when the text differs from the last write (writing localStorage blocks the page) */
+function ntfSave(){try{const s=JSON.stringify({snap:NTF.snap,list:NTF.list.slice(0,150),read:[...NTF.read].slice(-600),seen:[...NTF.seen].slice(-600),prefs:NTF.prefs});
+  if(s===NTF.saved&&NTF.savedKey===NTF.key)return;localStorage.setItem(NTF.key,s);NTF.saved=s;NTF.savedKey=NTF.key}catch(e){}}
 
 /* ---------- urgency (v4.50.0): crit = ด่วน / เกินกำหนด · act = ต้องทำ · info = แจ้งให้ทราบ — read from the notice's id, so stored ones work too ---------- */
 const NTF_LV={crit:{th:'ด่วน · เกินกำหนด',short:'ด่วน'},act:{th:'ต้องทำ',short:'ต้องทำ'},info:{th:'แจ้งให้ทราบ',short:'แจ้ง'}};
@@ -46,6 +49,7 @@ function ntfLevel(x){
     if(c==='ncr')return sub==='over'?'crit':'act';
     if(c==='follow')return sub==='late'||((sub==='ga'||sub==='team')&&d===td)?'crit':'act';
     if(c==='odoc')return sub==='over'||sub==='fail'?'crit':'act';
+    if(c==='lab')return sub==='over'||sub==='exp'||sub==='use'?'crit':'act';/* Report เลยกำหนด · เครื่องมือหมดอายุ (js/features/lab.js) */
     if(c==='mrep')return /:late$|^live:mrep:miss/.test(id)?'crit':'act';
     if(c==='gareq')return d===td?'crit':'act';
     return 'act'}
@@ -105,8 +109,12 @@ function ntfClashes(tasks){
 function ntfLiveOf(tasks,clashes){
   const L=[];const off=c=>!ntfCatOn(c);const td=ymd(new Date()),tm=ymd(addDays(new Date(),1));
   const add=(cat,id,title,body,ref,m)=>{if(!off(cat))L.push({id:`live:${cat}:${id}`,cat,title,body,ref,live:true,...(m?{m}:{})})};
-  if(S.jobsReady)S.jobs.forEach(j=>{const jm={pn:j.jobNo||'',cu:j.customer||''};
+  if(S.jobsReady)S.jobs.forEach(j=>{const jm={pn:j.planNo||'',cu:j.customer||''};
     if(isPlanner()&&j.state==='pending'){const f=acceptFlow(j);if(f&&f[0]==='delay')add('job','acc:'+j.id,'ใบรับคำร้องรอรับเกินกำหนด',`Sale ${j.sale||'—'} · รอ Planner รับงานและออก PN`,{t:'job',id:j.id},jm)}
+    /* ไปหน้างาน (On-site / Mobile = Master Plan "ไปหน้างานด้วย", user 29 Nov 2026) with no Weekly Plan plan of its PN yet, wanted within ±14 days */
+    if(isPlanner()&&j.state==='accepted'&&j.planNo&&(j.svcType==='onsite'||j.svcType==='mobile')&&j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-14))&&j.wantFrom<=ymd(addDays(new Date(),14))
+      &&!tasks.some(t=>t.status!=='cancelled'&&!isLeave(t)&&(t.jobId===j.id||String(t.planNo||'').toUpperCase()===String(j.planNo).toUpperCase())))
+      add('job','site:'+j.id,'ไปหน้างาน · ยังไม่ลง Weekly Plan',`${j.planNo} · ลูกค้าต้องการ ${fmtDay(j.wantFrom)} · เปิดใบรับคำร้องแล้วกด + ลงแผนรายวัน`,{t:'job',id:j.id},Object.assign({d:j.wantFrom},jm));
     if(isPlanner()&&jbNeedsReview(j))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN · รอ review',`${j.planNo?j.planNo+' · ':''}ตรวจแล้วกดยืนยันเพื่อส่งค่าไปที่แผน`,{t:'job',id:j.id},jm)});
   if(S.checksReady)S.checks.forEach(c=>{const F=CS_FORMS[c.form]||{name:c.form};const cm={pn:c.no||'',cu:c.planNo||''};
     if(c.state==='submitted'&&canApprove(c)){const f=csFlow(c);add('cs',(f&&f[0]==='delay'?'due:':'wait:')+c.id,f&&f[0]==='delay'?'Check Sheet รออนุมัติเกินกำหนด':'Check Sheet รอคุณอนุมัติ',`${F.name} · ส่งโดย ${ntfWho(c.submittedBy)||'—'}`,{t:'check',id:c.id},cm)}
@@ -122,6 +130,8 @@ function ntfLiveOf(tasks,clashes){
     if(holdsTeam(t)&&t.areaId&&d>=td&&d<=ymd(addDays(new Date(),7))&&typeof cardOf==='function'){
       const bad=(t.staffIds||[]).map(id=>[id,cardOf(id,t.areaId)]).filter(([,c])=>c);
       if(bad.length)add('safety','card:'+t.id,'บัตร Safety ของทีมต้องตรวจ',bad.map(([id,c])=>`${staffName(id)} ${c.txt}`).join(', '),ref,m)}});
+  /* Lab: Report ใกล้ / เลยกำหนดส่ง · เครื่องมือมาตรฐานใกล้ / หมดอายุ · แผนที่ใช้เครื่องมือหมดอายุ (js/features/lab.js) */
+  if(typeof labNotices==='function')labNotices(tasks,add);
   /* ติดตามเอกสาร Onsite (user, 22 Oct 2026; js/features/onsite-docs.js): the Planner and the work's Lead, near or past its Final Date */
   if(typeof odOn==='function')tasks.forEach(t=>{if(!odOn(t)||!(isPlanner()||(!!ntfMeStaff()&&odLeadId(t)===ntfMeStaff())))return;const r=odRow(t);if(r.none)return;
     const miss=r.miss.map(s=>OD_NAME[s.id]).join(', ');const ref={t:'task',id:t.id,date:t.date};const m=ntfM(t);
@@ -137,23 +147,38 @@ function ntfLiveOf(tasks,clashes){
 }
 
 /* ---------- one look: read, compare, remember ---------- */
-async function ntfTick(force){
+/* lighter with a lot of data (user, 29 Nov 2026: "ไม่ให้กินสเปคเมื่อข้อมูลเยอะเกิน"): a look started by a redraw (soft) stops at once when
+   nothing it reads has changed (ntfDataSig); clashes are worked out again only when the data changed; the snapshot is rebuilt and
+   localStorage written only on a change; looks run when the browser is idle; a hidden tab looks every 3 minutes instead of every minute */
+function ntfDataSig(tasks){
+  let s=ymd(new Date())+'|'+tasks.length+'|'+S.level+'|'+JSON.stringify(NTF.prefs);
+  for(const t of tasks)s+='|'+t.id+(t.updatedAt||'')+(t.status||'')+(t.gaCar?ntfGa(t):'');
+  if(S.jobsReady)for(const j of S.jobs)s+='|j'+j.id+j.state+(j.updatedAt||'');
+  if(S.checksReady)for(const c of S.checks)s+='|c'+c.id+c.state+(c.updatedAt||'');
+  if(S.ncrReady)for(const n of S.ncr)s+='|n'+n.id+n.state+(n.updatedAt||'');
+  if(S.labReady)for(const r of S.lab)s+='|l'+r.id+(r.updatedAt||'');if(S.stdReady)for(const r of S.std)s+='|s'+r.id+(r.updatedAt||'');/* Lab (js/features/lab.js) */
+  return s;
+}
+async function ntfTick(force,soft){
   if(NTF.busy||notReady()||!S.tasksReady)return;ntfLoad();NTF.busy=true;
   try{
     if(force||!NTF.range||Date.now()-NTF.rangeAt>60000){const {from,to}=ntfWin();
       try{NTF.range=await quietly(()=>Store.range('tasks',from,to));NTF.rangeAt=Date.now()}catch(e){if(!NTF.range)return}}
-    const tasks=ntfTasks();const snap=NTF.snap||{};const ev=[];const now=new Date().toISOString();
+    const tasks=ntfTasks();const dsig=ntfDataSig(tasks);
+    if(soft&&!force&&NTF.ready&&dsig===NTF.dsig)return;/* a redraw, nothing new to look at */
+    const changed=dsig!==NTF.dsig;NTF.dsig=dsig;
+    const snap=NTF.snap||{};const ev=[];const now=new Date().toISOString();const look=changed||!NTF.snap;/* nothing changed = nothing new to report */
     if(ntfIsGA())NTF.list=NTF.list.filter(x=>NTF_GA_CATS.has(x.cat));/* notices kept from before the rule */
     const add=(cat,id,title,body,ref,m)=>{if(ntfCatOn(cat))ev.push({id:`${cat}:${id}:${Date.now().toString(36)}`,cat,title,body,ref,at:now,...(m?{m}:{})})};
     /* GA level (user, 30 Oct 2026): every plan's car request — new, changed, withdrawn (snapshots from before have no q: skipped once) */
-    if(snap.t&&typeof isGA==='function'&&isGA())for(const t of tasks){if(isLeave(t))continue;const p=snap.t[t.id];if(p&&p.q===undefined)continue;const was=p?p.q:'',now=gqSig(t);const ref={t:'task',id:t.id,date:t.date};
+    if(look&&snap.t&&typeof isGA==='function'&&isGA())for(const t of tasks){if(isLeave(t))continue;const p=snap.t[t.id];if(p&&p.q===undefined)continue;const was=p?p.q:'',now=gqSig(t);const ref={t:'task',id:t.id,date:t.date};
       const fresh=!p&&(!t.gaRequestedAt||Date.now()-new Date(t.gaRequestedAt)<2*864e5);/* a plan new to the window, asked for lately */
       const m=ntfM(t);
       if(!was&&now&&(p||fresh))add('gareq','new:'+t.id,t.gaUrgent?'ขอรถ GA ใหม่ · ด่วน':'ขอรถ GA ใหม่',gaTimes(t)||'',ref,m);
       else if(was&&!now)add('gareq','can:'+t.id,'แผนกยกเลิกขอรถ GA',t.gaCancel&&t.gaCancel.reason?'เหตุผล: '+t.gaCancel.reason:t.status==='cancelled'?'ยกเลิกแผนงาน':'',ref,m);
       else if(was&&now&&was!==now)add('gareq','ed:'+t.id,'แก้ข้อมูลขอรถ GA',`${gaTimes(t)||''}${t.updatedBy?' · โดย '+ntfWho(t.updatedBy):''}`.replace(/^ · /,''),ref,m)}
     /* plans: GA's answer, status, edits by someone else */
-    if(snap.t)for(const t of tasks){const p=snap.t[t.id];if(!p||isLeave(t))continue;const n=tSnap(t);const ref={t:'task',id:t.id,date:t.date};const m=ntfM(t);
+    if(look&&snap.t)for(const t of tasks){const p=snap.t[t.id];if(!p||isLeave(t))continue;const n=tSnap(t);const ref={t:'task',id:t.id,date:t.date};const m=ntfM(t);
       if(p.g!==n.g&&ntfMine(t)){const s=typeof gaSummary==='function'?gaSummary(t):'';
         add('ga','car:'+t.id,!p.g?'GA จัดรถให้แล้ว':!n.g?'GA ยกเลิกรถของแผน':'GA เปลี่ยนรถของแผน',n.g&&s?s:!n.g?'แผนนี้ยังไม่มีรถ · ติดต่อ GA หรือจัดรถแผนก':'',ref,m)}
       if(p.s!==n.s&&ntfMine(t)&&ntfByOther(t.updatedBy)&&!noStatus(t))
@@ -161,39 +186,43 @@ async function ntfTick(force){
       if(p.u!==n.u&&ntfByOther(t.updatedBy)&&ntfMine(t)){const ch=NTF_SIG.filter((_,i)=>p.f&&p.f[i]!==n.f[i]).map(x=>x[1]);
         if(ch.length)add('plan','ed:'+t.id,`แผนงานถูกแก้ ${ch.join(', ')}`,t.updatedBy?'โดย '+ntfWho(t.updatedBy):'',ref,m)}}
     /* ใบรับคำร้องขอรับบริการสอบเทียบ */
-    if(snap.j&&S.jobsReady)for(const j of S.jobs){const p=snap.j[j.id];const ref={t:'job',id:j.id};const mineJ=(!!ntfMe()&&norm(j.bookedBy)===ntfMe())||ntfMySale(j.sale);const jm={pn:j.jobNo||'',cu:j.customer||'',d:j.wantFrom||''};
+    if(look&&snap.j&&S.jobsReady)for(const j of S.jobs){const p=snap.j[j.id];const ref={t:'job',id:j.id};const mineJ=(!!ntfMe()&&norm(j.bookedBy)===ntfMe())||ntfMySale(j.sale);const jm={pn:j.planNo||'',cu:j.customer||'',d:j.wantFrom||''};
       if(!p){if(j.state==='pending'&&isPlanner()&&ntfByOther(j.bookedBy))add('job','new:'+j.id,'ใบรับคำร้องใหม่ · รอรับงาน',`Sale ${j.sale||'—'}${j.wantFrom?' · ต้องการ '+fmtDay(j.wantFrom):''}`,ref,jm);continue}
       if(p.s!=='accepted'&&j.state==='accepted'&&mineJ&&ntfByOther(j.acceptedBy))add('job','acc:'+j.id,`Planner รับงานแล้ว · ออก ${j.planNo||'PN'}`,j.acceptedBy?'โดย '+ntfWho(j.acceptedBy):'',ref,jm);
       if(!p.r&&jbNeedsReview(j)&&isPlanner()&&ntfByOther(j.review&&j.review.by))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN',`${j.planNo?j.planNo+' · ':''}โดย ${ntfWho(j.review&&j.review.by)}`,ref,jm);
       if(p.s!=='cancelled'&&j.state==='cancelled'&&(isPlanner()||mineJ)&&ntfByOther(j.cancelledBy))add('job','can:'+j.id,'ใบรับคำร้องถูกยกเลิก',j.cancelReason?'เหตุผล: '+j.cancelReason:'',ref,jm)}
     /* Check Sheet */
-    if(snap.c&&S.checksReady)for(const c of S.checks){const p=snap.c[c.id];const F=CS_FORMS[c.form]||{name:c.form};const ref={t:'check',id:c.id};const cm={pn:c.no||'',cu:c.planNo||''};
+    if(look&&snap.c&&S.checksReady)for(const c of S.checks){const p=snap.c[c.id];const F=CS_FORMS[c.form]||{name:c.form};const ref={t:'check',id:c.id};const cm={pn:c.no||'',cu:c.planNo||''};
       const mineC=!!ntfMe()&&(norm(c.submittedBy)===ntfMe()||norm(c.createdBy)===ntfMe());
       if((!p||p.s!=='submitted')&&c.state==='submitted'&&canApprove(c))add('cs','sub:'+c.id,'Check Sheet ส่งมาให้คุณอนุมัติ',`${F.name} · ส่งโดย ${ntfWho(c.submittedBy)||'—'}`,ref,cm);
       if(p&&p.s!==c.state&&c.state==='approved'&&mineC&&ntfByOther(c.approvedBy))add('cs','ok:'+c.id,'Check Sheet อนุมัติแล้ว',`${F.name} · โดย ${ntfWho(c.approvedBy)}`,ref,cm);
       if(p&&p.s!==c.state&&c.state==='rejected'&&mineC&&ntfByOther(c.rejectedBy))add('cs','rej:'+c.id,'Check Sheet ถูกตีกลับ',`${F.name}${c.rejectReason?' · เหตุผล: '+c.rejectReason:''}`,ref,cm)}
     /* NCR */
-    if(snap.n&&S.ncrReady)for(const n of S.ncr){const p=snap.n[n.id];const ref={t:'ncr',id:n.id};const nm={pn:n.ncrNo||'',cu:n.customer||''};
+    if(look&&snap.n&&S.ncrReady)for(const n of S.ncr){const p=snap.n[n.id];const ref={t:'ncr',id:n.id};const nm={pn:n.ncrNo||'',cu:n.customer||''};
       if(!p){if(n.state!=='closed'&&isPlanner()&&ntfByOther(n.createdBy))add('ncr','new:'+n.id,'เปิด NCR ใหม่',n.category||'',ref,nm);continue}
       if(p.s!=='closed'&&n.state==='closed'&&(isPlanner()||norm(n.createdBy)===ntfMe())&&ntfByOther(n.closedBy))add('ncr','cl:'+n.id,'ปิด NCR แล้ว',n.closedBy?'โดย '+ntfWho(n.closedBy):'',ref,nm)}
     /* live follow-ups + clashes */
-    const cl=ntfClashes(tasks);NTF.live=ntfLiveOf(tasks,cl);
+    if(changed||!NTF.cl)NTF.cl=ntfClashes(tasks);/* clashes: the heavy part, only when the data changed */
+    NTF.live=ntfLiveOf(tasks,NTF.cl);
     const first=!NTF.snap;const freshLive=first?[]:NTF.live.filter(x=>!NTF.seen.has(x.id));
     NTF.live.forEach(x=>NTF.seen.add(x.id));
-    NTF.snap={t:Object.fromEntries(tasks.map(t=>[t.id,tSnap(t)])),
+    if(changed||first)NTF.snap={t:Object.fromEntries(tasks.map(t=>[t.id,tSnap(t)])),
       j:S.jobsReady?Object.fromEntries(S.jobs.map(j=>[j.id,{s:j.state,r:jbNeedsReview(j)?1:0}])):snap.j,
       c:S.checksReady?Object.fromEntries(S.checks.map(c=>[c.id,{s:c.state}])):snap.c,
       n:S.ncrReady?Object.fromEntries(S.ncr.map(n=>[n.id,{s:n.state}])):snap.n};
     if(ev.length)NTF.list=ev.concat(NTF.list).slice(0,150);
-    ntfSave();NTF.ready=true;
+    if(changed||first||ev.length||freshLive.length)ntfSave();NTF.ready=true;
     ntfAnnounce(ev.concat(freshLive));ntfBadges();
-    if(NTF.open)ntfDrawPanel();
     const sig=NTF.live.map(x=>x.id+x.body).join()+'|'+NTF.list.length;/* งานของฉัน redraws only when its lists changed (render() calls ntfSoon) */
-    if(sig!==NTF.sig){NTF.sig=sig;if(S.view==='my'&&!document.querySelector('#view :focus'))render()}
+    if(sig!==NTF.sig){NTF.sig=sig;if(NTF.open)ntfDrawPanel();if(S.view==='my'&&!document.querySelector('#view :focus'))render()}
+    else if(NTF.open&&ev.length)ntfDrawPanel();
   }finally{NTF.busy=false}
 }
-function ntfSoon(){clearTimeout(NTF.timer);NTF.timer=setTimeout(()=>ntfTick(),1500)}
-setInterval(()=>ntfTick(),60000);
+/* run when the browser has a free moment (falls back to a plain timer) */
+const ntfIdle=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:3000}):setTimeout(fn,0);
+function ntfSoon(){clearTimeout(NTF.timer);NTF.timer=setTimeout(()=>ntfIdle(()=>ntfTick(false,true)),1500)}
+let ntfHid=0;
+setInterval(()=>{if(document.hidden&&(++ntfHid%3))return;ntfIdle(()=>ntfTick())},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)ntfTick(true)});
 
 /* ---------- counts, pop-ups, browser notifications ---------- */
@@ -209,7 +238,7 @@ function ntfIcon(cat){const c=NTF_CAT[cat]||NTF_CAT.follow;return `<span class="
 const ntfPhone=()=>window.innerWidth<=760;
 const NTF_BELL='<span class="ntf-ic c-all" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg></span>';
 /* phones (user, 2 Nov 2026: "ใน mobile ปรับการแจ้งเตือนใหม่ให้เหมาะสมมากกว่านี้"; chose one bar at the top): one notice = its title,
-   several = "มีการแจ้งเตือนใหม่ n รายการ"; tap opens it / the list, ✕ or a swipe up closes it, gone after 5 s */
+   several = "มีการแจ้งเตือนใหม่ n รายการ"; tap opens it / the list, ✕ or a swipe up closes it, gone after 2 s (v4.60.0) */
 /* v4.50.0: the most urgent first; ด่วน stays 8 s, others 5 s; a coloured edge says how urgent */
 function ntfPhoneBar(items){
   const box=ntfPopBox();box.classList.add('top');box.innerHTML='';if(NTF.open)return;
@@ -221,7 +250,7 @@ function ntfPhoneBar(items){
   el.addEventListener('pointerdown',e=>{y0=e.clientY});
   el.addEventListener('pointerup',e=>{if(y0!=null&&e.clientY-y0<-25){y0=null;el.dataset.sw='1';gone()}y0=null});
   el.addEventListener('click',e=>{if(el.dataset.sw)return;el.remove();if(e.target.closest('.ntf-x'))return;if(one){NTF.read.add(x.id);ntfSave();ntfBadges();ntfOpen(x.ref)}else ntfPanel(true)});
-  box.appendChild(el);setTimeout(gone,nc||lv==='crit'?8000:5000);
+  box.appendChild(el);setTimeout(gone,NTF_POP_MS);/* 2 s for every level (user, 29 Nov 2026) */
 }
 function ntfAnnounce(items){
   if(!items.length)return;
@@ -242,23 +271,31 @@ function ntfSys(items){
   else{const nc=pick.filter(x=>ntfLevel(x)==='crit').length;
     show(`BU1 Weekly Plan · ${pick.length} เรื่องใหม่${nc?` (ด่วน ${nc})`:''}`,{body:pick.slice(0,4).map(x=>'• '+x.title).join('\n')+(pick.length>4?`\nและอีก ${pick.length-4} เรื่อง`:''),tag:'bu1wp-sum',requireInteraction:!!nc},()=>ntfPanel(true))}
 }
-/* corner pop-ups (desktop): ด่วน stays until closed, ต้องทำ 12 s, แจ้งให้ทราบ 8 s — the bar under it runs out, a mouse over it pauses it;
-   the button does the main thing */
+/* corner pop-ups (desktop): every level 2 s (user, 29 Nov 2026: "ตั้งเวลาโชว์ 2 วินาทีพอ"; chose every level, desktop and phone — unread
+   ones stay in the bell) — the bar under it runs out, a mouse over it pauses it (a JS timer, so it goes even when animations are off);
+   at most 3 on screen, the rest as one "และอีก n รายการ"; the button does the main thing */
+const NTF_POP_MS=2000;
+/* gone after ms, paused while the pointer / focus is on it */
+function ntfPopTimer(el,ms,gone){let left=ms,at=Date.now(),t=setTimeout(gone,left);
+  const stop=()=>{if(!t)return;clearTimeout(t);t=null;left=Math.max(400,left-(Date.now()-at))},go=()=>{if(t)return;at=Date.now();t=setTimeout(gone,left)};
+  el.addEventListener('mouseenter',stop);el.addEventListener('mouseleave',go);el.addEventListener('focusin',stop);el.addEventListener('focusout',go)}
 function ntfPops(items){
   const box=ntfPopBox();box.classList.remove('top');const list=ntfSortLv(items);const show=list.slice(0,3);
-  show.forEach(x=>{const lv=ntfLevel(x);const A=ntfActs(x);const ms=lv==='crit'?0:lv==='act'?12000:8000;
+  show.forEach(x=>{const lv=ntfLevel(x);const A=ntfActs(x);const ms=NTF_POP_MS;
     const el=document.createElement('div');el.className=`ntf-pop lv-${lv}`;el.dataset.pop=x.id;el.setAttribute('role',lv==='crit'?'alert':'status');
     el.innerHTML=`${ntfIcon(x.cat)}<div class="ntf-pt"><span class="ntf-tl"><b>${esc(x.title)}</b>${lv!=='info'?`<em class="ntf-lv">${NTF_LV[lv].short}</em>`:''}</span>${ntfChips(x)}${x.body?`<span class="ntf-b">${esc(x.body)}</span>`:''}
       ${A.length?`<span class="ntf-pa">${A.slice(0,1).map(([k,l])=>`<button type="button" class="ntf-a pri" data-pop-act="${k}">${esc(l)}</button>`).join('')}</span>`:''}</div>
       <button type="button" class="ntf-x" aria-label="ปิด">✕</button>${ms?`<i class="ntf-tm" style="animation-duration:${ms}ms" aria-hidden="true"></i>`:''}`;
-    const gone=()=>{el.classList.add('out');setTimeout(()=>el.remove(),400)};
-    if(ms)el.querySelector('.ntf-tm').addEventListener('animationend',gone);
+    const gone=()=>{el.classList.add('out');setTimeout(()=>el.remove(),300)};
+    ntfPopTimer(el,ms,gone);
     el.addEventListener('click',e=>{e.stopPropagation();const t=e.target;
       if(t.closest('.ntf-x')){el.remove();return}
       const a=t.closest('[data-pop-act]');el.remove();ntfDo(x,a?a.dataset.popAct:'open')});
     box.appendChild(el)});
-  while(box.querySelectorAll('.ntf-pop:not(.more)').length>4)box.querySelector('.ntf-pop:not(.more)').remove();/* the oldest goes */
-  if(list.length>3){const el=document.createElement('div');el.className='ntf-pop more';el.innerHTML=`<div><b>และอีก ${list.length-3} รายการ</b><span>กดเพื่อดูการแจ้งเตือนทั้งหมด</span></div>`;el.addEventListener('click',e=>{e.stopPropagation();el.remove();ntfPanel(true)});box.appendChild(el);setTimeout(()=>el.remove(),12000)}
+  while(box.querySelectorAll('.ntf-pop:not(.more)').length>3)box.querySelector('.ntf-pop:not(.more)').remove();/* the oldest goes */
+  box.querySelectorAll('.ntf-pop.more').forEach(x=>x.remove());
+  if(list.length>3){const el=document.createElement('div');el.className='ntf-pop more';el.innerHTML=`<div><b>และอีก ${list.length-3} รายการ</b><span>กดเพื่อดูการแจ้งเตือนทั้งหมด</span></div>`;el.addEventListener('click',e=>{e.stopPropagation();el.remove();ntfPanel(true)});box.appendChild(el);
+    ntfPopTimer(el,NTF_POP_MS,()=>{el.classList.add('out');setTimeout(()=>el.remove(),300)})}
 }
 function ntfPopBox(){let b=$('#ntfPops');if(!b){b=document.createElement('div');b.id='ntfPops';b.className='ntf-pops';document.body.appendChild(b)}return b}
 
@@ -270,7 +307,7 @@ async function ntfOpen(ref){
   if(ref.t==='job'){goView('jobs');if(jbById(ref.id))openJob(ref.id);return}
   if(ref.t==='check'){if(csById(ref.id))openCs(ref.id);else goView('checks');return}
   if(ref.t==='ncr'){goView('ncr');if(S.ncr.some(n=>n.id===ref.id))openNcr(ref.id);return}
-  if(ref.t==='view')goView(ref.v);
+  if(ref.t==='view'){if(ref.v==='lab'&&typeof S.lb==='object')S.lb.tab=ref.tab||'rep';goView(ref.v)}
 }
 
 /* ---------- the panel (bell) ---------- */
@@ -305,13 +342,13 @@ const ntfRow=x=>{const lv=ntfLevel(x);const unread=!NTF.read.has(x.id);const A=n
   return `<div class="ntf-sw"><span class="ntf-swl" aria-hidden="true">${x.live?'อ่านแล้ว':'อ่านแล้ว · ซ่อน'}</span><div class="ntf-row lv-${lv}${unread?' unread':''}${x.live?' live':''}" data-ntf="${esc(x.id)}">
     <button type="button" class="ntf-main" data-ntf-go>${ntfIcon(x.cat)}<span class="ntf-t"><span class="ntf-tl"><b>${esc(x.title)}</b>${lv!=='info'?`<em class="ntf-lv">${NTF_LV[lv].short}</em>`:''}</span>${ntfChips(x)}${x.body?`<span class="ntf-b">${esc(x.body)}</span>`:''}<small>${x.at?esc(ntfAgo(x.at)):x.live?'ยังค้างอยู่':''}</small></span></button>
     <div class="ntf-acts">${A.map(([k,l],i)=>`<button type="button" class="ntf-a${i?'':' pri'}" data-ntf-act="${k}">${esc(l)}</button>`).join('')}${unread?'<button type="button" class="ntf-a" data-ntf-act="read" title="ทำเครื่องหมายว่าอ่านแล้ว">✓ อ่านแล้ว</button>':''}</div></div></div>`};
-const NTF_SHORT={ga:'GA จัดรถ',job:'ใบรับคำร้อง',cs:'Check Sheet',ncr:'NCR',plan:'แผนงาน',clash:'จัดชน',follow:'งานค้าง',gareq:'คำขอรถ',mrep:'รายงานเช้า',odoc:'เอกสาร Onsite',safety:'Safety'};
+const NTF_SHORT={ga:'GA จัดรถ',job:'ใบรับคำร้อง',cs:'Check Sheet',ncr:'NCR',plan:'แผนงาน',clash:'จัดชน',follow:'งานค้าง',gareq:'คำขอรถ',mrep:'รายงานเช้า',odoc:'เอกสาร Onsite',lab:'Lab',safety:'Safety'};
 const ntfDay=at=>{const k=ymd(new Date(at));return k===ymd(new Date())?'วันนี้':k===ymd(addDays(new Date(),-1))?'เมื่อวาน':'ก่อนหน้านี้'};
 function ntfPanel(on){
   let p=$('#ntfPanel');
   if(on===false||(on==null&&p&&!p.hidden)){if(p)p.hidden=true;NTF.open=false;document.body.classList.remove('ntf-lock');document.querySelectorAll('[data-action="ntf"]').forEach(b=>b.setAttribute('aria-expanded','false'));return}
   if(!p){p=document.createElement('section');p.id='ntfPanel';p.className='ntf-panel';p.setAttribute('aria-label','การแจ้งเตือน');document.body.appendChild(p)}
-  NTF.open=true;NTF.tab=NTF.tab||'all';NTF.set=false;p.hidden=false;document.querySelectorAll('[data-action="ntf"]').forEach(b=>b.setAttribute('aria-expanded','true'));
+  NTF.open=true;NTF.tab=NTF.tab||'all';NTF.set=false;NTF.lim=50;p.hidden=false;document.querySelectorAll('[data-action="ntf"]').forEach(b=>b.setAttribute('aria-expanded','true'));
   const pops=$('#ntfPops');if(pops)pops.innerHTML='';/* nothing pops over the open list */
   ntfLoad();ntfPlace();ntfDrawPanel();ntfTick();
 }
@@ -334,9 +371,13 @@ function ntfDrawPanel(){
   const chips=cats.length>1?`<div class="ntf-cats" role="group" aria-label="หมวด"><button type="button" class="ntf-cat${!NTF.cat?' on':''}" data-ntf-cat-f="">ทั้งหมด <b>${liveAll.length+evAll.length}</b></button>${cats.map(k=>`<button type="button" class="ntf-cat${NTF.cat===k?' on':''}" data-ntf-cat-f="${k}">${esc(NTF_SHORT[k]||k)} <b>${cnt[k]}</b></button>`).join('')}</div>`:'';
   const top=live.concat(ev.filter(x=>!NTF.read.has(x.id)&&ntfLevel(x)!=='info'));const topIds=new Set(top.map(x=>x.id));
   const byLv=lv=>top.filter(x=>ntfLevel(x)===lv).sort((a,b)=>(b.live?1:0)-(a.live?1:0)||String(b.at||'').localeCompare(String(a.at||'')));
-  const crit=byLv('crit'),act=byLv('act');const rest=ev.filter(x=>!topIds.has(x.id)).slice(0,80);
+  /* at most NTF.lim rows (50, +50 a press of แสดงเพิ่ม) are drawn: a long list stays light (v4.60.0) */
+  const lim=NTF.lim||50;let room=lim;const take=l=>{const s=l.slice(0,Math.max(0,room));room-=s.length;return s};
+  const critAll=byLv('crit'),actAll=byLv('act');const restAll=ev.filter(x=>!topIds.has(x.id));
+  const crit=take(critAll),act=take(actAll),rest=take(restAll);const hidden=critAll.length+actAll.length+restAll.length-crit.length-act.length-rest.length;
   const days=['วันนี้','เมื่อวาน','ก่อนหน้านี้'].map(d=>[d,rest.filter(x=>ntfDay(x.at)===d)]).filter(([,l])=>l.length);
-  const sec=(lv,l)=>l.length?`<p class="ntf-h lv-${lv}"><i aria-hidden="true"></i>${NTF_LV[lv].th}<b>${l.length}</b></p>${l.map(ntfRow).join('')}`:'';
+  const sec=(lv,l,n)=>l.length?`<p class="ntf-h lv-${lv}"><i aria-hidden="true"></i>${NTF_LV[lv].th}<b>${n}</b></p>${l.map(ntfRow).join('')}`:'';
+  const sc=p.querySelector('.ntf-list');const scTop=sc?sc.scrollTop:0;
   const readN=NTF.list.filter(x=>NTF.read.has(x.id)).length;
   const perm='Notification' in window?Notification.permission:'none';
   p.innerHTML=`<header>${full?'<button type="button" class="icon-btn sm ntf-back" data-ntf-close aria-label="กลับ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg></button>':''}<b>การแจ้งเตือน</b><span class="grow"></span>${NTF.set?'':`<button type="button" class="lnk" data-ntf-all>อ่านทั้งหมด</button>`}<button type="button" class="icon-btn sm" data-ntf-set aria-label="ตั้งค่าการแจ้งเตือน" title="ตั้งค่า"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 7.5l2 1.2M17.8 15.3l2 1.2M4.2 16.5l2-1.2M17.8 8.7l2-1.2"/></svg></button>${full?'':'<button type="button" class="icon-btn sm" data-ntf-close aria-label="ปิด">✕</button>'}</header>
@@ -346,12 +387,14 @@ function ntfDrawPanel(){
       <button type="button" class="btn sm" data-ntf-set>เสร็จ</button></div>`
     :`<div class="seg ntf-tabs" role="tablist"><button type="button" role="tab" data-ntf-tab="all" aria-selected="${NTF.tab!=='unread'}">ทั้งหมด</button><button type="button" role="tab" data-ntf-tab="unread" aria-selected="${NTF.tab==='unread'}">ยังไม่อ่าน ${ntfUnread()?`(${ntfUnread()})`:''}</button></div>
     ${chips}${full&&(live.length||ev.length)?'<p class="ntf-tip">ปัดรายการไปทางซ้าย = อ่านแล้ว / ซ่อน</p>':''}
-    <div class="ntf-list">${sec('crit',crit)}${sec('act',act)}
-      ${(live.length||ev.length)&&!crit.length&&!act.length?'<p class="ntf-clear">✓ ไม่มีเรื่องด่วนหรืองานที่ต้องทำ</p>':''}
+    <div class="ntf-list">${sec('crit',crit,critAll.length)}${sec('act',act,actAll.length)}
+      ${(live.length||ev.length)&&!critAll.length&&!actAll.length?'<p class="ntf-clear">✓ ไม่มีเรื่องด่วนหรืองานที่ต้องทำ</p>':''}
       ${days.length?`<p class="ntf-h lv-info"><i aria-hidden="true"></i>ความเคลื่อนไหวล่าสุด</p>${days.map(([d,l])=>`<p class="ntf-d">${d}</p>${l.map(ntfRow).join('')}`).join('')}`:''}
+      ${hidden>0?`<button type="button" class="ntf-more" data-ntf-more>แสดงเพิ่ม (อีก ${hidden} รายการ)</button>`:''}
       ${!live.length&&!ev.length?`<p class="ntf-empty">${!NTF.ready?'กำลังตรวจข้อมูล…':NTF.tab==='unread'?'อ่านครบแล้ว':'ไม่มีการแจ้งเตือน'}<small>${ntfIsGA()?'คำขอรถ GA ใหม่ แก้ไข หรือยกเลิก จะขึ้นที่นี่':'เรื่องใหม่ เช่น GA จัดรถ ใบรับคำร้องขอรับบริการสอบเทียบ Check Sheet จะขึ้นที่นี่'}</small></p>`:''}</div>
     ${perm==='default'?'<button type="button" class="ntf-ask" data-ntf-perm>🔔 เปิดแจ้งเตือนบน Windows / มือถือ เพื่อรู้แม้เปิดหน้าอื่นอยู่</button>':''}
     <footer>${readN?`<button type="button" class="lnk" data-ntf-clear title="ลบรายการล่าสุดที่อ่านแล้วออกจากรายการในเบราว์เซอร์นี้">ล้างที่อ่านแล้ว (${readN})</button>`:''}<span class="grow"></span>${ntfIsGA()?'':'<button type="button" class="lnk" data-ntf-my>เปิดหน้างานของฉัน ›</button>'}</footer>`}`;
+  if(scTop){const n=p.querySelector('.ntf-list');if(n)n.scrollTop=scTop}/* a redraw keeps the place in the list */
 }
 /* touch: swipe a row to the left = mark read (a ล่าสุด item is also hidden); the click that ends a swipe is ignored */
 let NSW=null,ntfSwAt=0;
@@ -365,6 +408,7 @@ const ntfSwEnd=e=>{if(!NSW||(e&&e.pointerId!==NSW.id))return;const s=NSW;NSW=nul
 document.addEventListener('pointerup',ntfSwEnd);document.addEventListener('pointercancel',ntfSwEnd);
 document.addEventListener('click',e=>{const t=e.target;
   const cf=t.closest('[data-ntf-cat-f]');if(cf){NTF.cat=cf.dataset.ntfCatF;ntfDrawPanel();return}
+  if(t.closest('[data-ntf-more]')){NTF.lim=(NTF.lim||50)+50;ntfDrawPanel();return}
   if(t.closest('[data-ntf-clear]')){NTF.list=NTF.list.filter(x=>!NTF.read.has(x.id));ntfSave();ntfBadges();ntfDrawPanel();return}
   const row=t.closest('[data-ntf]');
   if(row){if(Date.now()-ntfSwAt<400)return;const x=ntfFind(row.dataset.ntf);if(!x){row.remove();return}

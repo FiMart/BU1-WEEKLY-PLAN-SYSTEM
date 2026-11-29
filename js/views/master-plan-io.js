@@ -8,14 +8,14 @@
    the month's old rows are deleted afterwards (by id, BU1 rows only).
    The exported Excel has the same header row, so a file exported here can be edited and imported again. */
 const MPX_MAP={
-  fm:[['reqNo',/^(request|req\.?\s*no|pn\b|p\/n)/i],['cust',/^(customer|ลูกค้า$)/i],['tag',/^tag/i],['size',/^size|inch/i],['type',/^type/i],['sale',/^sale/i],
+  fm:[['reqNo',/^(request|req\.?\s*no|pn\b|p\/n)/i],['jobNo',/^job\s*no/i],['svc',/^ประเภทงาน|^cal\s*\/\s*หน้างาน/i],['cust',/^(customer|ลูกค้า$)/i],['tag',/^tag/i],['size',/^size|inch/i],['type',/^type/i],['sale',/^sale/i],
     ['fc',/flow\s*com/i],['fm',/^flow\s*-?\s*meter/i],['co',/clamp/i],['ins',/^ins\b/i],['remark',/remark|หมายเหตุ/i]],
-  ins:[['reqNo',/^(request|req\.?\s*no|pn\b|p\/n)/i],['lab',/^lab\b/i],['cust',/^customer/i],['plant',/^plant/i],['tag',/^tag/i],['type',/^type/i],
+  ins:[['reqNo',/^(request|req\.?\s*no|pn\b|p\/n)/i],['jobNo',/^job\s*no/i],['svc',/^ประเภทงาน|^cal\s*\/\s*หน้างาน/i],['lab',/^lab\b/i],['cust',/^customer/i],['plant',/^plant/i],['tag',/^tag/i],['type',/^type/i],
     ['range',/range|set\s*point|nor\.?\s*temp/i],['remove',/^remove/i],['install',/^install/i],['cal',/^cal\b/i],['bu',/^bu\b/i],['rs',/รับ|ส่ง/],
     ['sale',/^sale/i],['contact',/ชื่อลูกค้า|^contact/i],['booking',/booking/i],['_total',/total\s*cal/i],['remark',/remark|หมายเหตุ/i]]};
 /* the columns only one of the two sheets has: they decide which sheet a file is */
 const MPX_OWN={fm:['size','fm','fc','co','ins'],ins:['lab','plant','range','remove','install','booking','rs','contact','_total']};
-const MPX_LABEL={reqNo:'Request No.',cust:'Customer',tag:'Tag',size:'Size',type:'Type',sale:'SALE',fm:'Flow meter',ins:'Ins',fc:'Flowcom',co:'Clamp-on',remark:'Remark',
+const MPX_LABEL={reqNo:'Request No.',jobNo:'JOB No.',svc:'Cal / หน้างาน',cust:'Customer',tag:'Tag',size:'Size',type:'Type',sale:'SALE',fm:'Flow meter',ins:'Ins',fc:'Flowcom',co:'Clamp-on',remark:'Remark',
   lab:'LAB',plant:'Plant',range:'Range',remove:'Remove',install:'install',cal:'Cal',bu:'BU',rs:'รับ/ส่ง',contact:'ชื่อลูกค้า',booking:'Total Booking',_total:'Total cal'};
 const MPX={file:'',wb:null,sheets:[],sheet:0,tab:'fm',month:'',mode:'add',parsed:null,have:null,busy:false};
 
@@ -79,6 +79,7 @@ function mpxParse(ws,tab){
     /* the next meters of a request often leave Request No. / Customer / SALE blank: they belong to the row above */
     const prev=out[out.length-1];
     if(prev&&rec.tag&&!rec.reqNo&&!rec.cust)['reqNo','cust','sale'].concat(tab==='ins'?['plant','contact']:[]).forEach(f=>{if(!rec[f])rec[f]=prev[f]});
+    if('svc' in rec)rec.svc=mpSvcParse(rec.svc);/* Cal อย่างเดียว / ไปหน้างาน */
     out.push(Object.assign(rec,{days}))}
   return {ok:true,H,D,rows:out,skipped};
 }
@@ -185,19 +186,19 @@ function mpSheetData(){
   const title=`BU1 Lab · Master Plan · ${tab==='ins'?'Instrument':'Flow Meter'} · ${EN_MON[m-1].toUpperCase()} ${y} (${TH_MON_FULL[m-1]} ${y+543})`;
   const dn=days.map(d=>d.getDate());
   if(tab==='ins'){
-    const head=['#','Request No. / PN','LAB','Customer','Plant','Tag','Type','Range / Set Point / Nor.Temp (Unit)','Remove','Cal','install (final)','BU','รับ/ส่ง','SALE (Contact)','ชื่อลูกค้า','Total Booking','Total cal',...dn,'Remark'];
-    const rows=all.map((r,i)=>[i+1,r.reqNo||'',r.lab||'',r.cust||'',r.plant||'',r.tag||'',r.type||'',r.range||'',r.remove||'',r.cal||'',r.install||'',r.bu||'',r.rs||'',r.sale||'',r.contact||'',mpOut(r.booking),mpCal(r)||'',...dn.map(n=>mpOut((r.days||{})[n])),r.remark||'']);
+    const head=['#','Request No. / PN','JOB No.','ประเภทงาน (Cal / หน้างาน)','LAB','Customer','Plant','Tag','Type','Range / Set Point / Nor.Temp (Unit)','Remove','Cal','install (final)','BU','รับ/ส่ง','SALE (Contact)','ชื่อลูกค้า','Total Booking','Total cal',...dn,'Remark'];
+    const rows=mpNumbered(all).map(([r,no])=>[no,r.reqNo||'',r.jobNo||'',MP_SVC[r.svc]||'',r.lab||'',r.cust||'',r.plant||'',r.tag||'',r.type||'',r.range||'',r.remove||'',r.cal||'',r.install||'',r.bu||'',r.rs||'',r.sale||'',r.contact||'',mpOut(r.booking),mpCal(r)||'',...dn.map(n=>mpOut((r.days||{})[n])),r.remark||'']);
     const perDay=dn.map(n=>all.reduce((a,r)=>a+mpNum((r.days||{})[n]),0));
     const tb=all.reduce((a,r)=>a+mpNum(r.booking),0),tc=all.reduce((a,r)=>a+mpCal(r),0);
-    return {tab,title,days,head,rows,first:17,top:[['Total ต่อวัน',perDay]],total:['','รวม','','','','','','','','','','','','','',tb,tc,...perDay.map(n=>n||''),''],
+    return {tab,title,days,head,rows,first:19,top:[['Total ต่อวัน',perDay]],total:['','รวม','','','','','','','','','','','','','','','',tb,tc,...perDay.map(n=>n||''),''],
       stats:[[all.length,'แถว'],[tb,'Total Booking'],[tc,'Total cal'],[all.filter(r=>/complete/i.test(r.remark||'')).length,'Completed']]};
   }
-  const head=['#','Request No.','Customer','Tag','Size (Inch)','Type','SALE','Flow meter','Ins','Flowcom','Clamp-on',...dn,'Remark'];
-  const rows=all.map((r,i)=>[i+1,r.reqNo||'',r.cust||'',r.tag||'',r.size||'',r.type||'',r.sale||'',mpOut(r.fm),mpOut(r.ins),mpOut(r.fc),mpOut(r.co),...dn.map(n=>(r.days||{})[n]||''),r.remark||'']);
+  const head=['#','Request No.','JOB No.','ประเภทงาน (Cal / หน้างาน)','Customer','Tag','Size (Inch)','Type','SALE','Flow meter','Ins','Flowcom','Clamp-on',...dn,'Remark'];
+  const rows=mpNumbered(all).map(([r,no])=>[no,r.reqNo||'',r.jobNo||'',MP_SVC[r.svc]||'',r.cust||'',r.tag||'',r.size||'',r.type||'',r.sale||'',mpOut(r.fm),mpOut(r.ins),mpOut(r.fc),mpOut(r.co),...dn.map(n=>(r.days||{})[n]||''),r.remark||'']);
   const per=c=>dn.map(n=>all.reduce((a,r)=>a+mpTokens((r.days||{})[n]).filter(x=>x===c.toUpperCase()).length,0));
   const tot={fm:all.filter(r=>String(r.fm||'').trim()).length,ins:all.reduce((a,r)=>a+mpNum(r.ins),0),fc:all.reduce((a,r)=>a+mpNum(r.fc),0),co:all.reduce((a,r)=>a+mpNum(r.co),0)};
   const w=per('W'),c=per('C');const sum=a=>a.reduce((x,y)=>x+y,0);
-  return {tab,title,days,head,rows,first:11,top:[['W · Witness',w],['Cal',c]],total:['','รวม','','','','','',tot.fm,tot.ins,tot.fc,tot.co,...dn.map(()=>''),''],
+  return {tab,title,days,head,rows,first:13,top:[['W · Witness',w],['Cal',c]],total:['','รวม','','','','','','','',tot.fm,tot.ins,tot.fc,tot.co,...dn.map(()=>''),''],
     legend:MP_CODES.map(([k,name])=>{const a=per(k);return [k,name,a,sum(a)]}),
     stats:[[all.length,'แถว'],[tot.fm,'Flow meter'],[tot.ins,'Ins'],[sum(w),'W (Cal & Witness)'],[sum(c),'Cal']]};
 }
@@ -212,7 +213,7 @@ async function mpExportXlsx(btn){
     const tops=D.top.map(([l,a])=>['',l,...blank(D.first-2),...a.map(v=>v||''),'']);
     const aoa=[[D.title],[`ส่งออกเมื่อ ${fmtShort(now)} ${be(now)} ${pad(now.getHours())}:${pad(now.getMinutes())} น. · ${D.rows.length} แถว`],isoXlsxRow(D.tab==='ins'?'mpins':'mpfm'),...tops,wk,D.head,...D.rows,D.total];
     const ws=X.utils.aoa_to_sheet(aoa);
-    const wFix=D.tab==='ins'?[5,18,7,26,12,18,14,30,9,9,11,6,16,14,14,9,9]:[5,16,26,18,8,14,14,9,6,8,8];
+    const wFix=D.tab==='ins'?[6,18,17,15,7,26,12,18,14,30,9,9,11,6,16,14,14,9,9]:[6,16,17,15,26,18,8,14,14,9,6,8,8];
     ws['!cols']=[...wFix,...D.days.map(()=>D.tab==='ins'?5:7),36].map(w=>({wch:w}));
     ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:Math.min(n-1,20)}}];
     X.utils.book_append_sheet(wb,ws,D.tab==='ins'?'Master Plan INS':'Master Plan FM');
@@ -228,11 +229,11 @@ async function mpExportPdf(){
   const D=mpSheetData();const now=new Date();const today=ymd(now);const ins=D.tab==='ins';
   const dc=d=>{const k=ymd(d);return [isOffDay(d)?'off':'',holidayOf(k)?'hol':'',k===today?'td':''].filter(Boolean).join(' ')};
   const nd=D.days.length;const fixed=D.first;
-  const yellow=ins?new Set([8,9,10]):new Set();
-  const th=D.head.map((h,i)=>i>=fixed&&i<fixed+nd?`<th class="d ${dc(D.days[i-fixed])}"><small>${EN_DAY[D.days[i-fixed].getDay()]}</small>${h}</th>`:`<th class="${yellow.has(i)?'y':''}${i===16&&ins?' tc':''}">${esc(h)}</th>`).join('');
+  const yellow=ins?new Set([10,11,12]):new Set();
+  const th=D.head.map((h,i)=>i>=fixed&&i<fixed+nd?`<th class="d ${dc(D.days[i-fixed])}"><small>${EN_DAY[D.days[i-fixed].getDay()]}</small>${h}</th>`:`<th class="${yellow.has(i)?'y':''}${i===18&&ins?' tc':''}">${esc(h)}</th>`).join('');
   const tops=D.top.map(([l,a])=>`<tr class="top"><th colspan="${fixed}" class="lbl">${esc(l)}</th>${a.map((v,i)=>`<th class="d ${dc(D.days[i])}${v?' on':''}">${v||''}</th>`).join('')}<th></th></tr>`).join('');
   const body=D.rows.map(r=>`<tr>${r.map((v,i)=>{if(i>=fixed&&i<fixed+nd){const s=String(v||'');return `<td class="d ${dc(D.days[i-fixed])} ${ins?(s?'cnt':''):mpCellCls(s)}">${esc(s)}</td>`}
-    return `<td class="${yellow.has(i)?'y c':''}${i===0?' c':''}${i===16&&ins?' tc c':''}${!ins&&i>=7&&i<=10||ins&&(i===2||i===11||i===15)?' c':''}">${esc(v)}</td>`}).join('')}</tr>`).join('')
+    return `<td class="${yellow.has(i)?'y c':''}${i===0?' c':''}${i===18&&ins?' tc c':''}${!ins&&i>=9&&i<=12||ins&&(i===4||i===13||i===17)?' c':''}">${esc(v)}</td>`}).join('')}</tr>`).join('')
     ||`<tr><td colspan="${D.head.length}" class="empty">ยังไม่มีข้อมูลในเดือนนี้</td></tr>`;
   const foot=`<tr class="tot">${D.total.map((v,i)=>`<td class="${i>=fixed&&i<fixed+nd?'d':''} c">${esc(v)}</td>`).join('')}</tr>`;
   const legend=D.legend?`<h2>สรุปรายวันตามรหัสงาน</h2><table class="mp lg"><thead><tr><th class="lgh">รหัส</th>${D.days.map(d=>`<th class="d ${dc(d)}"><small>${EN_DAY[d.getDay()]}</small>${d.getDate()}</th>`).join('')}<th>รวม</th></tr></thead><tbody>${D.legend.map(([k,name,a,s])=>`<tr><th class="lgh"><b>${esc(k)}</b> ${esc(name)}</th>${a.map((v,i)=>`<td class="d ${dc(D.days[i])} c">${v||''}</td>`).join('')}<td class="c"><b>${s}</b></td></tr>`).join('')}</tbody></table>
@@ -240,26 +241,26 @@ async function mpExportPdf(){
   const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(D.title)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>@page{size:A3 landscape;margin:7mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-body{font:8px/1.3 "IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;color:#0b1b33;margin:12px}
+body{font:9px/1.3 "IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;color:#0b1b33;margin:12px}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:10px;padding:10px 12px;background:#eef3fa;border-radius:8px;font-size:13px}.bar button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:0;background:#1462d0;color:#fff;cursor:pointer}
 .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid ${ins?'#b0479a':'#0b8fd6'};padding-bottom:5px;margin-bottom:6px}.hd h1{font-size:18px;margin:0;line-height:1.25}.hd p{margin:0;color:#34496b;font-size:10px}
 .st{display:flex;gap:6px;margin:0 0 6px}.st span{border:1px solid #c6d3e4;border-radius:5px;padding:2px 8px;font-size:9.5px;color:#34496b}.st b{color:#0b1b33;font-family:"IBM Plex Mono",monospace;margin-right:3px}
 table.mp{border-collapse:collapse;width:100%}.mp th,.mp td{border:1px solid #9fb0c6;padding:1.5px 3px;vertical-align:middle;overflow-wrap:anywhere}
 .mp thead th{background:${ins?'#eadcf7':'#d9ecf9'};font-weight:600;text-align:center}.mp th.y,.mp td.y{background:#ffff99}.mp th.tc,.mp td.tc{background:#c6e5a8}
-.mp .d{width:${ins?'14px':'19px'};text-align:center;font-family:"IBM Plex Mono",monospace;padding:1px}.mp th small{display:block;font-size:6px;font-weight:600;color:#62738f}
+.mp .d{width:${ins?'16px':'23px'};text-align:center;font-family:"IBM Plex Mono",monospace;padding:1px}.mp th small{display:block;font-size:6px;font-weight:600;color:#62738f}
 .mp .off{background:#d9d9d9}.mp .hol{background:#f8c4c4}.mp thead .td{box-shadow:inset 0 -2px 0 #0b8fd6}
 .mp td.w{background:#00e64d;color:#063;font-weight:700}.mp td.c.d,.mp td.c{text-align:center}.mp td.d.c{background:#99f0b8}.mp td.di{color:#b45309;font-weight:600}.mp td.os{background:#cfe7f7}.mp td.sw{background:#e7d6f7}.mp td.cnt{background:#ffff66;color:#1a3fa0;font-weight:700}
 .mp tr.top th{background:#fff;font-family:"IBM Plex Mono",monospace;font-weight:600}.mp tr.top th.on{background:#c8f5d5}.mp tr.top th.lbl{text-align:right;color:#1f7a3a}
 .mp tr.tot td{background:#eef3fa;font-weight:700}.mp tr{break-inside:avoid}.mp td.empty{text-align:center;padding:8mm;color:#62738f}
 h2{font-size:12px;margin:10px 0 4px}.lg .lgh{text-align:left;width:120px;background:#f5f8fd}.note{color:#34496b;font-size:9px;margin:6px 0 0}
 .sig{display:flex;gap:40px;margin-top:24px;break-inside:avoid}.sig div{flex:1;text-align:center;font-size:10px}.sig span{display:block;border-top:1px solid #0b1b33;margin:26px 16px 4px}
-@media print{.bar{display:none}body{margin:0}}${isoPageCss(ins?'mpins':'mpfm')}</style></head><body>
+@media print{.bar{display:none}body{margin:0}}${isoPageCss(ins?'mpins':'mpfm')}.st span{font-size:10.5px}</style>${sheetHead('a3l',7,ins?'#b0479a':'#0b8fd6')}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>ตั้งค่า: กระดาษ A3 · แนวนอน (Landscape) · ติ๊ก Background graphics · เลือกเครื่องพิมพ์ "Save as PDF" เพื่อได้ไฟล์ PDF</span></div>
-<div class="hd"><div style="display:flex;gap:10px;align-items:center">${orgLogo(44)}<div><p>BU1 Lab · Master Plan</p><h1>${esc(D.title.replace(/^BU1 Lab · Master Plan · /,''))}</h1></div></div><p>พิมพ์เมื่อ ${fmtShort(now)} ${be(now)} ${pad(now.getHours())}:${pad(now.getMinutes())} น.${S.account&&S.account.name?`<br>ผู้พิมพ์ ${esc(S.account.name)}`:''}</p></div>${isoHeadHtml(ins?'mpins':'mpfm')}
+<div class="sheet">${pkHead({org:'BU1 Lab · Master Plan',title:esc(D.title.replace(/^BU1 Lab · Master Plan · /,'')),box:{label:'MASTER PLAN',no:ins?'INS':'FM',rows:[['พิมพ์เมื่อ',`${fmtShort(now)} ${be(now)} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`]].concat(S.account&&S.account.name?[['ผู้พิมพ์',esc(S.account.name)]]:[])}})}${isoHeadHtml(ins?'mpins':'mpfm')}
 <div class="st">${D.stats.map(([v,l])=>`<span><b>${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
 <table class="mp"><thead>${tops}<tr>${th}</tr></thead><tbody>${body}${D.rows.length?foot:''}</tbody></table>
 ${legend}
-<div class="sig"><div><span></span>ผู้จัดทำ</div><div><span></span>หัวหน้า Lab / ผู้ตรวจสอบ</div><div><span></span>ผู้อนุมัติ</div></div>
+${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ','ผู้อนุมัติ'])}</div>
 <script>if(window.opener)window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print()},300)})});</script></body></html>`;
   let w=null;try{w=window.open('','_blank')}catch(e){}
   if(w&&w.document){w.document.open();w.document.write(html);w.document.close();return}

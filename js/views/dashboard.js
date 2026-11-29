@@ -108,11 +108,11 @@ function dashCompute(){
   const sale=new Map();jobs.forEach(t=>{const k=String(t.sale||'').trim()||'(ไม่ระบุ Sale)';sale.set(k,(sale.get(k)||0)+1)});const saleList=[...sale].sort((a,b)=>b[1]-a[1]);
 
   /* สายงาน: each line's plans, completion and man-days; and the Flow Meter calibration rows (Weekly plan calibration) */
-  const lineRows=LINES.map(l=>{const lj=jobs.filter(t=>lineOf(t)===l.id);const ld=lj.filter(t=>t.date<=today);const ldone=ld.filter(t=>t.status==='done').length;
+  const lineRows=LINES.map(l=>{const lj=jobs.filter(t=>linesOf(t).includes(l.id));/* a plan ticked on both lines counts in each (v4.54.0) */const ld=lj.filter(t=>t.date<=today);const ldone=ld.filter(t=>t.status==='done').length;
     return {l,n:lj.length,done:lj.filter(t=>t.status==='done').length,due:ld.length,doneRate:ld.length?pct(ldone,ld.length):null,
       md:lj.reduce((a,t)=>a+((t.staffIds||[]).length+(t.guests||[]).length)*(periodOf(t)==='full'?1:.5),0),cust:new Set(lj.map(custKeyOf)).size,
       share:pct(lj.length,totalJ)}});
-  const noLineN=jobs.filter(t=>!lineOf(t)).length;
+  const noLineN=jobs.filter(t=>!linesOf(t).some(x=>LINE[x])).length;
   /* ทีม (user, 8 Oct 2026): plans with someone of the team on them, completion, and the team's own man-days */
   /* All Team people count in both teams (user, 9 Oct 2026) */
   const tOf=id=>teamOf(S.staff.find(s=>s.id===id));const inT=(id,tm)=>inTeamId(S.staff.find(s=>s.id===id),tm);
@@ -255,7 +255,7 @@ function dashRows(D){
     ins:{sheet:'Weekly plan instrument',title:'Weekly plan instrument (Instrument)',head:INS_HEAD,num:[14,15],rows:D.insR.map(insRowCells)},
     insCert:{sheet:'Certificates',title:'Certificates (Instrument)',head:INS_CERT_HEAD,num:[1],rows:D.insR.flatMap(insCertCells)},
     plans:{sheet:'แผนงานทั้งหมด',title:'แผนงานทั้งหมดในช่วงนี้',head:['วันที่','สายงาน','หัวข้องาน','Plan No.','Sale','Customer','Location','ช่วงเวลา','Team Service','Transport','สถานะ'],
-      rows:D.all.slice().sort(byTime).map(t=>[t.date,LINE[lineOf(t)]?LINE[lineOf(t)].name:'',typeLabel(t),t.planNo||'',t.sale||'',t.customer||'',t.location||'',pName(t),teamNames(t).join(', '),transportText(t),statusText(t)])},
+      rows:D.all.slice().sort(byTime).map(t=>[t.date,lineNames(t),typeLabel(t),t.planNo||'',t.sale||'',t.customer||'',t.location||'',pName(t),teamNames(t).join(', '),transportText(t),statusText(t)])},
   };
 }
 const dashFile=P=>`BU1-Report_${P.mode}_${P.from}_${P.to}`;
@@ -269,20 +269,19 @@ async function dashPrint(){
     rows:D.all.slice().sort(byTime).map(t=>[`${TH_DAY[parseD(t.date).getDay()]} ${fmtShort(parseD(t.date))}`,pName(t),[typeLabel(t),t.planNo].filter(Boolean).join(' · '),[t.customer,t.location].filter(Boolean).join(' · '),teamNames(t).join(', '),transportText(t),statusText(t)])};
   const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>รายงานผลการปฏิบัติงาน ${esc(P.label)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap">
-<style>@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:10.5px/1.5 "IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;color:#0b1b33;margin:16px;max-width:190mm}
+<style>@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:11.5px/1.5 "IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;color:#0b1b33;margin:16px;max-width:190mm}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:12px;padding:10px 12px;background:#eef3fa;border-radius:8px;font-size:13px}.bar button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:0;background:#1462d0;color:#fff;cursor:pointer}
 .hd{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2.5px solid #1462d0;padding-bottom:8px;margin-bottom:12px}.hd .org{margin:0;color:#1462d0;font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase}.hd h1{font-size:19px;margin:2px 0 0}.hd>div{min-width:0}.hd>p{flex:none;white-space:nowrap}.hd p{margin:0;color:#34496b;text-align:right}
-h2{display:flex;align-items:center;gap:8px;font-size:14px;margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid #c6d9f1;break-after:avoid}h2 span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:#1462d0;color:#fff;font-size:11px}h2 small{font-weight:400;color:#62738f;font-size:11px}
-h3{font-size:11.5px;margin:10px 0 4px;break-after:avoid}
-.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.kpi div{border:1px solid #c6d9f1;border-radius:6px;padding:6px 8px;break-inside:avoid}.kpi b{display:block;font-size:16px;color:#0a2150}.kpi span{display:block;font-size:9.5px;color:#34496b}.kpi em{display:block;font-style:normal;font-size:9px;color:#62738f;margin-top:2px}
+h2{display:flex;align-items:center;gap:8px;font-size:15px;margin:16px 0 8px;padding:4px 8px;background:#e8eef7;border:1px solid #0b1b33;break-after:avoid}h2 span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:5px;background:#1462d0;color:#fff;font-size:11px}h2 small{font-weight:400;color:#62738f;font-size:11px}
+h3{font-size:12.5px;margin:10px 0 4px;break-after:avoid}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.kpi div{border:1px solid #c6d9f1;border-radius:6px;padding:6px 8px;break-inside:avoid}.kpi div{border-color:#0b1b33!important;border-radius:3px!important}.kpi b{display:block;font-size:18px;color:#0a2150}.kpi span{display:block;font-size:10.5px;color:#34496b}.kpi em{display:block;font-style:normal;font-size:10px;color:#62738f;margin-top:2px}
 ul.f{margin:8px 0 0;padding-left:18px}ul.f li{margin:2px 0}ul.f li.bad{color:#b42323;font-weight:600}ul.f li.warn{color:#875800}ul.f li.good{color:#006300}
-.t{border-collapse:collapse;width:100%;margin-bottom:4px}.t th,.t td{border:1px solid #c6d9f1;padding:3px 5px;text-align:left;vertical-align:top;font-size:9.5px;overflow-wrap:anywhere}.t thead th{background:#e6f1fd;font-weight:600}.t .n{text-align:right;white-space:nowrap}.t tr{break-inside:avoid}
+.t{border-collapse:collapse;width:100%;margin-bottom:4px}.t th,.t td{border:1px solid #9fb0c8;padding:3px 6px;text-align:left;vertical-align:top;font-size:10.5px;overflow-wrap:anywhere}.t thead th{background:#e8eef7;font-weight:600}.t tbody tr:nth-child(even) td{background:#fafbfd}.t .n{text-align:right;white-space:nowrap}.t tr{break-inside:avoid}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}.e{color:#62738f;margin:2px 0 6px}
 .sig{display:flex;gap:30px;margin-top:34px;break-inside:avoid}.sig div{flex:1;text-align:center}.sig span{display:block;border-top:1px solid #0b1b33;margin:34px 10px 4px}
-@media print{.bar{display:none}body{margin:0;max-width:none}}${isoPageCss('dash')}${DZ_PRINT_CSS}</style></head><body>
+@media print{.bar{display:none}body{margin:0;max-width:none}}${isoPageCss('dash')}${DZ_PRINT_CSS}</style>${sheetHead('a4p',12)}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>ตั้งค่า: กระดาษ A4 · แนวตั้ง (Portrait) · ติ๊ก Background graphics</span></div>
-<div class="hd"><div style="display:flex;gap:10px;align-items:center">${orgLogo(44)}<div><p class="org">${esc(DASH_ORG)}</p><h1>รายงานผลการปฏิบัติงาน${scopeName()?' · '+esc(scopeName()):''} · ${esc(P.label)}</h1></div></div>
-<p>ช่วงข้อมูล ${esc(thDate(P.from))} – ${esc(thDate(P.to))}<br>จัดทำเมื่อ ${esc(thDate(ymd(now)))} ${pad(now.getHours())}:${pad(now.getMinutes())} น.${S.account&&S.account.name?`<br>ผู้จัดทำ ${esc(S.account.name)}`:''}</p></div>${isoHeadHtml('dash')}
+<div class="sheet">${pkHead({org:esc(DASH_ORG),title:`รายงานผลการปฏิบัติงาน${scopeName()?' · '+esc(scopeName()):''}`,sub:esc(P.label),logo:42,box:{label:'ช่วงข้อมูล',rows:[['จาก',esc(thDate(P.from))],['ถึง',esc(thDate(P.to))],['จัดทำ',`${esc(thDate(ymd(now)))} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`]].concat(S.account&&S.account.name?[['ผู้จัดทำ',esc(S.account.name)]]:[])}})}${isoHeadHtml('dash')}
 ${sec(1,'สรุปภาพรวม','Summary')}
 <div class="kpi">${D.kpis.map(k=>`<div><span>${esc(k.name)}</span><b>${esc(k.value)}</b><em>${esc(k.note)}</em></div>`).join('')}</div>${dzPrintCharts(D)}
 <ul class="f">${D.findings.map(f=>`<li class="${f.t}">${esc(f.s)}</li>`).join('')}</ul>
@@ -294,7 +293,7 @@ ${sec(5,'ลูกค้าและประเภทงาน','Customers & Jo
 ${sec(6,'ทรัพยากรและผู้ประสานงาน','Resources & Sales')}<div class="two"><div>${tbl(T.veh)}</div><div>${tbl(T.sale)}</div></div>${T.gaCar.rows.length?tbl(T.gaCar):''}
 ${sec(7,'ประเด็นที่ต้องติดตาม','Issues & Follow-up')}${tbl(Object.assign({},T.ncr,{head:T.ncr.head.filter((x,i)=>![2,7,8].includes(i)),rows:T.ncr.rows.map(r=>r.filter((x,i)=>![2,7,8].includes(i)))}))}${tbl(T.conf)}${tbl(T.follow)}
 ${sec(8,'แผนงานในช่วงนี้','Plans')}${tbl(planList)}
-<div class="sig"><div><span></span>ผู้จัดทำ</div><div><span></span>หัวหน้า Lab / ผู้ตรวจสอบ</div><div><span></span>ผู้อนุมัติ</div></div></body></html>`;
+${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ','ผู้อนุมัติ'])}</div></body></html>`;
   await saveFile(dashFile(P)+'.html',html,'ดาวน์โหลดแล้ว เปิดไฟล์แล้วกด "พิมพ์ / บันทึกเป็น PDF" เลือก A4 แนวตั้ง');
 }
 async function dashXlsx(btn){

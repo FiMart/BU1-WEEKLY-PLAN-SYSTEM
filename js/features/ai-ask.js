@@ -94,7 +94,7 @@ async function aaTasks(from,to,max){
 function aaPlan(t){
   const o={plan_no:t.planNo||'',id:t.id,date:t.date,day:fmtDay(t.date),period:pName(t),type:typeLabel(t),customer:t.customer||'',location:t.location||'',
     status:noStatus(t)?'-':stTh(t.status||'planned'),team:teamNames(t)};
-  if(t.timeNote)o.time=t.timeNote;const ln=lineOf(t);if(LINE[ln])o.line=LINE[ln].name;
+  if(t.timeNote)o.time=t.timeNote;if(lineNames(t))o.line=lineNames(t);
   const v=transportText(t);if(v)o.vehicle=v;if(t.sale)o.sale=t.sale;const dt=aaCut(detailOf(t),240);if(dt)o.detail=dt;
   if(isLate(t))o.late='เลยวันแล้ว ยังไม่ปิดสถานะ';if(t.statusNote)o.status_note=aaCut(t.statusNote,160);
   if(teamNeedOf(t))o.team_need=`${teamNeedOf(t)} คน · ${teamNeedText(t)}`;
@@ -119,7 +119,7 @@ const AA_TOOLS={
     const st=x.status||'any';
     const hit=list.filter(t=>(x.include_leave||!isLeave(t))
       &&(st==='any'||(st==='late'?isLate(t):(t.status||'planned')===st))
-      &&(!x.line||lineOf(t)===x.line||!lineOf(t))
+      &&(!x.line||!lineOf(t)||linesOf(t).includes(x.line))
       &&aaHas(t.customer,x.customer)&&aaHas(teamNames(t).join(' '),x.person)&&aaHas(searchText(t),x.text));
     return {from,to,count:hit.length,items:hit.slice(0,lim).map(aaPlan),...(hit.length>lim?{note:`มีทั้งหมด ${hit.length} แผน แสดง ${lim} แผนแรก`}:{})};
   },
@@ -135,7 +135,7 @@ const AA_TOOLS={
       const cal=calOf(t);if(cal.length)o.calibration=cal.slice(0,30).map(i=>({tag:i.tag,size:i.size,type:i.type,status:i.status,result:i.result}));
       const ins=insOf(t);if(ins.length)o.instrument=ins.slice(0,30).map(i=>({tag:i.tag,type:i.type,plant:i.plant,actual:i.actual,remark:i.remark}));
       const n=(S.ncr||[]).filter(y=>y.taskId===t.id).map(y=>`${y.ncrNo} (${y.state==='closed'?'ปิดแล้ว':'เปิดอยู่'})`);if(n.length)o.ncr=n;
-      if(t.jobId){const j=jbById(t.jobId);if(j)o.request_no=j.jobNo}
+      if(t.jobId){const j=jbById(t.jobId);if(j)o.request_no=jbNo(j)}
       const h=(t.history||[]).slice(-6).map(e=>({at:aaWhen(e.at),by:String(e.by||'').split('@')[0],what:e.a==='create'?'สร้าง':(e.ch||[]).map(c=>c[0]).join(', ')}));if(h.length)o.history=h;
       return o})};
   },
@@ -147,7 +147,7 @@ const AA_TOOLS={
       &&aaHas([j.jobNo,j.planNo,j.customer,j.sale,j.location,j.detail,j.note].join(' '),x.text))
       .sort((a,b)=>String(b.bookedAt||'').localeCompare(String(a.bookedAt||'')));
     const ty=id=>{const t=jobTypes().find(y=>y.id===id);return t?t.name:''};
-    return {count:hit.length,items:hit.slice(0,80).map(j=>{const a=acceptFlow(j);return {request_no:j.jobNo,state:{pending:'รอ Planner รับงาน',accepted:'รับงานแล้ว',cancelled:'ยกเลิก'}[j.state]||j.state,
+    return {count:hit.length,items:hit.slice(0,80).map(j=>{const a=acceptFlow(j);return {request_no:jbNo(j),state:{pending:'รอ Planner รับงาน',accepted:'รับงานแล้ว',cancelled:'ยกเลิก'}[j.state]||j.state,
       ...(jbNeedsReview(j)?{review:'Sale แก้หลังออก PN · รอ review'}:{}),plan_no:j.planNo||'',customer:j.customer||'',location:j.location||'',sale:j.sale||'',job_type:j.jobTypeOther||ty(j.jobType),
       want:[j.wantFrom,j.wantTo].filter(Boolean).join(' – '),booked:aaWhen(j.bookedAt),booked_by:String(j.bookedBy||'').split('@')[0],meters:(j.items||[]).length,
       ...(a?{answer:a[1]}:{}),...(j.urgent?{urgent:true}:{}),...(j.cancelReason?{cancel_reason:j.cancelReason}:{})}})};

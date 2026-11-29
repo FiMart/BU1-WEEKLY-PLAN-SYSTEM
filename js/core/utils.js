@@ -60,7 +60,11 @@ function jobTypes(){const l=S.cfg.jobTypes;if(!(Array.isArray(l)&&l.length))retu
   DEFAULT_TYPES.filter(d=>SYSTEM_TYPES.has(d.id)&&!out.some(t=>t&&t.id===d.id)).forEach(d=>{
     let at=-1;out.forEach((t,i)=>{if(t&&isLeaveId(t.id))at=i});if(at<0)at=out.findIndex(t=>t&&t.id==='other')-1;out.splice(at<0?out.length:at+1,0,d)});
   return out}
-const lineOptions=cur=>`<option value="">ใช้ได้ทั้งสองสาย</option>`+LINES.map(l=>`<option value="${l.id}"${cur===l.id?' selected':''}>${esc(l.name)}</option>`).join('');
+/* สายงาน as a ticked list (v4.54.0): 'fm,ins,onsite' ↔ ['fm','ins','onsite'] in a fixed order; unknown words dropped */
+const LINE_IDS=['fm','ins','onsite'];
+const lineList=v=>{const s=new Set(String(v||'').split(/[\s,|]+/));return LINE_IDS.filter(x=>s.has(x))};
+/* tick boxes for ข้อมูลหลัก › หัวข้องาน (attrs = data-* that say which row) */
+const lineChecks=(cur,attrs,dis)=>{const on=lineList(cur);return `<span class="ln-chk">${LINE_IDS.map(id=>`<label title="${esc(LINE_ANY[id].name)}"><input type="checkbox" value="${id}"${attrs||''}${on.includes(id)?' checked':''}${dis||''}><span>${esc(LINE_ANY[id].short)}</span></label>`).join('')}</span>`};
 const activeTypes=()=>jobTypes().filter(t=>t.active!==false);
 const typeIdOf=t=>t.jobType||LEGACY[t.type]||'other';
 function typeOf(t){const id=typeIdOf(t);return jobTypes().find(x=>x.id===id)||DEFAULT_TYPES.find(x=>x.id===id)||{id,name:t.jobTypeName||id,color:'#8a979c'}}
@@ -73,8 +77,12 @@ const isSysType=t=>!!t&&(SYSTEM_TYPES.has(t.id)||!!t.sys);
 const noStatusId=id=>{if(isLeaveId(id)||id==='other')return true;const ty=jobTypes().find(x=>x&&x.id===id);return !ty||!!ty.sys};
 const noStatus=t=>!!t&&noStatusId(typeIdOf(t));
 const isLeave=t=>isLeaveId(typeIdOf(t));/* ลา · ลาพักร้อน · ลาป่วย · ลากิจ */
-/* สายงาน of a plan: its own, else its job type's; '' = not set (leave never has one) */
-const lineOf=t=>isLeave(t)?'':LINE[t.line]?t.line:LINE[typeOf(t).line]?typeOf(t).line:'';
+/* สายงาน of a plan: its own ticks, else its job type's; [] = not set (leave never has one) */
+const linesOf=t=>{if(!t||isLeave(t))return [];const own=lineList(t.line);return own.length?own:lineList(typeOf(t).line)};
+/* the ONE line a plan belongs to, for code that thinks in one line: '' when none, several, or On-Site (= shows on every tab) */
+const lineOf=t=>{const l=linesOf(t);const w=l.filter(x=>LINE[x]);return l.includes('onsite')||w.length!==1?'':w[0]};
+/* names / tags of every line a plan has ticked: "Flow Meter + On-Site" */
+const lineNames=t=>linesOf(t).map(x=>LINE_ANY[x].name).join(' + ');
 /* ทีม of a person ('' = not set) and the team filter (S.team): a plan shows when one of its people is in the open team;
    a work plan nobody is on yet shows in every team (it still needs people) */
 const teamOf=s=>s&&TEAM[s.team]?s.team:'';
@@ -83,9 +91,12 @@ const teamName=id=>TEAM[id]?TEAM[id].name:NO_TEAM;
 const inTeamId=(s,id)=>{const t=teamOf(s);return !!t&&(t===id||(t==='all'&&!!TEAM[id]&&!TEAM[id].all))};
 const inTeam=s=>!S.team||inTeamId(s,S.team);
 const teamMatch=t=>{if(!S.team)return true;const ids=t.staffIds||[];if(!ids.length)return !isLeave(t);return ids.some(id=>inTeamId(S.staff.find(s=>s.id===id),S.team))};
-/* the open tab (S.line) shows its own plans, plans without a line, and leave (people are shared); then the team filter */
-const lineMatch=t=>(!S.line||!lineOf(t)||lineOf(t)===S.line)&&teamMatch(t);
-const lineName=()=>S.line&&LINE[S.line]?LINE[S.line].name:'';
+/* the open tabs (S.line = '' ทั้งหมด, or one or more of fm / ins, comma-joined; v4.54.0 several may be picked) show their plans, plans
+   without a line, plans ticked On-Site, and leave (people are shared); then the team filter */
+const lineSel=()=>lineList(S.line).filter(x=>LINE[x]);
+const lineOn=id=>{const s=lineSel();return !s.length||s.includes(id)};
+const lineMatch=t=>{const sel=lineSel();if(sel.length){const l=linesOf(t);const w=l.filter(x=>LINE[x]);if(w.length&&!l.includes('onsite')&&!w.some(x=>sel.includes(x)))return false}return teamMatch(t)};
+const lineName=()=>lineSel().map(x=>LINE[x].name).join(' + ');
 /* the open สายงาน and ทีม for titles: "Flow Meter · Lab On-Site" */
 const scopeName=()=>[lineName(),S.team?teamName(S.team):''].filter(Boolean).join(' · ');
 /* people grouped by team (fixed order, then "ยังไม่ระบุทีม"); only the open team when the filter is on */

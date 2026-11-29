@@ -145,19 +145,29 @@ async function ncrPrint(){
   const r=(k,v)=>`<tr><th>${k}</th><td>${esc(v||'—')}</td></tr>`;
   const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(n.ncrNo)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@600&display=swap">
-<style>@page{size:A4 portrait;margin:14mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:11px/1.55 "IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;color:#0b1b33;margin:16px;max-width:182mm}
+<style>@page{size:A4 portrait;margin:14mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:12px/1.55 "IBM Plex Sans Thai","Leelawadee UI",Tahoma,sans-serif;color:#0b1b33;margin:16px;max-width:182mm}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:12px;padding:10px 12px;background:#eef3fa;border-radius:8px;font-size:13px}.bar button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:0;background:#1462d0;color:#fff;cursor:pointer}
-.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2.5px solid #b42323;padding-bottom:8px;margin-bottom:12px}.hd .org{margin:0;color:#1462d0;font-weight:600;font-size:10px;letter-spacing:.06em;text-transform:uppercase}.hd h1{font-size:18px;margin:2px 0 0}.hd>div{min-width:0}.hd>p{flex:none;white-space:nowrap}.hd p{margin:0;text-align:right;color:#34496b}
-.no{font:600 16px/1.2 "IBM Plex Mono",monospace;color:#b42323}.st{display:inline-block;margin-top:4px;padding:1px 10px;border-radius:999px;border:1px solid #c6d9f1;font-weight:600}
-table{border-collapse:collapse;width:100%;margin-bottom:10px}th,td{border:1px solid #c6d9f1;padding:6px 8px;text-align:left;vertical-align:top}th{width:38mm;background:#f3f7fd;font-weight:600}td{white-space:pre-line;overflow-wrap:anywhere}
-h2{font-size:12.5px;margin:12px 0 6px}.sig{display:flex;gap:24px;margin-top:40px}.sig div{flex:1;text-align:center}.sig span{display:block;border-top:1px solid #0b1b33;margin:36px 8px 4px}
-@media print{.bar{display:none}body{margin:0;max-width:none}}${isoPageCss('ncr')}</style></head><body>
+.st{display:inline-block;padding:0 10px;border-radius:999px;border:1px solid #b42323;color:#b42323;font-weight:600;font-size:.9em}
+table.pk-kv th{width:24%}.pk-kv td.big{min-height:40px;height:44px}
+@media print{.bar{display:none}body{margin:0;max-width:none}}${isoPageCss('ncr')}</style>${sheetHead('a4p',14,'#b42323')}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>A4 แนวตั้ง</span></div>
-<div class="hd"><div style="display:flex;gap:10px;align-items:center">${orgLogo(44)}<div><p class="org">${esc(DASH_ORG)}</p><h1>รายงานงานที่ไม่สำเร็จ (NCR)</h1></div></div><p><span class="no">${esc(n.ncrNo)}</span><br><span class="st">${esc(st.th)}</span><br>พิมพ์เมื่อ ${esc(thDate(ymd(now)))}</p></div>${isoHeadHtml('ncr')}
-<h2>ข้อมูลงาน</h2><table>${r('วันที่พบปัญหา',n.date?fmtDayY(n.date):'')}${r('หัวข้องาน',n.jobTypeName)}${r('Plan No.',n.planNo)}${r('ลูกค้า',n.customer)}${r('สถานที่',n.location)}${r('ทีมผู้ปฏิบัติงาน',(n.staffIds||[]).map(staffName).join(', '))}</table>
-<h2>ปัญหาและการแก้ไข</h2><table>${r('หมวดปัญหา',n.category)}${r('รายละเอียดปัญหา',n.issue)}${r('สาเหตุ (Root cause)',n.cause)}${r('การแก้ไขเฉพาะหน้า',n.correction)}${r('การแก้ไขและป้องกันการเกิดซ้ำ',n.action)}${r('ผู้รับผิดชอบ',n.owner)}${r('กำหนดแก้ไขเสร็จ',n.due?thDate(n.due):'')}</table>
-<h2>การตรวจติดตาม / ปิด NCR</h2><table>${r('ผลการตรวจติดตาม',n.result)}${r('สถานะ',st.th+(n.closedAt?' · ปิดเมื่อ '+thDate(ymd(new Date(n.closedAt))):''))}</table>
-<div class="sig"><div><span></span>ผู้รายงาน</div><div><span></span>หัวหน้างาน / ผู้ตรวจสอบ</div><div><span></span>ผู้อนุมัติปิด NCR</div></div></body></html>`;
+<div class="sheet">${pkHead({org:esc(DASH_ORG),title:'รายงานงานที่ไม่สำเร็จ (NCR)',sub:'Nonconformity Report',logo:44,box:{label:'NCR No.',no:esc(n.ncrNo),rows:[['สถานะ',`<span class="st">${esc(st.th)}</span>`],['พิมพ์เมื่อ',esc(thDate(ymd(now)))]]}})}${isoHeadHtml('ncr')}
+<div class="pk-sec"><div class="pk-sh"><span>1 · ข้อมูลงาน</span></div><table class="pk-kv">
+ <tr><th>วันที่พบปัญหา</th><td>${esc(n.date?fmtDayY(n.date):'—')}</td><th>Plan No.</th><td>${esc(n.planNo||'—')}</td></tr>
+ <tr><th>หัวข้องาน</th><td>${esc(n.jobTypeName||'—')}</td><th>ลูกค้า</th><td>${esc(n.customer||'—')}</td></tr>
+ <tr><th>สถานที่</th><td colspan="3">${esc(n.location||'—')}</td></tr>
+ <tr><th>ทีมผู้ปฏิบัติงาน</th><td colspan="3">${esc((n.staffIds||[]).map(staffName).join(', ')||'—')}</td></tr></table></div>
+<div class="pk-sec"><div class="pk-sh"><span>2 · ปัญหาและการแก้ไข</span><small>${esc(n.category||'ยังไม่ระบุหมวด')}</small></div><table class="pk-kv">
+ <tr><th>รายละเอียดปัญหา</th><td colspan="3" class="big">${esc(n.issue||'—')}</td></tr>
+ <tr><th>สาเหตุ (Root cause)</th><td colspan="3" class="big">${esc(n.cause||'—')}</td></tr>
+ <tr><th>การแก้ไขเฉพาะหน้า</th><td colspan="3" class="big">${esc(n.correction||'—')}</td></tr>
+ <tr><th>การแก้ไขและป้องกันการเกิดซ้ำ</th><td colspan="3" class="big">${esc(n.action||'—')}</td></tr>
+ <tr><th>ผู้รับผิดชอบ</th><td>${esc(n.owner||'—')}</td><th>กำหนดแก้ไขเสร็จ</th><td>${esc(n.due?thDate(n.due):'—')}</td></tr></table></div>
+<div class="pk-sec"><div class="pk-sh"><span>3 · การตรวจติดตาม / ปิด NCR</span></div><table class="pk-kv">
+ <tr><th>ผลการตรวจติดตาม</th><td colspan="3" class="big">${esc(n.result||'—')}</td></tr>
+ <tr><th>สถานะ</th><td colspan="3">${esc(st.th+(n.closedAt?' · ปิดเมื่อ '+thDate(ymd(new Date(n.closedAt))):''))}</td></tr></table></div>
+${pkSig(['ผู้รายงาน','หัวหน้างาน / ผู้ตรวจสอบ','ผู้อนุมัติปิด NCR'])}
+<div class="pk-ft"><span>${esc(ORG_NAME)}</span><span>พิมพ์จากระบบ ${esc(jbWhen(now))}</span></div></div></body></html>`;
   await saveFile(`${n.ncrNo}.html`,html,'ดาวน์โหลดใบ NCR แล้ว เปิดไฟล์แล้วกด "พิมพ์ / บันทึกเป็น PDF"');
 }
 

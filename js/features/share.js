@@ -29,7 +29,7 @@ function jobLines(t,withPeriod){
     ...(reportsOf(t).length||docNeeded(t)?[`📎 เอกสาร : ${DOC_KINDS.filter(k=>!docNAOf(t).includes(k.id)).map(k=>`${k.name} ${docsOf(t,k.id).length?'✅':'❌'}`).join(' · ')}`]:[]),
   ];
 }
-const lineLabel=t=>LINE[lineOf(t)]?LINE[lineOf(t)].name:'';
+const lineLabel=t=>lineNames(t);
 function cardText(t){
   return [`📌 ${typeLabel(t)}${t.planNo?' · '+t.planNo:''}`].concat(lineLabel(t)?[`🔧 สายงาน : ${lineLabel(t)}`]:[],jobLines(t,true)).join('\n');
 }
@@ -43,7 +43,7 @@ function dayParts(k,max){
   const d=parseD(k);const list=S.tasks.filter(t=>t.date===k&&isWorking(t)&&lineMatch(t)).sort(byTime);
   const jobs=list.filter(t=>!isLeave(t));const lv=list.filter(isLeave);
   const head=[`📅 แผนงาน BU1 Lab${scopeName()?' · '+scopeName():''}`,`วัน${TH_DAY_FULL[d.getDay()]}ที่ ${fmtShort(d)} ${be(d)} · ${jobs.length} งาน`];
-  const blocks=jobs.map((t,i)=>[`${i+1}) ${LINE_PERIOD[periodOf(t)]||pName(t)} · ${typeLabel(t)}${t.planNo?' · '+t.planNo:''}${!S.line&&lineOf(t)?` [${LINE[lineOf(t)].short}]`:''}`,...jobLines(t,false)].join('\n'));
+  const blocks=jobs.map((t,i)=>[`${i+1}) ${LINE_PERIOD[periodOf(t)]||pName(t)} · ${typeLabel(t)}${t.planNo?' · '+t.planNo:''}${!lineSel().length&&linesOf(t).length?` [${linesOf(t).map(x=>LINE_ANY[x].short).join('+')}]`:''}`,...jobLines(t,false)].join('\n'));
   if(lv.length)blocks.push(['🏖️ ลา :',...lv.map(t=>`- ${teamNames(t).join(', ')} (${LINE_PERIOD[periodOf(t)]||pName(t)})`)].join('\n'));
   const room=max-head.join('\n').length-40;/* 40 = "· ส่วนที่ i/n" and the blank line */
   /* a single plan longer than a whole part is cut between its own lines */

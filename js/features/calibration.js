@@ -84,7 +84,7 @@ function loadCal(v){calItems=calOf(v);renderCalForm();syncCalRows()}
 /* reqNo is saved as the Plan No. too, so the stored row reads the same as the sheet */
 const calForSave=()=>calItems.map(x=>Object.assign({},x,...CAL_FIELDS.map(f=>({[f]:String(x[f]||'').trim()})),{reqNo:calReqNo()})).filter(x=>CAL_FIELDS.some(f=>f!=='status'&&f!=='reqNo'&&x[f]));
 /* shown for Flow Meter plans (and any plan that already has rows, so nothing is hidden by a line change) */
-function syncCalRows(){const on=curLine()==='fm'||calItems.length>0;document.querySelectorAll('#formFields .cal-row').forEach(el=>{el.hidden=!on})}
+function syncCalRows(){const on=lineList(curLine()).includes('fm')||calItems.length>0;document.querySelectorAll('#formFields .cal-row').forEach(el=>{el.hidden=!on})}
 function addCal(from){
   if(calItems.length>=CAL_MAX){toast(`ใส่ได้ไม่เกิน ${CAL_MAX} เครื่องต่อแผน`);return}
   const last=from||calItems[calItems.length-1];
@@ -148,9 +148,9 @@ function calWeekRows(tasks){
 }
 /* list = the plans to use (page Weekly Cal / Ins passes every plan of the week and always shows the sheet, js/views/week-sheets.js) */
 function calWeekHtml(list){
-  const force=!!list;if(!force&&S.line==='ins')return '';
+  const force=!!list;if(!force&&!lineOn('fm'))return '';
   const rows=calWeekRows(list||S.tasks.filter(planMatch));
-  if(!rows.length&&!force&&S.line!=='fm')return '';
+  if(!rows.length&&!force&&!lineSel().includes('fm'))return '';
   const s=calStats(rows.map(r=>r.x));
   return `<section class="cal-week" aria-label="Weekly plan calibration">
     <header class="cw-head"><div class="cw-title">${CAL_ICON}<div><h2>Weekly plan calibration</h2><p>${esc(fmtShort(S.week))} – ${esc(fmtShort(addDays(S.week,6)))} ${be(addDays(S.week,6))} · รายการ Flow Meter ที่สอบเทียบในสัปดาห์นี้${S.canWrite&&rows.length?' · แก้ Lab / Status / Pass/Fail ในตารางได้ทันที':''}</p></div></div>

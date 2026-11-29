@@ -139,19 +139,18 @@ function gqPrintHtml(day,list){
       <td class="sg"></td><td class="sg"></td></tr>`};
   return `<!doctype html><html lang="th"><head><meta charset="utf-8"><title>ใบจ่ายรถ GA · BU1 · ${esc(day)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap">
-<style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:10.5px/1.4 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#0b1b33;margin:14px}
+<style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:11.5px/1.4 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#0b1b33;margin:14px}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:10px;padding:8px 12px;background:#eef3fa;border-radius:8px}.bar .go{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:0;background:#1462d0;color:#fff;cursor:pointer}
-.hd{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:2px solid #1462d0;padding-bottom:6px;margin-bottom:8px}.hd h1{font-size:17px;margin:0}.hd p{margin:2px 0 0;color:#34496b}.hd .r{text-align:right}
-table{width:100%;border-collapse:collapse}th,td{border:1px solid #9fb1c9;padding:4px 5px;vertical-align:top;text-align:left}th{background:#e6eef9;font-weight:700;font-size:10px}td.c{text-align:center}small{color:#4a5d7a}
-.tm{font-size:13px}.w{color:#9a5b00;font-weight:700}.u{color:#c62828;font-weight:700}td.sg{width:76px}tr{page-break-inside:avoid}
-h2{font-size:12px;margin:12px 0 4px}.ft{margin-top:14px;display:flex;justify-content:space-between;gap:20px}.ft div{flex:1;border-top:1px solid #9fb1c9;padding-top:4px;text-align:center;color:#34496b}</style></head><body>
+table.g{width:100%;border-collapse:collapse}table.g th,table.g td{border:1px solid #9fb1c9;padding:4px 6px;vertical-align:top;text-align:left}table.g th{background:#e8eef7;font-weight:700;font-size:10.5px;text-align:center;vertical-align:middle}
+table.g td.c{text-align:center}table.g tbody tr:nth-child(even) td{background:#fafbfd}table.g tr>*:first-child{border-left:0}table.g tr>*:last-child{border-right:0}table.g thead tr>*{border-top:0}table.g tbody tr:last-child>td{border-bottom:0}
+small{color:#4a5d7a}.tm{font-size:14px}.w{color:#9a5b00;font-weight:700}.u{color:#c62828;font-weight:700}td.sg{height:38px}tr{page-break-inside:avoid}</style>${sheetHead('a4l',10)}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" class="go" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>ใบจ่ายรถ GA ${esc(gqDayName(day))}</span></div>
-<div class="hd"><div style="display:flex;gap:12px;align-items:flex-end">${orgLogo(38)}<div><h1>ใบจ่ายรถ GA · BU1 Lab</h1><p>${esc(gqDayName(day).replace(/^(วันนี้|พรุ่งนี้) · /,''))} · ขอรถ ${c.n-c.cancel} · รอจัดรถ ${c.wait} · จัดแล้ว ${c.done}${c.cancel?` · ยกเลิก ${c.cancel}`:''}</p></div></div>
-<div class="r"><p>${esc(ORG_NAME)}</p><p>พิมพ์โดย ${esc((S.account&&S.account.name)||S.me||'')} · ${esc(jbWhen(new Date().toISOString()))}</p></div></div>
-<table><thead><tr><th>#</th><th>เวลา</th><th>สถานะ</th><th>ปลายทาง / งาน</th><th>รูปแบบ</th><th>ทีม</th><th>ของ / หมายเหตุ</th><th>ทะเบียน</th><th>คนขับ</th><th>ลงชื่อรับรถ</th><th>คืนรถ (เวลา / ลงชื่อ)</th></tr></thead>
-<tbody>${rows.map(tr).join('')||'<tr><td colspan="11" class="c">ไม่มีคำขอรถ</td></tr>'}</tbody></table>
-${cn.length?`<h2>ยกเลิกขอรถ (${cn.length})</h2><table><tbody>${cn.map(t=>`<tr><td>${esc(gqTime(t)||'—')}</td><td>${esc(gqWhere(t))}</td><td>${esc(t.planNo||'')}</td><td>${esc(t.gaCancel&&t.gaCancel.reason||(t.status==='cancelled'?'ยกเลิกแผนงาน':'แผนกยกเลิกขอรถ'))}</td></tr>`).join('')}</tbody></table>`:''}
-<div class="ft"><div>ผู้จัดรถ (GA)</div><div>ผู้ตรวจสอบ</div></div>
+<div class="sheet">${pkHead({org:esc(ORG_NAME),title:'ใบจ่ายรถ GA · BU1 Lab',sub:`ขอรถ ${c.n-c.cancel} · รอจัดรถ ${c.wait} · จัดแล้ว ${c.done}${c.cancel?` · ยกเลิก ${c.cancel}`:''}`,logo:40,box:{label:'วันที่ใช้รถ',no:esc(gqDayName(day).replace(/^(วันนี้|พรุ่งนี้) · /,'')),rows:[['พิมพ์โดย',esc((S.account&&S.account.name)||S.me||'')],['เมื่อ',esc(jbWhen(new Date().toISOString()))]]}})}
+<div class="pk-sec split"><div class="pk-sh"><span>รายการขอรถ</span><small>${rows.length} รายการ</small></div>
+<table class="g"><thead><tr><th style="width:26px">#</th><th style="width:62px">เวลา</th><th style="width:64px">สถานะ</th><th style="width:22%">ปลายทาง / งาน</th><th style="width:9%">รูปแบบ</th><th style="width:13%">ทีม</th><th style="width:14%">ของ / หมายเหตุ</th><th style="width:8%">ทะเบียน</th><th style="width:9%">คนขับ</th><th style="width:74px">ลงชื่อรับรถ</th><th style="width:96px">คืนรถ<br>(เวลา / ลงชื่อ)</th></tr></thead>
+<tbody>${rows.map(tr).join('')||'<tr><td colspan="11" class="c">ไม่มีคำขอรถ</td></tr>'}</tbody></table></div>
+${cn.length?`<div class="pk-sec"><div class="pk-sh"><span>ยกเลิกขอรถ</span><small>${cn.length} รายการ</small></div><table class="g"><tbody>${cn.map(t=>`<tr><td style="width:62px" class="c">${esc(gqTime(t)||'—')}</td><td>${esc(gqWhere(t))}</td><td style="width:14%">${esc(t.planNo||'')}</td><td style="width:34%">${esc(t.gaCancel&&t.gaCancel.reason||(t.status==='cancelled'?'ยกเลิกแผนงาน':'แผนกยกเลิกขอรถ'))}</td></tr>`).join('')}</tbody></table></div>`:''}
+${pkSig(['ผู้จัดรถ (GA)','ผู้ตรวจสอบ'])}</div>
 <script>document.fonts&&document.fonts.ready.then(function(){setTimeout(function(){try{window.print()}catch(e){}},300)})</script></body></html>`;
 }
 function gqPrint(){const day=gqDay();const l=gqDayList(day);if(!l||!l.length)return toast('ไม่มีคำขอรถในวันนี้');csOpenPrint(gqPrintHtml(day,l),`ใบจ่ายรถGA_${day}.html`)}

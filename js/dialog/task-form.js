@@ -8,12 +8,14 @@ function openTask(id,preset){
   editing=t;const p=preset||{};const jb=!t&&p.job?p.job:null;formJobId=jb?jb.id:'';
   const v=t||{jobType:p.type||'',customer:p.customer||'',period:PERIOD[p.period]?p.period:'full',status:'planned',date:p.date||defaultDate(),staffIds:Array.isArray(p.staff)?p.staff.slice():p.staff?[p.staff]:[]};
   /* ใบรับคำร้อง → แผน: every field the booking has, so nothing from the customer is typed twice (user, 15 Oct 2026) */
-  if(jb)Object.assign(v,{location:jb.location||'',contact:contactMerge(jb.contact,jb.contactTel),contactTel:'',sale:jb.sale||'',detail:[jb.detail||''].concat((jb.items||[]).map((it,i)=>`- ${jbItemText(it)}`)).filter(Boolean).join('\n'),planNo:jb.planNo||'',calItems:jb.line==='fm'?(jb.items||[]).map(it=>({id:newId('c'),reqNo:jb.planNo||'',tag:it.tag||'',size:it.size?it.size+'\"':'',type:it.type||'',fluid:'',range:it.range||'',points:it.points||'',round:it.round||'',lab:'',status:'add',result:'',detail:''})):[],teamNeed:jb.teamNeed||0,request:[jb.qty,jb.poNo?'PO / ใบเสนอราคา '+jb.poNo:'',jb.note].filter(Boolean).join('\n')});
+  if(jb)Object.assign(v,{location:jb.location||'',contact:contactMerge(jb.contact,jb.contactTel),contactTel:'',sale:jb.sale||'',detail:[jb.detail||''].concat((jb.items||[]).map((it,i)=>`- ${jbItemText(it)}`)).filter(Boolean).join('\n'),planNo:jb.planNo||'',/* meters → the plan's sheets (v4.57.0): Flow Meter ones → Weekly plan calibration, Instrument ones → Weekly plan instrument */
+calItems:(jb.items||[]).filter(it=>jbItemKind(it,jb)==='fm'&&jb.line!==''||it.kind==='fm').map(it=>({id:newId('c'),reqNo:jb.planNo||'',tag:it.tag||'',size:it.size?it.size+'\"':'',type:it.type||'',fluid:'',range:it.range||'',points:it.points||'',round:it.round||'',lab:it.lab||'',status:'add',result:'',detail:''})),
+insItems:(jb.items||[]).filter(it=>jbItemKind(it,jb)==='ins').map(it=>({id:newId('i'),reqNo:jb.planNo||'',lab:it.lab||'',plant:it.plant||'',tag:it.tag||'',type:it.type||'',range:it.range||'',remove:it.remove||'',cal:it.cal||'',install:it.install||'',bu:it.bu||'',plan:'',actual:'',remark:it.rs||'',certs:[]})),teamNeed:jb.teamNeed||0,request:[jb.qty,jb.poNo?'PO / ใบเสนอราคา '+jb.poNo:'',jb.note].filter(Boolean).join('\n')});
   const tid=t?typeIdOf(t):(p.type&&jobTypes().some(x=>x.id===p.type)?p.type:'');
   $('#f-type').innerHTML=typeOptions(tid,'— เลือกหัวข้องาน —');$('#f-type').value=tid;
   $('#f-typeOther').value=t&&tid==='other'?typeLabel(t)==='อื่นๆ'?'':typeLabel(t):jb&&tid==='other'?jb.jobTypeOther||'':'';syncTypeOther();fillTypeQ();
   /* สายงาน: the plan's own, else its job type's, else (new plan) the open tab */
-  setLine(t?lineOf(t):(LINE[(jobTypes().find(x=>x.id===tid)||{}).line]?jobTypes().find(x=>x.id===tid).line:LINE[p.line]?p.line:''));syncLineField(false);
+  setLine(t?linesOf(t).join(','):(lineList([(jobTypes().find(x=>x.id===tid)||{}).line,p.job?p.line:''].join(',')).join(',')||lineList(p.line).join(',')));syncLineField(false);/* several lines may be ticked (v4.54.0); a plan from a request also ticks the request's lines (its meters' kinds, v4.57.0) */
   $('#f-planno').value=v.planNo||'';$('#f-planhint').hidden=true;$('#f-color').value=ownColor(v);renderColorPick();
   const sl=sales().map(s=>s.name);DEFAULT_SALES.forEach(n=>{if(!sl.some(x=>norm(x)===norm(n)))sl.push(n)});if(v.sale&&!sl.some(n=>norm(n)===norm(v.sale)))sl.push(v.sale);
   $('#f-sale').innerHTML=`<option value="">— เลือก Sale —</option>`+sl.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');$('#f-sale').value=v.sale||'';syncSaleTel();
@@ -22,7 +24,7 @@ function openTask(id,preset){
   $('#f-detail').value=detailOf(v);$('#f-request').value=v.request!=null?v.request:(v.note||'');
   fillTransportList();fillCarForm(v,carModeOf(t?v:null),t);syncTrAdd();renderTrGrid();
   $('#f-contact').value=contactOf(v);
-  pickGuests=(v.guests||[]).slice();$('#tpGuest').value='';loadPrep(v);loadCal(v);loadIns(v);
+  pickGuests=(v.guests||[]).slice();$('#tpGuest').value='';loadPrep(v);loadCal(v);loadIns(v);if(typeof stdFormFill==='function')stdFormFill(v);/* เครื่องมือมาตรฐานที่ใช้ (js/features/lab.js) */
   if(t)renderDrawerView(t);else $('#dView').innerHTML='';
   loadPhotos(v.photoIds||[]);loadFiles(t);
   const st=form.querySelector(`#f-st-${v.status||'planned'}`);if(st)st.checked=true;
@@ -168,8 +170,8 @@ function drawDrawerView(t){
   let kk=0;const f=(k,v,cls,wide)=>`<div class="${wide?'wide':''}" style="--k:${++kk}"><dt>${k}</dt><dd class="${v?cls||'':'dash'}">${v?esc(v):'—'}</dd></div>`;
   const people=(t.staffIds||[]).map(id=>{const s=staffById(id)||{};const n=staffName(id);return `<span class="${confStaff.has(id)?'conf':''}"><span class="avatar" aria-hidden="true">${esc(initialOf(n))}</span>${esc(n)}${s.role?` <small>${esc(s.role)}</small>`:''}${cardBadge(cardOf(id,t.areaId))}</span>`})
     .concat((t.guests||[]).map(g=>`<span class="guest"><span class="avatar" aria-hidden="true">${esc(initialOf(g))}</span>${esc(g)} <small>แผนกอื่น</small></span>`));
-  const ln=LINE[lineOf(t)];
-  $('#dView').innerHTML=`<div class="dv-badges">${noStatus(t)?'':`<span class="badge" style="--c:${st.color}"><i></i>${esc(st.th)}</span>`/* leave: no สถานะงาน */}${ln?`<span class="badge" style="--c:${ln.color}"><i></i>${esc(ln.name)}</span>`:''}<span class="badge" style="--c:${planColor(t)}"><i></i>${esc(typeLabel(t))}</span><span class="badge" style="--c:var(--accent)">${esc(pName(t))}</span></div>
+  const lns=linesOf(t).map(x=>LINE_ANY[x]);/* every ticked สายงาน (v4.54.0) */
+  $('#dView').innerHTML=`<div class="dv-badges">${noStatus(t)?'':`<span class="badge" style="--c:${st.color}"><i></i>${esc(st.th)}</span>`/* leave: no สถานะงาน */}${lns.map(ln=>`<span class="badge" style="--c:${ln.color}"><i></i>${esc(ln.name)}</span>`).join('')}<span class="badge" style="--c:${planColor(t)}"><i></i>${esc(typeLabel(t))}</span><span class="badge" style="--c:var(--accent)">${esc(pName(t))}</span></div>
     ${S.canWrite&&!isLeave(t)?`<div class="dv-color"><span>สีของแผน</span><div class="pc-pick">${colorPickHtml(t.color,t.planNo,'data-pcv')}</div></div>`:''}
     <div class="dv-by"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>ผู้จองแผน <b id="dvBy" class="dash">—</b></div>
     ${typeof jbPlanBox==='function'?jbPlanBox(t):''}
@@ -186,6 +188,7 @@ function drawDrawerView(t){
       ${calViewHtml(t,9)}${insViewHtml(t,9)}
       ${f('Request',t.request,'',true)}
       ${prepViewHtml(t,10)}
+      ${typeof stdViewHtml==='function'&&(t.stdIds||[]).length?`<div class="wide" style="--k:10"><dt>เครื่องมือมาตรฐาน</dt><dd>${stdViewHtml(t)}</dd></div>`:''}
       <div class="${gaInfo(t)?'wide':''}" style="--k:10"><dt>Transport / รถ</dt><dd class="${t.transport||t.needGA?'':'dash'}">${transportChip(t.transport,t)||esc(t.transport||'—')}${gaTimes(t)?`<span class="ga-when">${esc(gaTimes(t))}</span>`:''}${gaInfoHtml(t)}${(t.selfDrive||OWN_CAR.includes(t.transport)&&!t.needGA)&&ownCarText(t)?`<small class="car-why">${esc(ownCarText(t))}</small>`:''}${gaNoteText(t)?`<small class="car-why">📝 ${esc(gaNoteText(t))}</small>`:''}${gaWaiting(t)?'<small class="ga-note">ขอรถ GA แล้ว · แอปจองรถส่วนกลาง GA จะส่งข้อมูลรถ (ทะเบียน รถ คนขับ เวลาออก) มาที่แผนนี้เองเมื่อ GA จัดรถ</small>':''}</dd></div>
       ${(()=>{const row=(k,v)=>`<div style="--k:${++kk}"><dt>${k}</dt><dd class="${v?'':'dash'}">${v?telLinks(v):'—'}</dd></div>`;/* a phone number dials when pressed */
         return row('Contact',contactOf(t))+row('Sale',[t.sale,tel].filter(Boolean).join(' · '))})()}
@@ -214,7 +217,7 @@ function readForm(){
     date:$('#f-date').value,period:$('#f-period').value,timeNote:$('#f-timeNote').value.trim(),
     detail:$('#f-detail').value.replace(/\s+$/,'').replace(/^\s*\n/,''),request:$('#f-request').value.trim(),
     ...carForm(),contact:$('#f-contact').value.trim(),contactTel:'',
-    prep:prepForSave(),calItems:calForSave(),insItems:insForSave(),teamNeed:isLeaveId(typeId)?0:teamNeedIn(),staffIds:[...pickSel],guests:pickGuests.concat(g&&!pickGuests.some(x=>norm(x)===norm(g))?[g.slice(0,80)]:[]),
+    prep:prepForSave(),calItems:calForSave(),insItems:insForSave(),stdIds:typeof stdFormIds==='function'?stdFormIds():(editing&&editing.stdIds)||[],teamNeed:isLeaveId(typeId)?0:teamNeedIn(),staffIds:[...pickSel],guests:pickGuests.concat(g&&!pickGuests.some(x=>norm(x)===norm(g))?[g.slice(0,80)]:[]),
     jobId:editing?editing.jobId||'':formJobId,/* ใบรับคำร้องขอรับบริการสอบเทียบ it was made from */
     status:curStatus(),statusNote:NEEDS_REASON.has(curStatus())?$('#f-reason').value.trim():'',
     ...(curStatus()==='notdone'&&fNcCont()?{cont:true,contNext:($('#f-contNext')||{}).value||''}:{cont:false,contNext:''}),/* ไม่เสร็จ · งานต่อเนื่อง = no NCR */
@@ -346,6 +349,7 @@ form.addEventListener('submit',async e=>{
       toast(dates.length>1?`สร้าง ${name} แล้ว ${dates.length} แผน (${fmtDay(dates[0])} – ${fmtDay(dates[dates.length-1])})`:(inWeek(dates[0])?`สร้าง ${name} แล้ว`:`สร้าง ${name} แล้ว ในวัน${fmtDay(dates[0])}`));
     }
     noteRecentColor(v.color);/* สีที่ใช้ล่าสุด */
+    if(typeof stdWarnAfterSave==='function')stdWarnAfterSave(v);/* a standard out of date on the work day: a warning only */
     dlg.close();
     if(ncrFor)openNcr(null,ncrFor);
   }catch(err){formError(errText(err));noteWriteError(err)}

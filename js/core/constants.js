@@ -11,9 +11,12 @@ const LINES=[
     icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M7.5 13h1M15.5 13h1M12 8.5v1"/><path d="M9 21h6"/></svg>'},
 ];
 const LINE=Object.fromEntries(LINES.map(l=>[l.id,l]));
-/* "ทั้งสองสาย" in the plan form: no line, shows on both tabs */
-const LINE_BOTH={id:'',name:'ใช้ได้ทั้งสองสาย',short:'ทั้งสองสาย',tag:'ALL',color:'#64748b',
-  icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>'};
+/* "On-Site" (was "ทั้งสองสาย"; user, 27 Nov 2026: "แก้ไข สายงาน ให้สามารถติ๊กได้หลายอัน และ แก้ไขทั้งสองสาย ให้เป็น On-Site", chose a rename,
+   not a third tab): a plan / job type ticked On-Site shows on every สายงาน tab, like ทั้งสองสาย did. Lines are now a ticked list stored as
+   one comma string in the same field ('fm', 'fm,ins', 'onsite', 'fm,onsite' …; '' = nothing ticked = the job type's lines) */
+const LINE_ONSITE={id:'onsite',name:'On-Site',short:'On-Site',tag:'OS',color:'#64748b',
+  icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>'};
+const LINE_ANY=Object.assign({onsite:LINE_ONSITE},Object.fromEntries(LINES.map(l=>[l.id,l])));
 /* the team's Sale names (user, 6 Oct 2026): always offered in the plan's Sale list, next to the ones in ข้อมูลหลัก */
 const DEFAULT_SALES=['Rungnapa','Chananrat','Priraya','Pattarawadee','Witchulada','Thanyaphat','Kanyanut','Natpakorn'];
 const DEFAULT_TYPES=[
@@ -77,7 +80,7 @@ const statusFlag=s=>s==='postponed'?'↻ เลื่อน':s==='notdone'?'⚠ 
 const statusText=t=>noStatus(t)?'':/* leave has no สถานะงาน */(STATUS[t.status]||STATUS.planned).th+(t.status==='notdone'&&t.cont?` · งานต่อเนื่อง${t.contNext?` (ทำต่อ ${fmtDay(t.contNext)})`:''}`:'')+(NEEDS_REASON.has(t.status)&&t.statusNote?` — ${t.statusNote}`:'');
 /* GA's car app (user, 8 Oct 2026): navbar button opens it in a new tab */
 const GA_FLEET_URL='https://ga-fleet.vercel.app/';/* opens GA Fleet (user, 14 Oct 2026; was its booking form ?form=1 since 11 Oct) */
-const VIEWS=['plan','my','jobs','checks','booking','odoc','mrep','gareq','gasum','wsheet','mplan','mplanins','safety','people','projects','search','dash','ncr','settings','help'];
+const VIEWS=['plan','my','jobs','checks','lab','booking','odoc','mrep','gareq','gasum','wsheet','mplan','mplanins','safety','people','projects','search','dash','ncr','settings','help'];
 const TH_MON=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const TH_MON_FULL=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 const EN_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];

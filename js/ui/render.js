@@ -8,6 +8,7 @@ const PAGES={
   safety:['Safety Training','บัตรเข้าพื้นที่ของทีม คำขออบรม บันทึกอบรมย้อนหลัง และเอกสาร · ข้อมูลจากระบบ Safety ของบริษัท'],
   jobs:['ใบรับคำร้องขอรับบริการสอบเทียบ','FLS-F-018 · Flow Meter · Sale ส่งคำร้อง → Planner รับงาน (ออก PN No.) → ลงแผนรายวัน · ทุกขั้นตอนบันทึกวัน-เวลา และบอกสถานะ Delay / On Process / Timely'],
   checks:['Check Sheet','QC LAB · Data Flow Meter · Remove-Reinstall · Service Report — ทำทีละหัวข้อ (ลงชื่อและเวลาให้เอง) → ส่งตรวจ → ผู้อนุมัติอนุมัติ / ตีกลับ'],
+  lab:['Lab','บอร์ดเครื่องใน Lab ราย JOB No. · กำหนดส่ง Report / Certificate · ทะเบียนเครื่องมือมาตรฐาน (ISO/IEC 17025)'],
   booking:['Booking Plan','ภาพรวมแผนงานทุกสัปดาห์ในตารางเดียว · กรองด้วย drop down · กดแถวเพื่อเปิดแผน (ส่งคำร้องที่หน้าใบรับคำร้องขอรับบริการสอบเทียบ แก้แผนที่ Weekly Plan)'],
   odoc:['ติดตามเอกสาร Onsite','Status Update เอกสาร Onsite · งานหน้างานจาก Weekly Plan · กำหนดส่ง (Final Date) นับเป็นวันทำงาน จ.–ศ. · Service Report · ส่ง QC · Config Flow com · Draft + Report · Back up · ส่งใบรับงาน'],
   gareq:['จัดรถรายวัน','คำขอรถส่วนกลาง GA ของวันที่เลือก เรียงตามเวลารถออก · คัดลอกส่ง LINE · พิมพ์ใบจ่ายรถ · จัดรถในแอป GA Fleet'],
@@ -24,7 +25,7 @@ const PAGES={
   settings:['ข้อมูลหลัก (Master Data)','แก้ที่นี่ที่เดียว ตัวเลือกในแผนงานทุกสัปดาห์จะเปลี่ยนตามทันที'],
   help:['วิธีใช้งาน','คู่มือสั้นสำหรับทีม BU1 Lab'],
 };
-const VIEW_FN=()=>({plan:renderPlan,my:renderMy,jobs:renderJobs,checks:renderChecks,booking:renderBooking,odoc:renderOdoc,mrep:renderMrep,gareq:renderGareq,gasum:renderGasum,mplan:renderMp,mplanins:renderMp,wsheet:renderWsheet,safety:renderSafety,people:renderPeople,projects:renderProjects,search:renderSearch,dash:renderDash,ncr:renderNcr,settings:renderSettings,help:renderHelp});
+const VIEW_FN=()=>({plan:renderPlan,my:renderMy,jobs:renderJobs,checks:renderChecks,lab:renderLab,booking:renderBooking,odoc:renderOdoc,mrep:renderMrep,gareq:renderGareq,gasum:renderGasum,mplan:renderMp,mplanins:renderMp,wsheet:renderWsheet,safety:renderSafety,people:renderPeople,projects:renderProjects,search:renderSearch,dash:renderDash,ncr:renderNcr,settings:renderSettings,help:renderHelp});
 function render(){
   /* GA level (user, 30 Oct 2026; redone 2 Nov 2026): only GA_VIEWS, first page จัดรถรายวัน (js/features/ga-requests.js) */
   {const ga=typeof isGA==='function'&&isGA();document.body.classList.toggle('role-ga',ga);if(ga){gqPfOnce();if(!GA_VIEWS.has(S.view))S.view='gareq'}else if(S.level&&GA_ONLY.has(S.view)){S.view='plan';rememberView('plan')}}/* จัดรถรายวัน / สรุปการใช้รถ are GA's pages only */
@@ -55,6 +56,7 @@ function render(){
   if(S.view==='checks')fillChecks();
   csBadge();/* Check Sheet waiting for this approver */
   jbBadge();/* ใบรับคำร้องขอรับบริการสอบเทียบ waiting for the Planner */
+  if(typeof labBadge==='function')labBadge();/* Lab: Report เลยกำหนด + เครื่องมือมาตรฐานหมดอายุ (js/features/lab.js) */
   if(typeof gqBadge==='function')gqBadge();/* GA: requests still waiting for a car today / tomorrow */
   if(S.view==='mplan'||S.view==='mplanins')fillMp();else if(S.mpKey)mpStop();/* the Master Plan month is read live only while it is open */
   {const b=$('#ncrBadge');if(b){const n=S.ncr.filter(x=>x.state!=='closed').length;b.hidden=!n;b.textContent=n}}
@@ -200,14 +202,18 @@ function card(t,conf,i){
 /* what each tab would show (leave left out): {'':all, fm, ins} → {n plans, done, meters} — plans without a line count on both */
 function lineCounts(list){
   const jobs=list.filter(t=>!isLeave(t));const of=l=>({n:l.length,done:l.filter(t=>t.status==='done').length,meters:l.reduce((a,t)=>a+calOf(t).length,0),ins:l.reduce((a,t)=>a+insOf(t).length,0)});
-  const out={'':of(jobs)};LINES.forEach(l=>{out[l.id]=of(jobs.filter(t=>!lineOf(t)||lineOf(t)===l.id))});return out;
+  /* a plan counts on every tab it shows on: its lines, none ticked, or On-Site */
+  const on=(t,id)=>{const l=linesOf(t);const w=l.filter(x=>LINE[x]);return !w.length||l.includes('onsite')||w.includes(id)};
+  const out={'':of(jobs)};LINES.forEach(l=>{out[l.id]=of(jobs.filter(t=>on(t,l.id)))});return out;
 }
 const LINE_ALL={id:'',name:'ทั้งหมด',short:'ทั้งหมด',tag:'ALL',color:'#1d5be0',desc:'ทุกสายงาน',
   icon:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>'};
-/* the สายงาน switch: one card per line (icon, name, what it covers; with counts: plans, done bar, meters) */
+/* the สายงาน switch: one card per line (icon, name, what it covers; with counts: plans, done bar, meters).
+   v4.54.0 (user, 27 Nov 2026): the lines toggle, several can be on at once (aria-pressed); ทั้งหมด clears them */
 function lineTabs(counts,note){
-  return `<div class="line-tabs${counts?'':' slim'}" role="tablist" aria-label="สายงาน">${[LINE_ALL].concat(LINES).map(l=>{const c=counts&&counts[l.id];const on=S.line===l.id;
-    return `<button type="button" role="tab" class="lt lt-${l.id||'all'}${on?' on':''}" data-line-tab="${l.id}" aria-selected="${on}" style="--lc:${l.color}">
+  const sel=lineSel();
+  return `<div class="line-tabs${counts?'':' slim'}" role="group" aria-label="สายงาน · เลือกได้หลายสาย">${[LINE_ALL].concat(LINES).map(l=>{const c=counts&&counts[l.id];const on=l.id?sel.includes(l.id):!sel.length;
+    return `<button type="button" class="lt lt-${l.id||'all'}${on?' on':''}" data-line-tab="${l.id}" aria-pressed="${on}" style="--lc:${l.color}">
       <span class="lt-wm" aria-hidden="true">${l.icon}</span><span class="lt-ico">${l.icon}</span>
       <span class="lt-body"><span class="lt-name"><span class="full">${esc(l.name)}</span><span class="short">${esc(l.short)}</span>${l.id?`<span class="lt-chip">${l.tag}</span>`:''}</span><span class="lt-desc">${esc(l.desc)}</span>
         ${c?`<span class="lt-meta"><span><b>${c.n}</b> แผน</span><span>เสร็จ <b>${c.done}</b></span>${l.id!=='ins'&&c.meters?`<span>${CAL_ICON}<b>${c.meters}</b> เครื่อง</span>`:''}${l.id!=='fm'&&c.ins?`<span>${INS_ICON}<b>${c.ins}</b> รายการ</span>`:''}</span>
@@ -226,14 +232,16 @@ let lineBarHtml='';
 function renderLineBar(){
   const el=$('#lineBar');const show=['plan','dash','booking','people'].includes(S.view)&&S.mode!=='connecting';el.hidden=!show;
   const html=!show?'':S.view==='people'?teamTabs():(S.view==='plan'?(notReady()?lineTabs(null):lineTabs(lineCounts(S.tasks.filter(t=>isWorking(t)&&teamMatch(t))))):
-    lineTabs(null,S.view==='dash'&&S.line?'คนที่ว่างและการจัดชนยังนับรวมทั้งสองสาย เพราะใช้ทีมเดียวกัน':''))+teamTabs();
+    lineTabs(null,S.view==='dash'&&S.line?'คนที่ว่างและการจัดชนยังนับรวมทุกสาย เพราะใช้ทีมเดียวกัน':''))+teamTabs();
   if(html!==lineBarHtml){el.innerHTML=html;lineBarHtml=html}
 }
-/* on a card: the line tag in "ทั้งหมด"; "ไม่ระบุสาย" on a line tab when the plan has none */
+/* on a card: a tag for every ticked line (FM · INS · OS); none when the one open tab is the plan's only line; "ไม่ระบุสาย" on a line
+   tab when the plan has none */
 function lineTag(t){
-  if(isLeave(t))return '';const l=LINE[lineOf(t)];
-  if(l)return S.line?'':`<span class="ln-tag" style="--lc:${l.color}" title="${esc(l.name)}">${l.tag}</span>`;
-  return S.line?'<span class="ln-tag none" title="แผนนี้ยังไม่ระบุสายงาน จึงแสดงทุกแท็บ">ไม่ระบุสาย</span>':'';
+  if(isLeave(t))return '';const l=linesOf(t);const sel=lineSel();
+  if(l.length){if(sel.length===1&&l.length===1&&l[0]===sel[0])return '';
+    return l.map(x=>{const L=LINE_ANY[x];return `<span class="ln-tag" style="--lc:${L.color}" title="${esc(L.name)}${x==='onsite'?' · แสดงทุกแท็บ':''}">${L.tag}</span>`}).join('')}
+  return sel.length?'<span class="ln-tag none" title="แผนนี้ยังไม่ระบุสายงาน จึงแสดงทุกแท็บ">ไม่ระบุสาย</span>':'';
 }
 function legendStrip(){
   return `<div class="legend-strip"><div class="grp"><span class="lg-title">สถานะ</span>${STATUSES.map(s=>`<span><span class="s-${s.id}">${s.icon}</span> ${s.th}</span>`).join('')}</div></div>`;
@@ -287,4 +295,4 @@ function askConfirm(title,msg,okLabel){
 function initialOf(name){const m=String(name||'').match(/[ก-ฮA-Za-z0-9]/);return m?m[0].toUpperCase():'?'}
 function dayHead(d,today,meta){const k=ymd(d);const isT=k===today;const hol=holidayOf(k);
   return `<th class="${isT?'is-today':''}${hol?' hol-day':''}"><div class="dh"><span class="dname">${TH_DAY_FULL[d.getDay()]}</span><span class="dnum">${d.getDate()}<small>${TH_MON[d.getMonth()]}</small></span><div class="dmeta">${isT?'<span class="today-pill">วันนี้</span>':''}${hol?`<span class="hol-pill" title="${esc(hol)}">${esc(hol)}</span>`:''}${meta||''}</div></div></th>`}
-const searchText=t=>[t.planNo,typeLabel(t),...calOf(t).map(x=>[x.reqNo,x.tag,x.type,x.size].join(' ')),...insOf(t).map(x=>[x.reqNo,x.tag,x.type,x.plant,x.remark,...x.certs.map(c=>c.certNo+' '+c.tagNo)].join(' ')),LINE[lineOf(t)]?LINE[lineOf(t)].name:'',t.customer,t.location,detailOf(t),t.request,t.remark,t.doneSum,t.transport,t.timeNote,t.sale,contactOf(t),t.statusNote,teamNames(t).join(' ')].join(' ');
+const searchText=t=>[t.planNo,typeLabel(t),...calOf(t).map(x=>[x.reqNo,x.tag,x.type,x.size].join(' ')),...insOf(t).map(x=>[x.reqNo,x.tag,x.type,x.plant,x.remark,...x.certs.map(c=>c.certNo+' '+c.tagNo)].join(' ')),lineNames(t),t.customer,t.location,detailOf(t),t.request,t.remark,t.doneSum,t.transport,t.timeNote,t.sale,contactOf(t),t.statusNote,teamNames(t).join(' ')].join(' ');

@@ -15,7 +15,9 @@ document.addEventListener('click',e=>{
   const go=t.closest('[data-go]');if(go){goView(go.dataset.go);window.scrollTo(0,0);return}
   if(!t.closest('#copyMenu'))$('#copyMenu').open=false;
   const md=t.closest('[data-md]');if(md){if(S.md!==md.dataset.md){S.md=md.dataset.md;S.mdq='';remember('bu1wp.md',S.md);S.anim='view';render();const b=$('#view .md-body');if(b&&window.innerWidth<=900)b.scrollIntoView({block:'start'})}return}
-  const ln=t.closest('[data-line-tab]');if(ln){const v=ln.dataset.lineTab;if(S.line!==v){S.line=v;S.pf.groups=[];remember('bu1wp.line',v);S.anim='view';render()}return}
+  /* สายงาน tabs toggle (v4.54.0, user 27 Nov 2026: "ติ๊กได้หลายอัน"): a line on / off, ทั้งหมด clears */
+  const ln=t.closest('[data-line-tab]');if(ln){const id=ln.dataset.lineTab;const cur=lineSel();const nx=!id?[]:cur.includes(id)?cur.filter(x=>x!==id):cur.concat(id);
+    const v=lineList(nx.join(',')).join(',');if(S.line!==v){S.line=v;S.pf.groups=[];remember('bu1wp.line',v);S.anim='view';render()}return}
   const tm=t.closest('[data-team-tab]');if(tm){const v=tm.dataset.teamTab;if(S.team!==v){S.team=v;S.pf.groups=[];remember('bu1wp.team',v);S.anim='view';render()}return}
   const gc=t.closest('[data-gchip]');if(gc){const k=gc.dataset.gchip;S.pf.groups=!k?[]:S.pf.groups.includes(k)?S.pf.groups.filter(x=>x!==k):S.pf.groups.concat(k);S.anim='view';render();return}
   const gw=t.closest('[data-goweek]');if(gw){S.week=mondayOf(parseD(gw.dataset.goweek));S.view='plan';rememberView('plan');S.anim='view';subscribeWeek();window.scrollTo(0,0);return}
@@ -141,6 +143,8 @@ document.addEventListener('change',async e=>{const t=e.target;
       if(t.checked){l[i].sys=true;l[i].active=true}else delete l[i].sys;
       saveCfg({jobTypes:l},t.checked?`ตั้ง ${l[i].name} เป็นประเภทระบบแล้ว (ลบไม่ได้)`:`${l[i].name} ไม่เป็นประเภทระบบแล้ว`);return}
     if(f==='active'&&isSysType(l[i])){render();return}
+    /* สายงาน = tick boxes (v4.54.0): every ticked box of the row */
+    if(f==='line'){const box=t.closest('.ln-chk');l[i].line=lineList([...(box?box.querySelectorAll('input:checked'):[])].map(x=>x.value).join(',')).join(',');saveCfg({jobTypes:l},'บันทึกแล้ว');return}
     const v=f==='active'?t.checked:f==='color'?safeColor(t.value):t.value.trim();if(f==='name'&&!v){toast('ชื่อประเภทต้องไม่ว่าง');render();return}
     l[i][f]=v;saveCfg({jobTypes:l},'บันทึกแล้ว');return}
   if(t.dataset.posIdx!==undefined){const l=positions().slice();const v=t.value.trim();if(!v){toast('ชื่อตำแหน่งต้องไม่ว่าง');render();return}l[Number(t.dataset.posIdx)]=v;saveCfg({positions:l},'บันทึกแล้ว');return}
@@ -166,7 +170,7 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset)retu
   if(f.dataset.addType!==undefined){e.preventDefault();
     const fd=new FormData(f);const name=String(fd.get('name')||'').trim();if(!name)return;const l=typesCopy();
     if(l.some(t=>norm(t.name)===norm(name))){toast(`มี ${name} อยู่แล้ว`);return}
-    l.splice(Math.max(0,l.findIndex(t=>t.id==='leave')),0,{id:newId('ty'),name,color:NEUTRAL_COLOR,line:LINE[fd.get('line')]?String(fd.get('line')):'',active:true});f.reset();saveCfg({jobTypes:l},`เพิ่ม ${name} แล้ว`);return}
+    l.splice(Math.max(0,l.findIndex(t=>t.id==='leave')),0,{id:newId('ty'),name,color:NEUTRAL_COLOR,line:lineList(fd.getAll('line').join(',')).join(','),active:true});f.reset();saveCfg({jobTypes:l},`เพิ่ม ${name} แล้ว`);return}
   if(f.dataset.addPos!==undefined){e.preventDefault();
     const name=String(new FormData(f).get('name')||'').trim();if(!name)return;const l=positions().slice();if(l.includes(name)){toast(`มี ${name} อยู่แล้ว`);return}
     l.push(name);f.reset();saveCfg({positions:l},`เพิ่ม ${name} แล้ว`);return}

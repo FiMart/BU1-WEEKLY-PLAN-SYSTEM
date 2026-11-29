@@ -91,7 +91,7 @@ function bkRow(t,days){
   return `<tr class="bk-row" data-edit="${esc(t.id)}" tabindex="0" style="--c:${planColor(t)}">
     <td class="num c-pn">${esc(t.planNo||'–')}${multi?' <span class="multi-badge" title="Plan No. นี้มีหลายวัน">หลายวัน</span>':''}</td>
     <td class="c-cust">${esc(t.customer||'–')}${t.remark?`<span class="sub bk-note" title="${esc(t.remark)}">📌 ${esc(t.remark)}</span>`:''}</td>
-    <td class="c-type"><span class="tdot" style="--c:${planColor(t)}"><i></i>${esc(typeLabel(t))}</span>${LINE[lineOf(t)]?`<span class="sub">${esc(LINE[lineOf(t)].name)}</span>`:''}</td>
+    <td class="c-type"><span class="tdot" style="--c:${planColor(t)}"><i></i>${esc(typeLabel(t))}</span>${lineNames(t)?`<span class="sub">${esc(lineNames(t))}</span>`:''}</td>
     <td class="c-loc">${esc(t.location||'–')}${t.areaId&&typeof areaName==='function'?`<span class="sub">พื้นที่ ${esc(areaName(t.areaId))}</span>`:''}</td>
     <td class="num c-date"><b>${EN_DAY[d.getDay()]}</b> ${esc(fmtShort(d))} ${String(be(d)).slice(-2)}<span class="sub">${esc(pName(t))}${t.timeNote?' · '+esc(t.timeNote):''}</span></td>
     <td class="c-car">${ch||esc(t.transport||'–')}</td>

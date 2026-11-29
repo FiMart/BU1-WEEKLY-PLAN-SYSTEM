@@ -19,7 +19,7 @@ async function pdfPages(lib,fontCSS,doc){
   document.documentElement.appendChild(fr);/* outside <body>, so the page zoom (--z) does not touch it */
   try{
     const d=fr.contentDocument;
-    d.open();d.write(String(doc.html).replace('</head>',`<style>.bar{display:none!important}html,body{margin:0!important;padding:0!important;background:#fff!important;max-width:none!important}#pdfRoot{width:${W}px;background:#fff;padding:1px 0}</style></head>`));d.close();
+    d.open();d.write(String(doc.html).replace('</head>',`<style>.bar{display:none!important}html,body{margin:0!important;padding:0!important;background:#fff!important;max-width:none!important}.sheet{width:auto!important;min-height:0!important;margin:0!important;padding:0!important;box-shadow:none!important;zoom:1!important}#pdfRoot{width:${W}px;background:#fff;padding:1px 0}</style></head>`));d.close();
     await new Promise(r=>{if(d.readyState==='complete')r();else{fr.onload=r;setTimeout(r,5000)}});
     d.body.innerHTML=`<div id="pdfRoot">${d.body.innerHTML}</div>`;
     const root=d.getElementById('pdfRoot');void root.offsetHeight;
