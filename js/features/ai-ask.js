@@ -158,7 +158,7 @@ const AA_TOOLS={
     const hit=S.checks.filter(c=>(!x.form||c.form===x.form)&&(st==='any'||c.state===st)&&aaHas([c.no,c.planNo,c.title,(CS_FORMS[c.form]||{}).name].join(' '),x.text))
       .sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')));
     return {count:hit.length,items:hit.slice(0,80).map(c=>{const F=CS_FORMS[c.form]||{};const [n,t]=csProgress(c);const fl=csFlow(c);return {no:c.no,form:`${F.code||''} ${F.name||c.form}`.trim(),
-      state:(CS_STATE[c.state]||{}).th||c.state,plan_no:c.planNo||'',title:c.title||'',progress:`${n}/${t} หัวข้อ`,created:aaWhen(c.createdAt),
+      state:csSt(c).th,plan_no:c.planNo||'',title:c.title||'',progress:`${n}/${t} หัวข้อ`,created:aaWhen(c.createdAt),
       ...(c.submittedBy?{sent_by:String(c.submittedBy).split('@')[0],sent:aaWhen(c.submittedAt)}:{}),...(c.approvedBy?{approved_by:String(c.approvedBy).split('@')[0]}:{}),
       ...(c.rejectReason&&c.state==='rejected'?{reject_reason:c.rejectReason}:{}),...(fl?{flow:fl[1]}:{})}})};
   },

@@ -51,8 +51,8 @@ const CS_FORMS={
         table2:{k:'loop',min:5,title:'Loop Test Signal',cols:[['uf','Upward · Field simulation',1],['ud','Upward · DCS Reading',1],['df','Downward · Field simulation',1],['dd','Downward · DCS Reading',1]]},
         fields:[['temp','Confirm Temp Sensor with DCS · Temp Value (°C)'],['density','ค่า Density (kg/m3)'],['zBefore','ค่าก่อน Verify Zero'],['zAfter','ค่าหลัง Verify Zero'],['zCal','ค่า Calibrate Zero (ถ้าจำเป็น)'],['zLive','ค่า Live ZERO']],
         items:['ZERO: เปิด Produce เข้าสู่ระบบ meter ก่อนทำการ Zero','ZERO: ตรวจสอบ Produce ต้องเต็มให้เต็มท่อ และไม่มีอากาศเหลือภายในท่อ ก่อน ZERO METER','ZERO: ตรวจสอบ Density ก่อนทำการ Zero','ZERO: ตรวจสอบ Pressure ในท่อก่อนทำการ Zero Meter']},
-      {id:'sig',t:'Customer / Government Witness',sign:[['customer','Customer witness'],['gov','Government witness',1]],opt:1}]},
-  sr:{code:'FLS-F-158',pre:'SR',name:'Service Report',sub:'รายงานบริการหน้างาน',per:'plan',
+      {id:'sig',t:'Customer Witness',sign:[['customer','Customer witness']],opt:1/* Government witness removed (user, 1 Dec 2026); a stored sig.gov stays in the record, not shown */}]},
+  sr:{code:'FLS-F-158',pre:'SR',name:'Service Report',sub:'รายงานบริการหน้างาน',per:'plan',noAppr:1/* no approval step (user, 1 Dec 2026) — csNoAppr */,
     head:[['requestNo','Request No.'],['customer','Customer'],['location','Location'],['attn','Attn. Person'],['tel','Tel. No.'],['serviceDate','Service date','date'],
       ['team','Flowlab Team','area'],['transport','Transport','radio',['Request transport from GA','Pickup truck of Laboratory department','Other']],['plate','License plate / Other'],
       ['w1s','Working time · First · Start','time'],['w1f','First · Finished','time'],['w2s','Second · Start','time'],['w2f','Second · Finished','time'],['w3s','Third · Start','time'],['w3f','Third · Finished','time']],
@@ -60,16 +60,25 @@ const CS_FORMS={
       {id:'work',t:'งานที่ทำต่อ Tag',ok:1,table:{k:'items',min:3,cols:[['tag','Tag / SN',2],['product','Product',1],['type','Type',1],['size','Size',1],['cls','Class',1],['gasket','Gasket','sel',['','Customer','FLS']],
         ['dis','Disconnection','chk'],['ins','Installation','chk'],['torque','Test Torque','chk'],['zero','Set zero','chk'],['loop','Loop test','chk'],['linear','Input linear','chk'],['leak','Test leak','chk'],['hiab','Hiab (Ton)',1],['crane','Crane (Ton)',1],['other','Other',2]]}},
       {id:'result',t:'ผล / ปัญหาของงาน',ok:1,fields:[['remark','Remark','area'],['result','Result / Work Problem','area'],['additional','Additional','area']]},
-      {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab'/* was "Flowlab leader" (user, 29 Nov 2026); key unchanged, saved signatures stay */],['customer','Customer'],['gov','Government',1]],need:['leader','customer']}]}
+      {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab'/* was "Flowlab leader" (user, 29 Nov 2026); key unchanged, saved signatures stay */],['sale','Sale'/* in the middle, optional (user, 1 Dec 2026: "service report เพิ่มลายเซ็น ของ sale ตรงกลางด้วย") */],['customer','Customer']/* Government removed (user, 1 Dec 2026: "เอกสารที่มีลายเซ็นของ government ให้ตัดออกให้หมด") */],need:['leader','customer']}]}
 };
 const CS_STATE={draft:{th:'กำลังทำ',c:'var(--warn)'},submitted:{th:'รออนุมัติ',c:'var(--accent)'},approved:{th:'อนุมัติแล้ว',c:'var(--good)'},rejected:{th:'ตีกลับแก้ไข',c:'var(--crit)'}};
+/* Service Report has no approval step (user, 1 Dec 2026: "service report ลบการอนุมัติออก"; chose the whole step + older sheets read as done):
+   ยืนยันเสร็จ writes state 'approved' at once (same fields as before, approvedBy = the person who finished it), so every "approved SR" rule
+   (after-job document, ติดตามเอกสาร Onsite) keeps working; an older SR still 'submitted' is read as done by csNorm on load (nothing written) */
+function csNoAppr(c){return !!(c&&(CS_FORMS[c.form]||{}).noAppr)}
+function csNorm(c){return csNoAppr(c)&&c.state==='submitted'?Object.assign({},c,{state:'approved',approvedAt:c.approvedAt||c.submittedAt||'',approvedBy:c.approvedBy||c.submittedBy||null}):c}
+const CS_DONE={th:'เสร็จแล้ว',c:'var(--good)'};
+const csSt=c=>csNoAppr(c)&&c.state==='approved'?CS_DONE:(CS_STATE[c&&c.state]||CS_STATE.draft);
+/* reopen a finished SR: the person who finished it, or admin / planner */
+const csCanReopen=c=>csNoAppr(c)&&c.state==='approved'&&canWork()&&(can('master')||(!!csMe()&&String(c.approvedBy||c.submittedBy||'').toLowerCase()===csMe()));
 const csById=id=>S.checks.find(c=>c.id===id)||null;
 const csMe=()=>String(S.me||'').trim().toLowerCase();
 const csWho=b=>b?esc(String(b).split('@')[0]):'—';
 /* approvers per form (ข้อมูลหลัก › ผู้อนุมัติ Check Sheet); none listed / off the central DB = admin + planner */
 const csApprovers=f=>String(((S.cfg||{}).csApprovers||{})[f]||'').split(/[\s,;]+/).map(x=>x.trim().toLowerCase()).filter(Boolean);
 function canApprove(c){
-  if(!c||c.state!=='submitted'&&c.state!=='approved')return false;
+  if(!c||csNoAppr(c)||c.state!=='submitted'&&c.state!=='approved')return false;
   const l=csApprovers(c.form);const ok=S.backend==='supabase'&&l.length?l.includes(csMe()):can('master');
   return ok&&!(S.backend==='supabase'&&csMe()&&String(c.submittedBy||'').toLowerCase()===csMe());/* not your own */
 }
@@ -86,12 +95,13 @@ const csSignOk=(c,s)=>(s.need||[]).every(k=>c.sig&&c.sig[k]&&c.sig[k].img);
    a working day after its date (plan date / receive date / made) is Delay */
 function csFlow(c){
   if(!c)return null;const days=Math.max(1,Number(((S.cfg||{}).jobKpi||{}).csDays)||1);
+  if(csNoAppr(c)&&c.state==='approved')return ['timely',`เสร็จ ${jbWhen(c.approvedAt)}`];
   if(c.state==='approved'){const due=addWorkDays(new Date(c.submittedAt||c.createdAt),days);return new Date(c.approvedAt)<=due?['timely',`อนุมัติ ${jbWhen(c.approvedAt)}`]:['delay',`อนุมัติช้า (${jbWhen(c.approvedAt)})`]}
   if(c.state==='submitted'){const due=addWorkDays(new Date(c.submittedAt),days);return Date.now()>due?['delay',`รออนุมัติเกินกำหนด ${jbWhen(due)}`]:['process',`ต้องอนุมัติภายใน ${jbWhen(due)}`]}
   if(c.state==='rejected')return ['delay',`ตีกลับ: ${c.rejectReason||''}`];
   const ref=c.h&&(c.h.serviceDate||c.h.calDate||c.h.receiveDate)||String(c.createdAt||'').slice(0,10);
   const due=ref?addWorkDays(parseD(ref.slice(0,10)),days):null;
-  return due&&Date.now()>due?['delay','ยังไม่ส่งตรวจ · เลยกำหนด']:['process','กำลังทำ'];
+  return due&&Date.now()>due?['delay',csNoAppr(c)?'ยังไม่เสร็จ · เลยกำหนด':'ยังไม่ส่งตรวจ · เลยกำหนด']:['process','กำลังทำ'];
 }
 function nextCsNo(form){
   const d=new Date();const pre=`${CS_FORMS[form].pre}-${String(d.getFullYear()).slice(-2)}-${pad(d.getMonth()+1)}`;
@@ -134,7 +144,7 @@ function openCs(id,fresh){
   qrReady();/* the QR on the print head (js/features/qr.js) is ready before พิมพ์ / PDF is pressed */
 }
 function csDraw(){
-  const c=csEdit;const F=CS_FORMS[c.form];const ed=canEditCs(c);const dis=ed?'':' disabled';const st=CS_STATE[c.state]||CS_STATE.draft;
+  const c=csEdit;const F=CS_FORMS[c.form];const ed=canEditCs(c);const dis=ed?'':' disabled';const st=csSt(c);const na=csNoAppr(c);
   const [n,tot]=csProgress(c);const job=c.jobId?jbById(c.jobId):null;
   $('#csTitle').textContent=`${c.no} · ${F.name}`;
   $('#csSub').textContent=`${F.code} · ${c.planNo||'—'}${c.title?' · '+c.title:''}${job?' · '+job.customer:''}`;
@@ -146,14 +156,14 @@ function csDraw(){
       :`<input ${nm} value="${esc(val)}" maxlength="200"${dis}>`;
     return `<div class="field${t==='area'||t==='checks'||t==='radio'?' wide':''}"><label>${esc(l)}</label>${inner}</div>`};
   $('#csBody').innerHTML=`<div class="cs-top"><span class="ncr-st" style="--c:${st.c}">${esc(st.th)}</span>${flowChip(csFlow(c))}<span class="cs-prog"><b>${n}/${tot}</b> หัวข้อยืนยันแล้ว</span>
-      <span class="cs-meta">สร้าง ${esc(jbWhen(c.createdAt))} · ${csWho(c.createdBy)}${c.submittedAt?` · ส่งตรวจ ${esc(jbWhen(c.submittedAt))} · ${csWho(c.submittedBy)}`:''}${c.approvedAt?` · อนุมัติ ${esc(jbWhen(c.approvedAt))} · ${csWho(c.approvedBy)}`:''}</span></div>
-    ${c.state==='rejected'?`<div class="reason-box cancelled"><b>ตีกลับเมื่อ ${esc(jbWhen(c.rejectedAt))} โดย ${csWho(c.rejectedBy)} · แก้แล้วส่งตรวจใหม่</b><span>${esc(c.rejectReason||'')}</span></div>`:''}
+      <span class="cs-meta">สร้าง ${esc(jbWhen(c.createdAt))} · ${csWho(c.createdBy)}${na?(c.state==='approved'&&c.approvedAt?` · เสร็จ ${esc(jbWhen(c.approvedAt))} · ${csWho(c.approvedBy)}`:''):`${c.submittedAt?` · ส่งตรวจ ${esc(jbWhen(c.submittedAt))} · ${csWho(c.submittedBy)}`:''}${c.approvedAt?` · อนุมัติ ${esc(jbWhen(c.approvedAt))} · ${csWho(c.approvedBy)}`:''}`}</span></div>
+    ${c.state==='rejected'?`<div class="reason-box cancelled"><b>ตีกลับเมื่อ ${esc(jbWhen(c.rejectedAt))} โดย ${csWho(c.rejectedBy)} · ${na?'แก้แล้วกดยืนยันเสร็จอีกครั้ง':'แก้แล้วส่งตรวจใหม่'}</b><span>${esc(c.rejectReason||'')}</span></div>`:''}
     ${typeof airHtml==='function'?airHtml(c,ed):''}
     <fieldset class="jb-sec"><legend>ข้อมูล · ${esc(F.sub)}</legend><div class="ncr-grid jb-grid">${F.head.map(hf).join('')}</div></fieldset>
     ${F.secs.map(s=>csSecHtml(c,s,ed)).join('')}
     ${csApproveHtml(c)}
     ${isoHistoryHtml(c)}<p class="form-err" id="csErr" hidden></p>`;
-  $('#csSave').hidden=!ed;$('#csSubmit').hidden=!ed;$('#csDel').hidden=!(can('del')||(c.state==='draft'&&c.createdBy&&String(c.createdBy).toLowerCase()===csMe()));
+  $('#csSave').hidden=!ed;$('#csSubmit').hidden=!ed;$('#csSubmit').textContent=na?'ยืนยันเสร็จ':'ส่งตรวจ';$('#csDel').hidden=!(can('del')||(c.state==='draft'&&c.createdBy&&String(c.createdBy).toLowerCase()===csMe()));
   csPads();
 }
 function csSecHtml(c,s,ed){
@@ -179,6 +189,8 @@ function csSecHtml(c,s,ed){
 }
 const csRows=(c,T)=>{const r=(c.tb&&c.tb[T.k])||[];return r.length>=(T.min||0)?r:r.concat(Array.from({length:(T.min||0)-r.length},()=>({})))};
 function csApproveHtml(c){
+  if(csNoAppr(c))return c.state==='approved'?`<fieldset class="jb-sec cs-appr ok"><legend>เสร็จแล้ว</legend><p>ยืนยันโดย <b>${csWho(c.approvedBy)}</b> · ${esc(jbWhen(c.approvedAt))}</p>
+    ${csCanReopen(c)?'<div class="cs-conf"><button type="button" class="btn sm" data-cs-reopen>เปิดแก้ไข</button></div>':''}</fieldset>`:'';
   const appr=csApprovers(c.form);
   const who=appr.length?appr.map(x=>x.split('@')[0]).join(', '):'ผู้ดูแลระบบ / ผู้วางแผน';
   if(c.state==='submitted')return `<fieldset class="jb-sec cs-appr"><legend>อนุมัติ Check Sheet</legend><p class="hint">ผู้อนุมัติ: ${esc(who)} · ผู้ส่งตรวจอนุมัติใบของตัวเองไม่ได้</p>
@@ -219,10 +231,15 @@ async function csSubmit(){
   const fail=F.secs.filter(s=>(c.steps||{})[s.id]&&c.steps[s.id].res==='fail');
   if(fail.length&&!await askConfirm('มีหัวข้อ QC Fail',`มีหัวข้อที่ QC Fail: ${fail.map(s=>s.t).join(' · ')}\nส่งตรวจต่อหรือไม่?`,'ส่งตรวจ'))return;
   const now=new Date().toISOString();
+  if(csNoAppr(c))return csSave({state:'approved',submittedAt:now,submittedBy:S.me||null,approvedAt:now,approvedBy:S.me||null,approveNote:'',rejectReason:'',rejectedAt:'',rejectedBy:''},`${c.no} เสร็จแล้ว`);
   await csSave({state:'submitted',submittedAt:now,submittedBy:S.me||null,rejectReason:'',rejectedAt:'',rejectedBy:''},`ส่ง ${c.no} ให้ผู้อนุมัติแล้ว`);
 }
 async function csDecide(kind){
-  const c=csEdit;if(!c||!canApprove(c))return;const note=String(($('#cs-apNote')||{}).value||'').trim();const now=new Date().toISOString();
+  const c=csEdit;if(!c)return;
+  if(csNoAppr(c)){if(kind!=='reopen'||!csCanReopen(c))return;
+    if(!await askConfirm('เปิดแก้ไข',`เปิด ${c.no} กลับมาแก้ไข?\nแก้เสร็จแล้วกด ยืนยันเสร็จ อีกครั้ง`,'เปิดแก้ไข'))return;
+    return csSave({state:'draft',submittedAt:'',submittedBy:'',approvedAt:'',approvedBy:'',approveNote:''},`เปิดแก้ไข ${c.no} แล้ว`)}
+  if(!canApprove(c))return;const note=String(($('#cs-apNote')||{}).value||'').trim();const now=new Date().toISOString();
   if(kind==='approve')return csSave({state:'approved',approvedAt:now,approvedBy:S.me||null,approveNote:note},`อนุมัติ ${c.no} แล้ว`);
   if(!note){csErr(kind==='reject'?'ใส่เหตุผลที่ตีกลับ':'ใส่เหตุผลที่เปิดแก้ไข');$('#cs-apNote').focus();return}
   return csSave({state:'rejected',rejectedAt:now,rejectedBy:S.me||null,rejectReason:note,approvedAt:'',approvedBy:'',approveNote:''},kind==='reject'?`ตีกลับ ${c.no} แล้ว`:`เปิดแก้ไข ${c.no} แล้ว`);
@@ -233,7 +250,7 @@ async function csDelete(btn){
 }
 
 /* ---------- lists in the booking and the plan ---------- */
-const csChip=c=>{const st=CS_STATE[c.state]||CS_STATE.draft;const [n,t]=csProgress(c);return `<button type="button" class="cs-chip" data-cs-open="${esc(c.id)}" style="--c:${st.c}" title="${esc(c.no)} · ${esc(st.th)} · ${n}/${t} หัวข้อ"><b>${esc(CS_FORMS[c.form].pre)}</b>${esc(st.th)}${c.state==='draft'||c.state==='rejected'?` ${n}/${t}`:''}</button>`};
+const csChip=c=>{const st=csSt(c);const [n,t]=csProgress(c);return `<button type="button" class="cs-chip" data-cs-open="${esc(c.id)}" style="--c:${st.c}" title="${esc(c.no)} · ${esc(st.th)} · ${n}/${t} หัวข้อ"><b>${esc(CS_FORMS[c.form].pre)}</b>${esc(st.th)}${c.state==='draft'||c.state==='rejected'?` ${n}/${t}`:''}</button>`};
 const csNew=(form,attrs,label)=>canWork()?`<button type="button" class="cs-add" data-cs-new="${form}" ${attrs} title="สร้าง ${esc(CS_FORMS[form].name)} (${CS_FORMS[form].code})">+ ${label||CS_FORMS[form].pre}</button>`:'';
 function csJobHtml(j){
   if(!j||j.state!=='accepted'||!(j.items||[]).length)return '';
@@ -264,7 +281,7 @@ function csApprovedFor(t,kind){
 }
 
 /* ---------- page ---------- */
-const CS_TABS=[['todo','รออนุมัติ'],['draft','กำลังทำ'],['rejected','ตีกลับ'],['approved','อนุมัติแล้ว'],['all','ทั้งหมด']];
+const CS_TABS=[['todo','รออนุมัติ'],['draft','กำลังทำ'],['rejected','ตีกลับ'],['approved','อนุมัติ / เสร็จแล้ว'],['all','ทั้งหมด']];
 function csFiltered(){
   const q=norm(S.csF.q);const tab=S.csF.tab;
   return S.checks.filter(c=>(tab==='all'||(tab==='todo'?c.state==='submitted':c.state===tab))&&(!S.csF.form||c.form===S.csF.form)
@@ -273,7 +290,7 @@ function csFiltered(){
 }
 function fillChecks(){
   const tb=$('#csRows');if(!tb)return;const list=csFiltered();
-  tb.innerHTML=list.map(c=>{const st=CS_STATE[c.state]||CS_STATE.draft;const [n,t]=csProgress(c);
+  tb.innerHTML=list.map(c=>{const st=csSt(c);const [n,t]=csProgress(c);
     return `<tr data-cs-open="${esc(c.id)}"><td><b class="mono">${esc(c.no)}</b><span class="sub">${esc(CS_FORMS[c.form].name)}</span></td><td class="mono">${esc(c.planNo||'—')}</td>
       <td>${esc((c.h&&c.h.customer)||'—')}<span class="sub">${esc(c.title||'')}</span></td><td>${csWho(c.createdBy)}<span class="sub">${esc(jbWhen(c.createdAt))}</span></td>
       <td><div class="cs-bar"><i style="width:${t?Math.round(n/t*100):0}%"></i></div><span class="sub">${n}/${t} หัวข้อ</span></td>
@@ -285,7 +302,7 @@ function renderChecks(){
   if(notReady()||(S.mode==='live'&&!S.checksReady))return loading();
   const cnt=s=>S.checks.filter(c=>c.state===s).length;const mine=S.checks.filter(c=>c.state==='submitted'&&canApprove(c)).length;
   const tile=(id,lbl,n,cls,note)=>`<button type="button" class="tile ncr-tile${cls?' '+cls:''}" data-cs-tab="${id}" aria-pressed="${S.csF.tab===id}"><span class="lbl">${lbl}</span><span class="val">${n}<small>ใบ</small></span>${note?`<span class="note">${note}</span>`:''}</button>`;
-  return `<div class="sum"><div class="tiles">${tile('todo','รออนุมัติ',cnt('submitted'),mine?'alert':cnt('submitted')?'warnt':'',mine?`รอคุณอนุมัติ ${mine} ใบ`:'')}${tile('draft','กำลังทำ',cnt('draft'),'')}${tile('rejected','ตีกลับแก้ไข',cnt('rejected'),cnt('rejected')?'alert':'')}${tile('approved','อนุมัติแล้ว',cnt('approved'),'')}${tile('all','ทั้งหมด',S.checks.length,'')}</div>
+  return `<div class="sum"><div class="tiles">${tile('todo','รออนุมัติ',cnt('submitted'),mine?'alert':cnt('submitted')?'warnt':'',mine?`รอคุณอนุมัติ ${mine} ใบ`:'')}${tile('draft','กำลังทำ',cnt('draft'),'')}${tile('rejected','ตีกลับแก้ไข',cnt('rejected'),cnt('rejected')?'alert':'')}${tile('approved','อนุมัติ / เสร็จแล้ว',cnt('approved'),'')}${tile('all','ทั้งหมด',S.checks.length,'')}</div>
     <section class="panel span-12"><header><h2>Check Sheet <span class="md-count" id="csCount"></span></h2><p>QC LAB · Data Flow Meter · Remove-Reinstall · Service Report · ทำทีละหัวข้อ → ส่งตรวจ → อนุมัติ · กดแถวเพื่อเปิด</p></header>
       <div class="jb-tabs" role="tablist">${CS_TABS.map(([id,l])=>`<button type="button" role="tab" data-cs-tab="${id}" aria-selected="${S.csF.tab===id}">${l}</button>`).join('')}</div>
       <div class="ncr-tools"><input type="search" id="cs-q" placeholder="ค้นหาเลขที่ PN ลูกค้า Tag" value="${esc(S.csF.q)}" autocomplete="off" aria-label="ค้นหา Check Sheet">
@@ -300,9 +317,10 @@ function csBadge(){
 /* ข้อมูลหลัก › ผู้อนุมัติ Check Sheet */
 function csApproverSection(){
   const dis=can('master')?'':' disabled';const a=(S.cfg||{}).csApprovers||{};
-  return {id:'csappr',title:'ผู้อนุมัติ Check Sheet',sub:'แยกตามฟอร์ม',count:Object.keys(CS_FORMS).filter(k=>csApprovers(k).length).length+'/4',
-    desc:'อีเมลบัญชีกลางของผู้อนุมัติแต่ละฟอร์ม คั่นด้วย , · ว่าง = ผู้ดูแลระบบและผู้วางแผนอนุมัติได้ · ผู้ส่งตรวจอนุมัติใบของตัวเองไม่ได้',
-    body:`<div class="cs-aset">${Object.entries(CS_FORMS).map(([k,f])=>`<label><b>${esc(f.name)}</b> <small>${f.code}</small><input data-csappr="${k}" value="${esc(a[k]||'')}" placeholder="เช่น lead.lab@company.co.th, sr.engineer@company.co.th"${dis}></label>`).join('')}
+  const fs=Object.entries(CS_FORMS).filter(([,f])=>!f.noAppr);/* Service Report has no approval step */
+  return {id:'csappr',title:'ผู้อนุมัติ Check Sheet',sub:'แยกตามฟอร์ม',count:fs.filter(([k])=>csApprovers(k).length).length+'/'+fs.length,
+    desc:'อีเมลบัญชีกลางของผู้อนุมัติแต่ละฟอร์ม คั่นด้วย , · ว่าง = ผู้ดูแลระบบและผู้วางแผนอนุมัติได้ · ผู้ส่งตรวจอนุมัติใบของตัวเองไม่ได้ · Service Report ไม่ต้องอนุมัติ (กดยืนยันเสร็จแล้วจบ)',
+    body:`<div class="cs-aset">${fs.map(([k,f])=>`<label><b>${esc(f.name)}</b> <small>${f.code}</small><input data-csappr="${k}" value="${esc(a[k]||'')}" placeholder="เช่น lead.lab@company.co.th, sr.engineer@company.co.th"${dis}></label>`).join('')}
       <label><b>อนุมัติภายใน (วันทำงาน)</b> <small>เกินแล้วขึ้น Delay</small><input type="number" min="1" max="30" class="w-num" data-csdays value="${Math.max(1,Number(((S.cfg||{}).jobKpi||{}).csDays)||1)}"${dis}></label></div>`};
 }
 
@@ -374,13 +392,13 @@ function csPrintHtml(c){
   const sec=s=>{const st=(c.steps||{})[s.id];
     return `<div class="pk-sec${(s.table&&csRows(c,s.table).length>12)?' split':''}"><div class="pk-sh"><span>${esc(s.t)}</span>${st&&st.at?`<small class="okc">✓ ${st.res==='pass'?'QC Pass':st.res==='fail'?'QC Fail':'ยืนยันแล้ว'} · ${csWho(st.by)} · ${esc(jbWhen(st.at))}${st.note?' · '+esc(st.note):''}</small>`:''}</div>
       ${items(s)}${tbl(s.table)}${tbl(s.table2)}${kv(s.fields||[])}${sigs(s)}</div>`};
-  const st=CS_STATE[c.state]||CS_STATE.draft;
+  const st=csSt(c);
   /* QR on the head = a link that opens this sheet (js/features/qr.js); FLS-F-122 is laid out like the paper form */
   const qr=qrBlock(qrLink('cs',c.id),[c.planNo,c.no]);
   const head=df?`<div class="df-hd"><div class="df-qr">${qr||`<b>${esc(c.planNo||'')}</b><span>${esc(c.no)}</span>`}</div><h1>DATA FLOW METER CHECK SHEET</h1><div class="df-org">${orgLogo(34)}</div></div>`
-    :pkHead({qr,org:esc(DASH_ORG),title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')],['สถานะ',esc(st.th)]]}});
+    :pkHead({qr,title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')],['สถานะ',esc(st.th)]]}});
   const body=df?csDataBody(c):`<div class="pk-sec"><div class="pk-sh"><span>ข้อมูลทั่วไป</span></div>${kv(F.head)}</div>${F.secs.map(sec).join('')}`;
-  const appr=`<div class="pk-sec"><div class="pk-sh"><span>การอนุมัติ</span><small>${esc(st.th)}</small></div><table class="pk-kv"><tr><th>ส่งตรวจ</th><td>${c.submittedAt?`${csWho(c.submittedBy)} · ${esc(jbWhen(c.submittedAt))}`:'—'}</td><th>${c.state==='approved'?'อนุมัติโดย':'สถานะ'}</th><td>${c.state==='approved'?`<b>${csWho(c.approvedBy)}</b> · ${esc(jbWhen(c.approvedAt))}${c.approveNote?' · '+esc(c.approveNote):''}`:esc(st.th)}</td></tr></table></div>`;
+  const appr=csNoAppr(c)?''/* Service Report: no approval box */:`<div class="pk-sec"><div class="pk-sh"><span>การอนุมัติ</span><small>${esc(st.th)}</small></div><table class="pk-kv"><tr><th>ส่งตรวจ</th><td>${c.submittedAt?`${csWho(c.submittedBy)} · ${esc(jbWhen(c.submittedAt))}`:'—'}</td><th>${c.state==='approved'?'อนุมัติโดย':'สถานะ'}</th><td>${c.state==='approved'?`<b>${csWho(c.approvedBy)}</b> · ${esc(jbWhen(c.approvedAt))}${c.approveNote?' · '+esc(c.approveNote):''}`:esc(st.th)}</td></tr></table></div>`;
   const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.no)} · ${esc(F.code)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@600;700&display=swap">
 <style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:${df?10.5:11.5}px/1.45 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#0b1b33;margin:14px;max-width:188mm}

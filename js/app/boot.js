@@ -64,7 +64,7 @@ function wireData(){
   db.collection('projects').onSnapshot(s=>{S.projects=s.docs.map(x=>Object.assign({id:x.id},x.data()));S.projReady=true;render()},dbErr);
   db.collection('ncr').onSnapshot(s=>{S.ncr=s.docs.map(x=>Object.assign({id:x.id},x.data()));S.ncrReady=true;render()},dbErr);
   db.collection('jobs').onSnapshot(s=>{S.jobs=s.docs.map(x=>contactOne(Object.assign({id:x.id},x.data())));S.jobsReady=true;render()},dbErr);/* ใบรับคำร้องขอรับบริการสอบเทียบ */
-  db.collection('checks').onSnapshot(s=>{S.checks=s.docs.map(x=>Object.assign({id:x.id},x.data()));S.checksReady=true;render()},dbErr);/* Check Sheet */
+  db.collection('checks').onSnapshot(s=>{S.checks=s.docs.map(x=>csNorm(Object.assign({id:x.id},x.data())));S.checksReady=true;render()},dbErr);/* Check Sheet */
   db.collection('lab').onSnapshot(s=>{S.lab=s.docs.map(x=>Object.assign({id:x.id},x.data()));S.labReady=true;render()},dbErr);/* Lab board stages (js/features/lab.js) */
   db.collection('std').onSnapshot(s=>{S.std=s.docs.map(x=>Object.assign({id:x.id},x.data()));S.stdReady=true;render()},dbErr);/* standards register */
   db.doc('config/main').onSnapshot(s=>{S.cfg=s.exists?s.data():{};S.cfgReady=true;render();migrateRoles()},dbErr);

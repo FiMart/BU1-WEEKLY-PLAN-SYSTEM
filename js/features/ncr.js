@@ -151,7 +151,7 @@ async function ncrPrint(){
 table.pk-kv th{width:24%}.pk-kv td.big{min-height:40px;height:44px}
 @media print{.bar{display:none}body{margin:0;max-width:none}}${isoPageCss('ncr')}</style>${sheetHead('a4p',14,'#b42323')}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>A4 แนวตั้ง</span></div>
-<div class="sheet">${pkHead({org:esc(DASH_ORG),title:'รายงานงานที่ไม่สำเร็จ (NCR)',sub:'Nonconformity Report',logo:44,box:{label:'NCR No.',no:esc(n.ncrNo),rows:[['สถานะ',`<span class="st">${esc(st.th)}</span>`],['พิมพ์เมื่อ',esc(thDate(ymd(now)))]]}})}${isoHeadHtml('ncr')}
+<div class="sheet">${pkHead({title:'รายงานงานที่ไม่สำเร็จ (NCR)',sub:'Nonconformity Report',logo:44,box:{label:'NCR No.',no:esc(n.ncrNo),rows:[['สถานะ',`<span class="st">${esc(st.th)}</span>`],['พิมพ์เมื่อ',esc(thDate(ymd(now)))]]}})}${isoHeadHtml('ncr')}
 <div class="pk-sec"><div class="pk-sh"><span>1 · ข้อมูลงาน</span></div><table class="pk-kv">
  <tr><th>วันที่พบปัญหา</th><td>${esc(n.date?fmtDayY(n.date):'—')}</td><th>Plan No.</th><td>${esc(n.planNo||'—')}</td></tr>
  <tr><th>หัวข้องาน</th><td>${esc(n.jobTypeName||'—')}</td><th>ลูกค้า</th><td>${esc(n.customer||'—')}</td></tr>

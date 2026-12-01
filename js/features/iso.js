@@ -157,7 +157,7 @@ async function isoArchive(btn){
     const plans=tasks.slice().sort(byTime);
     const period=`ช่วง ${thDate(from)} – ${thDate(to)}`;
     const wb=X.utils.book_new();
-    const add=(name,k,title,head,body,w)=>{const ws=X.utils.aoa_to_sheet([[`${DASH_ORG} · ${title}`],isoXlsxRow(k),[period],[],head,...(body.length?body:[['ไม่มีข้อมูลในช่วงนี้']])]);
+    const add=(name,k,title,head,body,w)=>{const ws=X.utils.aoa_to_sheet([[title],isoXlsxRow(k),[period],[],head,...(body.length?body:[['ไม่มีข้อมูลในช่วงนี้']])]);
       if(w)ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
     const who=b=>String(b||'').split('@')[0];const when=at=>{const d=new Date(at);return isNaN(d)?'':`${ymd(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
     add('ทะเบียน Record','audit','ทะเบียน Record (ISO 9001)',['Record','เลขที่เอกสาร','Rev.','วันที่มีผล','ระยะเวลาจัดเก็บ (ปี)','ผู้รับผิดชอบ','ที่จัดเก็บ / รูปแบบ'],

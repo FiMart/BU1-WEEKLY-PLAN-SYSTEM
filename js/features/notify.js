@@ -195,7 +195,7 @@ async function ntfTick(force,soft){
     if(look&&snap.c&&S.checksReady)for(const c of S.checks){const p=snap.c[c.id];const F=CS_FORMS[c.form]||{name:c.form};const ref={t:'check',id:c.id};const cm={pn:c.no||'',cu:c.planNo||''};
       const mineC=!!ntfMe()&&(norm(c.submittedBy)===ntfMe()||norm(c.createdBy)===ntfMe());
       if((!p||p.s!=='submitted')&&c.state==='submitted'&&canApprove(c))add('cs','sub:'+c.id,'Check Sheet ส่งมาให้คุณอนุมัติ',`${F.name} · ส่งโดย ${ntfWho(c.submittedBy)||'—'}`,ref,cm);
-      if(p&&p.s!==c.state&&c.state==='approved'&&mineC&&ntfByOther(c.approvedBy))add('cs','ok:'+c.id,'Check Sheet อนุมัติแล้ว',`${F.name} · โดย ${ntfWho(c.approvedBy)}`,ref,cm);
+      if(p&&p.s!==c.state&&c.state==='approved'&&mineC&&ntfByOther(c.approvedBy))add('cs','ok:'+c.id,csNoAppr(c)?`${F.name} เสร็จแล้ว`:'Check Sheet อนุมัติแล้ว',`${F.name} · โดย ${ntfWho(c.approvedBy)}`,ref,cm);
       if(p&&p.s!==c.state&&c.state==='rejected'&&mineC&&ntfByOther(c.rejectedBy))add('cs','rej:'+c.id,'Check Sheet ถูกตีกลับ',`${F.name}${c.rejectReason?' · เหตุผล: '+c.rejectReason:''}`,ref,cm)}
     /* NCR */
     if(look&&snap.n&&S.ncrReady)for(const n of S.ncr){const p=snap.n[n.id];const ref={t:'ncr',id:n.id};const nm={pn:n.ncrNo||'',cu:n.customer||''};

@@ -281,7 +281,7 @@ ul.f{margin:8px 0 0;padding-left:18px}ul.f li{margin:2px 0}ul.f li.bad{color:#b4
 .sig{display:flex;gap:30px;margin-top:34px;break-inside:avoid}.sig div{flex:1;text-align:center}.sig span{display:block;border-top:1px solid #0b1b33;margin:34px 10px 4px}
 @media print{.bar{display:none}body{margin:0;max-width:none}}${isoPageCss('dash')}${DZ_PRINT_CSS}</style>${sheetHead('a4p',12)}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>ตั้งค่า: กระดาษ A4 · แนวตั้ง (Portrait) · ติ๊ก Background graphics</span></div>
-<div class="sheet">${pkHead({org:esc(DASH_ORG),title:`รายงานผลการปฏิบัติงาน${scopeName()?' · '+esc(scopeName()):''}`,sub:esc(P.label),logo:42,box:{label:'ช่วงข้อมูล',rows:[['จาก',esc(thDate(P.from))],['ถึง',esc(thDate(P.to))],['จัดทำ',`${esc(thDate(ymd(now)))} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`]].concat(S.account&&S.account.name?[['ผู้จัดทำ',esc(S.account.name)]]:[])}})}${isoHeadHtml('dash')}
+<div class="sheet">${pkHead({title:`รายงานผลการปฏิบัติงาน${scopeName()?' · '+esc(scopeName()):''}`,sub:esc(P.label),logo:42,box:{label:'ช่วงข้อมูล',rows:[['จาก',esc(thDate(P.from))],['ถึง',esc(thDate(P.to))],['จัดทำ',`${esc(thDate(ymd(now)))} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`]].concat(S.account&&S.account.name?[['ผู้จัดทำ',esc(S.account.name)]]:[])}})}${isoHeadHtml('dash')}
 ${sec(1,'สรุปภาพรวม','Summary')}
 <div class="kpi">${D.kpis.map(k=>`<div><span>${esc(k.name)}</span><b>${esc(k.value)}</b><em>${esc(k.note)}</em></div>`).join('')}</div>${dzPrintCharts(D)}
 <ul class="f">${D.findings.map(f=>`<li class="${f.t}">${esc(f.s)}</li>`).join('')}</ul>
@@ -301,7 +301,7 @@ async function dashXlsx(btn){
   btn.disabled=true;const old=btn.textContent;btn.textContent='กำลังสร้างไฟล์…';
   try{
     const X=await loadXLSX();const wb=X.utils.book_new();const P=D.P;const T=dashRows(D);const now=new Date();
-    const title=[`${DASH_ORG} · รายงานผลการปฏิบัติงาน ${P.label} (${thDate(P.from)} – ${thDate(P.to)})`];
+    const title=[`รายงานผลการปฏิบัติงาน ${P.label} (${thDate(P.from)} – ${thDate(P.to)})`];
     const stamp=[`จัดทำเมื่อ ${thDate(ymd(now))} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`];
     const widths=aoa=>{const w=[];aoa.forEach(r=>r.forEach((v,i)=>{w[i]=Math.max(w[i]||8,Math.min(50,String(v==null?'':v).length+2))}));return w.map(wch=>({wch}))};
     const add=(name,head,body)=>{const ws=X.utils.aoa_to_sheet([title,stamp,isoXlsxRow('dash'),...head,...body]);ws['!cols']=widths([...head,...body]);X.utils.book_append_sheet(wb,ws,name)};

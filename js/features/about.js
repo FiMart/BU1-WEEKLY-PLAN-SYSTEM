@@ -1,8 +1,18 @@
 'use strict';
 /* BU1 Weekly Plan · About: version, build date and what changed in each version (จัดการข้อมูล › เกี่ยวกับระบบ) */
-const APP_VERSION='4.63.0';
-const APP_BUILD='2026-11-29';
+const APP_VERSION='4.64.0';
+const APP_BUILD='2026-12-01';
 const CHANGELOG=[
+  {v:'4.64.0',d:'2026-12-01',items:[
+    'Service Report (FLS-F-158) ไม่มีขั้นอนุมัติแล้ว: ครบทุกหัวข้อ + ลายเซ็น Flowlab / Customer แล้วกด "ยืนยันเสร็จ" = จบทันที (สถานะ "เสร็จแล้ว") นับเป็นเอกสารหลังจบงานของแผนทันที · ไม่ขึ้นในแท็บ / ป้าย / แจ้งเตือน "รออนุมัติ" อีก',
+    'Service Report ที่ค้าง "รออนุมัติ" อยู่เดิม แสดงเป็น "เสร็จแล้ว" ทันที (ไม่ได้แก้ข้อมูลในฐานข้อมูล)',
+    'คนที่กดยืนยันเสร็จ หรือ Admin / Planner กด "เปิดแก้ไข" ได้ · ใบพิมพ์ / PDF ของ Service Report ไม่มีกล่อง "การอนุมัติ" · ข้อมูลหลัก › ผู้อนุมัติ Check Sheet เหลือ 3 ฟอร์ม · ฟอร์มอื่น (QC / Data Flow Meter / Remove-Reinstall) ยังอนุมัติเหมือนเดิม']},
+  {v:'4.63.3',d:'2026-12-01',items:[
+    'Service Report (FLS-F-158): เพิ่มช่องลายเซ็น Sale ตรงกลาง (Flowlab · Sale · Customer) ทั้งตอนเซ็นบนจอและใบพิมพ์ / PDF · ไม่บังคับ ส่งตรวจได้แม้ช่อง Sale ว่าง (บังคับเฉพาะ Flowlab + Customer เหมือนเดิม) · ช่องว่างพิมพ์ออกมาให้เซ็นด้วยมือได้']},
+  {v:'4.63.2',d:'2026-12-01',items:[
+    'ตัดช่องลายเซ็น Government ออกจาก Check Sheet ทั้งตอนเซ็นบนจอและใบพิมพ์ / PDF: Remove-Reinstall (FLS-F-162) เหลือ Customer witness (หัวข้อเปลี่ยนเป็น Customer Witness) · Service Report (FLS-F-158) เหลือ Flowlab · Customer · ลายเซ็น Government ที่เคยเซ็นไว้ในใบเก่ายังเก็บอยู่ในข้อมูล แค่ไม่แสดง']},
+  {v:'4.63.1',d:'2026-12-01',items:[
+    'เอกสารพิมพ์ / PDF ไม่มีบรรทัด "BU1 Lab · Laboratory Department" บนหัวกระดาษแล้ว (Check Sheet QC / Remove-Reinstall / Service Report · NCR · รายงาน Dashboard) · ไฟล์ Excel ของ Dashboard และ ISO เก็บถาวรก็ตัดออกจากบรรทัดชื่อ · หน้าเว็บ Dashboard และหน้าเกี่ยวกับระบบยังแสดงเหมือนเดิม']},
   {v:'4.63.0',d:'2026-11-29',items:[
     'หน้าใหม่ Lab (เมนูงานหลัก ต่อจาก Check Sheet) · ISO ขั้นที่ 3 · มี 3 แท็บ',
     'บอร์ดเครื่องใน Lab ราย JOB No.: เครื่องของใบรับคำร้องที่รับงานแล้ว (In-house หรือมี Lab / JOB No. / QC Check Sheet) เรียงตามขั้น รอรับเครื่อง → Config ก่อน → Cal → Config หลัง · Cleaning → ออก Report → รอส่งคืน → ส่งคืนแล้ว · ขั้นขยับเองตามหัวข้อที่ยืนยันใน QC Check Sheet (FLS-F-161) และกด ✓ เลื่อนขั้นเองได้ (กด ↶ ยกเลิกได้) · การ์ดบอกจำนวนวันที่อยู่ในขั้น (≥ 3 วันสีส้ม ≥ 7 วันสีแดง) · ปุ่มเปิด / สร้าง QC Check Sheet · ช่องสรุป: รอรับเครื่อง · อยู่ใน Lab · ค้าง ≥ 3 วัน · Report เลยกำหนด · เวลาเฉลี่ยรับเครื่อง → ส่งคืน (90 วัน)',
