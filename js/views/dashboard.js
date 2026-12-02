@@ -252,7 +252,7 @@ function dashRows(D){
     teams:{sheet:'ทีม',title:'แยกตามทีม',head:['ทีม','แผน','%','เสร็จ','ปิดงาน (%)','คน-วัน','คน'],num:[1,2,3,4,5,6],
       rows:D.teamRows.map(r=>[r.tm.name,r.n,r.share,r.done,r.doneRate==null?'–':r.doneRate,Math.round(r.md*10)/10,r.people]).concat(D.noTeamN?[['ยังไม่มีคนของทีมใด',D.noTeamN,pct(D.noTeamN,D.totalJ),'','','','']]:[])},
     cal:{sheet:'Weekly plan calibration',title:'Weekly plan calibration (Flow Meter)',head:CAL_HEAD,num:[1],rows:D.calR.map(calRowCells)},
-    ins:{sheet:'Weekly plan instrument',title:'Weekly plan instrument (Instrument)',head:INS_HEAD,num:[14,15],rows:D.insR.map(insRowCells)},
+    ins:{sheet:'Weekly plan instrument',title:'Weekly plan instrument (Instrument)',head:INS_HEAD,num:[15,16]/* Plan · Actual (JOB No. column added before them, v4.69.0) */,rows:D.insR.map(insRowCells)},
     insCert:{sheet:'Certificates',title:'Certificates (Instrument)',head:INS_CERT_HEAD,num:[1],rows:D.insR.flatMap(insCertCells)},
     plans:{sheet:'แผนงานทั้งหมด',title:'แผนงานทั้งหมดในช่วงนี้',head:['วันที่','สายงาน','หัวข้องาน','Plan No.','Sale','Customer','Location','ช่วงเวลา','Team Service','Transport','สถานะ'],
       rows:D.all.slice().sort(byTime).map(t=>[t.date,lineNames(t),typeLabel(t),t.planNo||'',t.sale||'',t.customer||'',t.location||'',pName(t),teamNames(t).join(', '),transportText(t),statusText(t)])},
@@ -285,7 +285,7 @@ ul.f{margin:8px 0 0;padding-left:18px}ul.f li{margin:2px 0}ul.f li.bad{color:#b4
 ${sec(1,'สรุปภาพรวม','Summary')}
 <div class="kpi">${D.kpis.map(k=>`<div><span>${esc(k.name)}</span><b>${esc(k.value)}</b><em>${esc(k.note)}</em></div>`).join('')}</div>${dzPrintCharts(D)}
 <ul class="f">${D.findings.map(f=>`<li class="${f.t}">${esc(f.s)}</li>`).join('')}</ul>
-${!S.line?tbl(T.lines):''}${!S.team&&teamsUsed()?tbl(T.teams):''}${D.calR.length?tbl(Object.assign({},T.cal,{head:T.cal.head.filter((x,i)=>i!==CAL_HEAD.length-1),rows:T.cal.rows.map(r=>r.filter((x,i)=>i!==CAL_HEAD.length-1))})):''}${D.insR.length?tbl(Object.assign({},T.ins,{head:T.ins.head.filter((x,i)=>![7,13].includes(i)),num:[12,13],rows:T.ins.rows.map(r=>r.filter((x,i)=>![7,13].includes(i)))})):''}
+${!S.line?tbl(T.lines):''}${!S.team&&teamsUsed()?tbl(T.teams):''}${D.calR.length?tbl(Object.assign({},T.cal,{head:T.cal.head.filter((x,i)=>i!==CAL_HEAD.length-1),rows:T.cal.rows.map(r=>r.filter((x,i)=>i!==CAL_HEAD.length-1))})):''}${D.insR.length?tbl(Object.assign({},T.ins,{head:T.ins.head.filter((x,i)=>![8,14].includes(i)),num:[13,14],rows:T.ins.rows.map(r=>r.filter((x,i)=>![8,14].includes(i)))}/* Range · ชื่อลูกค้า left out (indexes +1 for JOB No., v4.69.0) */)):''}
 ${D.mp?`${sec(2,'แผนเทียบผล · Master Plan','Plan vs Actual')}${tbl(Object.assign({},T.mpTrend,S.line==='fm'?{head:T.mpTrend.head.slice(0,4),num:[1,2,3],rows:T.mpTrend.rows.map(r=>r.slice(0,4))}:S.line==='ins'?{head:[T.mpTrend.head[0],T.mpTrend.head[4]],num:[1],rows:T.mpTrend.rows.map(r=>[r[0],r[4]])}:{}))}<div class="two">${S.line!=='ins'?`<div>${tbl(T.mpCodes)}</div>`:''}${S.line!=='fm'?`<div>${tbl(Object.assign({},T.mpInsLab,{rows:T.mpInsLab.rows.slice(0,25)}))}</div>`:''}</div>`:''}
 ${sec(3,'ผลการดำเนินงาน','Performance')}<div class="two"><div>${tbl(T.trend)}</div><div>${tbl(T.status)}</div></div>
 ${sec(4,'กำลังคน','Manpower')}${T.uto?tbl(T.uto):''}${tbl(T.role)}${T.att.rows.length?tbl(T.att):''}${T.away.rows.length?tbl(T.away):''}${tbl(Object.assign({},T.person,{head:T.person.head.slice(0,14),rows:T.person.rows.map(r=>r.slice(0,14))}))}

@@ -63,7 +63,8 @@ const GA_CAR_TYPES=['รถกระบะ','รถกระบะเช่า�
 const OWN_CAR=['รถส่วนตัว','ขับรถเอง'];/* older "own car" values; since 8 Oct 2026 the choice is ขอรถใช้เอง = a GA car our staff drive (task.selfDrive) */
 const TRANSPORT_SUB={GA:'รถจาก GA','รถลูกค้า':'ลูกค้ารับ-ส่ง','รถส่วนตัว':'ขับรถตัวเอง','ขับรถเอง':'ขับรถตัวเอง','ไม่ใช้รถ':'งานไม่ใช้รถ'};
 const MAX_CARDS=20;
-const PLAN_RE=/^PN-\d{2}-(0[1-9]|1[0-2])\d{3}$/;
+/* PN-YY-NNNN = the request's work year + a number running through that year (user, 1 Dec 2026); the older PN-YY-MMNNN stays valid */
+const PLAN_RE=/^PN-\d{2}-((0[1-9]|1[0-2])\d{3}|\d{4})$/;
 /* "กำลังดำเนินการ" (progress) was removed on 2026-10-05; plans saved with it are read as วางแผน (normTask in store.js) */
 const STATUSES=[
   {id:'planned',th:'วางแผน',icon:'○',color:'var(--muted)'},

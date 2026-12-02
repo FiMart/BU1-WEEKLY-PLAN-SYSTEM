@@ -13,7 +13,7 @@
      Entity "mpins" = {month, order, reqNo, lab, cust, plant, tag, type, range, remove, cal, install, bu, rs, sale, contact,
      booking, days:{'15':'40',…}, remark, src} (app_settings "bu1wp_mpins:<id>"); "ดึงจาก Weekly plan instrument" copies the
      month's task.insItems rows in (src = "<plan id>|<row id>", each copied once). */
-S.mp={tab:'',month:'',q:'',svc:''};S.mpRows=null;S.mpKey='';S.mpFocus=null;S.mpSel=new Set();
+S.mp={tab:'',month:'',q:'',svc:'',view:''};S.mpRows=null;S.mpKey='';S.mpFocus=null;S.mpSel=new Set();
 /* the sheet's legend (counted per day) and the other codes used in its cells */
 const MP_CODES=[['D','Disconnect'],['I','Install'],['C','Cal.'],['W','Cal & Witness'],['Te','internal test'],['TP','cal temp pressure'],
   ['K','Config K-factor'],['L','Loop Test'],['T','Training'],['P','On power (new meter)'],['F','Field Survey']];
@@ -90,9 +90,10 @@ const mpNumbered=list=>mpGroups(list).flatMap((g,gi)=>g.pn?g.rows.map((r,i)=>[r,
 function mpGroupHead(g,gi,ed,span,pinned){
   const r0=g.rows[0];const last=g.rows[g.rows.length-1];const first=f=>{const r=g.rows.find(x=>String(x[f]||'').trim());return r?String(r[f]).trim():''};
   const sum=[`${g.rows.length} เครื่อง`,first('cust'),first('plant')?'Plant '+first('plant'):'',first('sale')?'SALE '+first('sale'):''].filter(Boolean).map(esc).join(' · ');
-  return `<tr class="mp-grp" data-mp-grp-row="${esc(g.pn)}"><td class="no">${ed?`<button type="button" class="mp-plus" data-mp-add="${esc(last.id)}" title="เพิ่มเครื่องใน ${esc(g.label)} (ต่อท้ายกลุ่ม)" aria-label="เพิ่มเครื่องใน ${esc(g.label)}">+</button>`:''}<span>${gi+1}</span></td>
+  const nw=typeof mpInTag==='function'?mpInTag(g.pn):'';/* "ใหม่" until someone presses รับทราบ (mp-jobs.js) */
+  return `<tr class="mp-grp${nw?' is-new':''}" data-mp-grp-row="${esc(g.pn)}"><td class="no">${ed?`<button type="button" class="mp-plus" data-mp-add="${esc(last.id)}" title="เพิ่มเครื่องใน ${esc(g.label)} (ต่อท้ายกลุ่ม)" aria-label="เพิ่มเครื่องใน ${esc(g.label)}">+</button>`:''}<span>${gi+1}</span></td>
     <td class="mp-c rq mono">${ed?`<input class="mp-in" data-mp-grp="${esc(g.pn)}" value="${esc(g.label)}" maxlength="80" aria-label="Request No. ของกลุ่มที่ ${gi+1} (แก้แล้วย้ายทุกเครื่องในกลุ่ม)">`:`<b>${esc(g.label)}</b>`}</td>
-    ${pinned||''}<td class="mp-gsum" colspan="${span}"><span class="mp-gin">${mpSvcHtml(g,ed)}<span>${sum}</span></span></td></tr>`;
+    ${pinned||''}<td class="mp-gsum" colspan="${span}"><span class="mp-gin">${nw}${mpSvcHtml(g,ed)}<span>${sum}</span></span></td></tr>`;
 }
 const mpCal=r=>Object.values(r.days||{}).reduce((a,v)=>a+mpNum(v),0);/* Instrument: Total cal = the day counts */
 const mpEnt=()=>MP_ENT[mpTab()];
@@ -177,48 +178,78 @@ async function mpDelBar(){
   if(await askConfirm(`ลบ ${tab} ทั้งเดือน ${mon}?`,`ลบทั้งหมด ${all.length} แถวของ ${tab} เดือน${mon} (ไม่ว่าจะค้นหาอะไรอยู่) · ลบแล้วกู้คืนไม่ได้ ถ้ายังต้องการข้อมูล กด Excel เก็บไว้ก่อน\n\nต้องการลบเฉพาะบางแถว ให้ติ๊กช่องหน้าแถวก่อนแล้วกดลบ`,`ลบทั้ง ${all.length} แถว`))mpDelMany(all.map(r=>r.id));
 }
 
-/* ---------- page ---------- */
+/* ---------- page (v4.72.0 redesign, user 1 Dec 2026: "ปรับ design หน้า master plan … ใหม่หมดจด"; chose the language of the new
+   ใบรับคำร้อง · keep the sheet + add a card view (phones open on cards) · the four pages one at a time, Master Plan first).
+   One bar: Flow Meter | Instrument tabs · month ‹ › · actions; counters = Request No. by Cal อย่างเดียว / ไปหน้างาน (they filter,
+   S.mp.svc); search + the view switch (S.mp.view card | sheet, kept in this browser); a line of the month's figures. ---------- */
+const MP_VIEWS=['card','sheet'];
+function mpView(){if(MP_VIEWS.includes(S.mp.view))return S.mp.view;let v='';try{v=localStorage.getItem('bu1wp.mpView')||''}catch(e){}
+  return MP_VIEWS.includes(v)?v:(window.innerWidth<=760?'card':'sheet')}
+const MP_ICO={imp:'<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 14.5v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"/>',
+  xlsx:'<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 14.5v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"/>',
+  pdf:'<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
+  del:'<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/>'};
+const mpIco=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${MP_ICO[k]}</svg>`;
 function renderMp(){
   if(notReady())return loading();
-  const tab=mpTab();mpWatch();
+  const tab=mpTab();mpWatch();const view=mpView();
   const [y,m]=mpMonth().split('-').map(Number);const isNow=mpMonth()===ymd(new Date()).slice(0,7);
   const ed=can('edit');
-  return `<section class="mp-bar" style="--lc:${LINE[tab].color}">
-      <div class="mp-nav"><button type="button" class="icon-btn" data-mp-mon="-1" aria-label="เดือนก่อน">‹</button>
-        <div class="mp-mon"><b>${EN_MON[m-1].toUpperCase()} ${y}</b><span>${TH_MON_FULL[m-1]} ${y+543} · ${isNow?'เดือนนี้':'<button type="button" class="lnk" data-mp-mon="0">กลับเดือนนี้</button>'}</span></div>
-        <button type="button" class="icon-btn" data-mp-mon="1" aria-label="เดือนถัดไป">›</button>
-        <label class="mp-pick" title="เลือกเดือน"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><input type="month" id="mp-month" value="${esc(mpMonth())}" aria-label="เลือกเดือน"></label></div>
-      <label class="mp-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" id="mp-q" placeholder="${tab==='fm'?'ค้นหา Request No. / Customer / Tag / SALE':'ค้นหา Request No. / Customer / Plant / Tag / SALE'}" value="${esc(S.mp.q)}" aria-label="คำค้น" autocomplete="off"></label>
-      <div class="mp-act">
-        ${ed?`<button type="button" class="btn" data-mp-imp-xlsx="" title="อ่านแผ่นงาน Master Plan ของทีมจากไฟล์ Excel (.xlsx / .xls) เข้าเดือนนี้"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4.5 14.5v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>นำเข้า Excel</button>`:''}
-        <button type="button" class="btn" data-mp-xlsx="" title="ดาวน์โหลดเดือนนี้เป็นไฟล์ Excel (นำเข้ากลับได้)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 14.5v4a1.5 1.5 0 0 0 1.5 1.5h12a1.5 1.5 0 0 0 1.5-1.5v-4"/></svg>Excel</button>
-        <button type="button" class="btn" data-mp-pdf="" title="พิมพ์ / บันทึกเป็น PDF (A3 แนวนอน)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/></svg>PDF</button>
-        ${can('del')?'<button type="button" class="btn mp-delbtn" data-mp-delbar="" title="ลบแถวที่ติ๊กเลือก · ไม่ได้เลือกแถว = ลบข้อมูลทั้งเดือนของแท็บนี้"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg><span>ลบข้อมูล</span></button>':''}
-        ${ed?'<button type="button" class="btn primary" data-mp-add=""><span class="plus">+</span> เพิ่มแถว</button>':''}
+  /* one menu "Master Plan", Flow Meter | Instrument tabs on the page (v4.65.0); the two view ids stay (MP_VIEW) */
+  const tabs=`<div class="mpr-tabs" role="tablist" aria-label="Master Plan">${LINES.map(l=>`<button type="button" role="tab" class="mpr-tab${tab===l.id?' on':''}" data-go="${MP_VIEW[l.id]}" aria-selected="${tab===l.id}" style="--lc:${l.color}">${l.icon}<span>${esc(l.name)}</span></button>`).join('')}</div>`;
+  return `<div class="mpr" style="--lc:${LINE[tab].color}">
+    <section class="jbl-bar mpr-bar">
+      <div class="mpr-top">${tabs}
+        <div class="mpr-mon"><button type="button" class="icon-btn" data-mp-mon="-1" aria-label="เดือนก่อน">‹</button>
+          <div class="mpr-mt"><b>${TH_MON_FULL[m-1]} ${y+543}</b><span>${EN_MON[m-1]} ${y} · ${isNow?'เดือนนี้':'<button type="button" class="lnk" data-mp-mon="0">กลับเดือนนี้</button>'}</span></div>
+          <button type="button" class="icon-btn" data-mp-mon="1" aria-label="เดือนถัดไป">›</button>
+          <label class="mp-pick" title="เลือกเดือน"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><input type="month" id="mp-month" value="${esc(mpMonth())}" aria-label="เลือกเดือน"></label></div>
+        <span class="grow"></span>
+        <div class="mp-act mpr-act">
+          ${ed?`<button type="button" class="btn" data-mp-imp-xlsx="" title="อ่านแผ่นงาน Master Plan ของทีมจากไฟล์ Excel (.xlsx / .xls) เข้าเดือนนี้" aria-label="นำเข้า Excel">${mpIco('imp')}<i>นำเข้า</i></button>`:''}
+          <button type="button" class="btn" data-mp-xlsx="" title="ดาวน์โหลดเดือนนี้เป็นไฟล์ Excel (นำเข้ากลับได้)" aria-label="ดาวน์โหลด Excel">${mpIco('xlsx')}<i>Excel</i></button>
+          <button type="button" class="btn" data-mp-pdf="" title="พิมพ์ / บันทึกเป็น PDF (A3 แนวนอน)" aria-label="พิมพ์ / PDF">${mpIco('pdf')}<i>PDF</i></button>
+          ${can('del')?`<button type="button" class="btn mp-delbtn" data-mp-delbar="" title="ลบแถวที่ติ๊กเลือก (ในตาราง) · ไม่ได้เลือกแถว = ลบข้อมูลทั้งเดือนของแท็บนี้">${mpIco('del')}<span>ลบข้อมูล</span></button>`:''}
+          ${ed?'<button type="button" class="btn primary" data-mp-add=""><span class="plus">+</span> เพิ่มแถว</button>':''}
+        </div></div>
+      <div class="jbl-stats mpr-stats" id="mpStats" role="tablist" aria-label="กรอง Request No. ตาม Cal อย่างเดียว / ไปหน้างาน"></div>
+      <div class="jbl-tools">
+        <label class="jbl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" id="mp-q" placeholder="${tab==='fm'?'ค้นหา Request No. · JOB No. · Customer · Tag · SALE':'ค้นหา Request No. · JOB No. · Customer · Plant · Tag · SALE'}" value="${esc(S.mp.q)}" aria-label="ค้นหาใน Master Plan" autocomplete="off"></label>
+        <div class="jbl-view" role="group" aria-label="มุมมอง"><button type="button" data-mp-view="card" aria-pressed="${view==='card'}">การ์ด</button><button type="button" data-mp-view="sheet" aria-pressed="${view==='sheet'}">ตาราง</button></div>
       </div>
+      <div class="mpr-figs" id="mpFigs"></div>
     </section>
-    <div id="mpSum" class="mp-sum" style="--lc:${LINE[tab].color}"></div>
-    <div id="mpBody" style="--lc:${LINE[tab].color}"></div>
+    ${typeof mpInboxHtml==='function'?mpInboxHtml():''/* ใบรับคำร้องเข้ามาใหม่ (mp-jobs.js) */}
+    <div id="mpBody" class="mpr-body view-${view}"></div>
+    </div>
     <datalist id="dl-mpSale">${[...new Set(DEFAULT_SALES.concat(sales().map(s=>s.name)))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
 }
-/* the month's figures above the sheet: [value, name, note, tone] */
-const mpTiles=(list,shown)=>list.map(([v,n,note,tone])=>`<div class="mp-k${tone?' '+tone:''}"><b>${v}</b><span>${n}</span>${note?`<small>${note}</small>`:''}</div>`).join('')+(shown!=null?`<div class="mp-k q"><b>${shown}</b><span>ตรงคำค้น</span><small>แถวที่แสดงในตาราง</small></div>`:'');
-/* Cal อย่างเดียว / ไปหน้างาน: counted per Request No.; the chips filter the sheet (S.mp.svc) */
+/* the counters (filters) and the figures line; all = the month's rows, list = the ones shown, figs = [value, label, tone] */
+function mpTop(all,list,figs){
+  const st=$('#mpStats');
+  if(st){const c=mpSvcCount(all);const G=mpGroups(all).filter(g=>g.pn);
+    const bad=G.filter(g=>mpSvcOf(g.rows)==='site'&&mpWpOf(g.pn)===0).length;const n={'':G.length,site:c.site,cal:c.cal,none:c.none};
+    st.innerHTML=[['','Request ทั้งหมด'],['site','ไปหน้างาน'],['cal','Cal อย่างเดียว'],['none','ยังไม่เลือก']].map(([k,l])=>{const w=k==='site'&&bad?`ยังไม่ลง Weekly Plan ${bad}`:'';
+      return `<button type="button" role="tab" class="jbl-st mpr-st s-${k||'all'}${w?' alert':''}" data-mp-svcf="${k}" aria-selected="${S.mp.svc===k}"><b>${n[k]}</b><span>${l}</span>${w?`<small>${esc(w)}</small>`:''}</button>`}).join('')}
+  const f=$('#mpFigs');
+  if(f)f.innerHTML=figs.map(([v,l,tone])=>`<span class="mpr-fig${tone?' '+tone:''}"><b>${v}</b>${l}</span>`).join('')
+    +(list.length!==all.length?`<span class="mpr-fig q">แสดง <b>${list.length}</b> จาก ${all.length} แถว</span>`:'');
+}
+/* Cal อย่างเดียว / ไปหน้างาน: counted per Request No.; the counters filter the page (S.mp.svc) — v4.72.0 replaced the tiles / chips */
 function mpSvcCount(all){const c={cal:0,site:0,none:0};mpGroups(all).filter(g=>g.pn).forEach(g=>{const s=mpSvcOf(g.rows);c[s==='cal'||s==='site'?s:'none']++});return c}
-const mpSvcTile=all=>{const c=mpSvcCount(all);return [c.site,'ไปหน้างาน (Request No.)',`Cal อย่างเดียว ${c.cal} · ยังไม่เลือก ${c.none}`]};
-const mpSvcChips=()=>`<div class="mp-svcf" role="group" aria-label="กรอง Cal อย่างเดียว / ไปหน้างาน">${[['','ทั้งหมด'],['cal','Cal อย่างเดียว'],['site','ไปหน้างาน'],['none','ยังไม่เลือก']].map(([k,l])=>`<button type="button" class="${k||'all'}" data-mp-svcf="${k}" aria-pressed="${S.mp.svc===k}">${l}</button>`).join('')}</div>`;
 const mpCardHead=(t,sub,act)=>`<header class="mp-card-h"><div><h3>${t}</h3><p>${sub}</p></div>${act?`<div class="mp-card-act">${act}</div>`:''}</header>`;
 function fillMp(){
   const body=$('#mpBody');if(!body)return;mpSelSync();
   if(mpTab()==='ins'){fillMpIns(body);return}
-  if(!S.mpRows){body.innerHTML=`<p class="hint mp-wait"><span class="sk-spin" aria-hidden="true"></span> กำลังโหลด Master Plan ของเดือนนี้…</p>`;$('#mpSum').innerHTML='';return}
+  if(!S.mpRows){body.innerHTML=`<p class="hint mp-wait"><span class="sk-spin" aria-hidden="true"></span> กำลังโหลด Master Plan ของเดือนนี้…</p>`;mpTop([],[],[]);return}
   const days=mpDays();const all=mpSorted();const list=all.filter(mpMatch);const ed=can('edit'),del=can('del');
   const today=ymd(new Date());
   /* totals: Flow meter = rows with a meter No.; Ins / Flowcom / Clamp-on = the sum of the column; W and Cal per day */
   const tot={fm:all.filter(r=>String(r.fm||'').trim()).length,ins:all.reduce((a,r)=>a+mpNum(r.ins),0),fc:all.reduce((a,r)=>a+mpNum(r.fc),0),co:all.reduce((a,r)=>a+mpNum(r.co),0)};
   const per=code=>days.map(d=>all.reduce((a,r)=>a+mpTokens((r.days||{})[d.getDate()]).filter(x=>x===code.toUpperCase()).length,0));
   const wDay=per('W'),cDay=per('C');const sum=a=>a.reduce((x,y)=>x+y,0);
-  $('#mpSum').innerHTML=mpTiles([[all.length,'แถว','มิเตอร์ / อุปกรณ์'],[tot.fm,'Flow meter','แถวที่มีหมายเลขมิเตอร์'],[tot.ins,'Ins',tot.fc||tot.co?`Flowcom ${tot.fc} · Clamp-on ${tot.co}`:'รวมคอลัมน์ Ins'],[sum(wDay),'W','Cal &amp; Witness','w'],[sum(cDay),'C','Cal.','c'],mpSvcTile(all)],list.length!==all.length?list.length:null);
+  mpTop(all,list,[[all.length,'แถว'],[tot.fm,'Flow meter'],[tot.ins,'Ins'],[tot.fc,'Flowcom'],[tot.co,'Clamp-on'],[sum(wDay),'W · Cal &amp; Witness','w'],[sum(cDay),'C · Cal.','c']]);
+  if(all.length&&mpView()==='card'){body.innerHTML=mpCardsHtml(list,'fm',ed);return}
   if(!all.length){body.innerHTML=emptyState('ยังไม่มี Flow Meter ของเดือนนี้',ed?'กด "+ เพิ่มแถว" แล้วพิมพ์ Request No. Customer Tag … และรหัสงานในช่องวันที่ เช่น D, W, I หรือ D/C/I ระบบบันทึกทันทีเมื่อออกจากช่อง · หรือนำเข้าแผ่นงานของทีมจากไฟล์ Excel':'ยังไม่มีใครกรอกแผนของเดือนนี้',ed?'<button type="button" class="btn primary" data-mp-add="">+ เพิ่มแถวแรก</button> <button type="button" class="btn" data-mp-imp-xlsx="">นำเข้าจาก Excel</button>':'',CAL_ICON);return}
   const dayCls=d=>{const k=ymd(d);return [isOffDay(d)?'off':'',holidayOf(k)?'hol':'',k===today?'today':''].filter(Boolean).join(' ')};
   const dayTitle=d=>holidayOf(ymd(d))||'';
@@ -240,9 +271,9 @@ function fillMp(){
     ||`<tr><td colspan="${13+days.length}" class="hint" style="padding:16px 12px">ไม่พบแถวที่ตรงกับคำค้น</td></tr>`;
   /* the sheet's legend: every code's count per day and in the month */
   const legend=MP_CODES.map(([c,name])=>{const a=per(c);return `<tr><th class="lg">${esc(c)}<span>${esc(name)}</span></th>${a.map((n,i)=>`<td class="d ${dayCls(days[i])}">${n||''}</td>`).join('')}<td class="t">${sum(a)}</td></tr>`}).join('');
-  body.innerHTML=`<section class="mp-card">${mpCardHead('Flow Meter',`${list.length} แถว · แถวบน W และ Cal ต่อวัน · ช่อง C เขียวอ่อน W เขียว · เสาร์-อาทิตย์สีเทา วันหยุดสีแดง`,mpSvcChips())}<div class="mp-scroll main"><table class="mp-tbl${ed?' ed':''}"><thead>${head}</thead><tbody>${rowsHtml}</tbody></table></div></section>
-    <section class="mp-card">${mpCardHead('สรุปรายวันตามรหัสงาน','จำนวนแต่ละรหัสในช่องวันที่ (D/C/I นับ D, C, I อย่างละครั้ง)')}<div class="mp-scroll"><table class="mp-lg"><thead><tr><th class="lg">รหัส</th>${days.map(d=>`<th class="d ${dayCls(d)}"><small>${EN_DAY[d.getDay()]}</small>${d.getDate()}</th>`).join('')}<th class="t">รวม</th></tr></thead><tbody>${legend}</tbody></table></div>
-    <p class="hint mp-note">รหัสในช่องวันที่: ${MP_CODES.map(([c,n])=>`<b>${esc(c)}</b> ${esc(n)}`).join(' · ')} · อื่น ๆ ${MP_OTHER.map(([c,n])=>`<b>${esc(c)}</b> ${esc(n)}`).join(' · ')} · ใส่หลายรหัสในวันเดียวคั่นด้วย / เช่น D/C/I · กด Enter เพื่อลงไปแถวถัดไป</p></section>`;
+  body.innerHTML=`<section class="mp-card">${mpCardHead('Flow Meter',`${list.length} แถว · แถวบน W และ Cal ต่อวัน · ช่อง C เขียวอ่อน W เขียว · เสาร์-อาทิตย์สีเทา วันหยุดสีแดง`,mpLegendDots())}<div class="mp-scroll main"><table class="mp-tbl${ed?' ed':''}"><thead>${head}</thead><tbody>${rowsHtml}</tbody></table></div></section>
+    <details class="mp-card mpr-lgd"${S.mp.lgOpen?' open':''}><summary><b>สรุปรายวันตามรหัสงาน</b><span>จำนวนแต่ละรหัสในช่องวันที่ (D/C/I นับ D, C, I อย่างละครั้ง) · ความหมายของรหัส</span></summary><div class="mp-scroll"><table class="mp-lg"><thead><tr><th class="lg">รหัส</th>${days.map(d=>`<th class="d ${dayCls(d)}"><small>${EN_DAY[d.getDay()]}</small>${d.getDate()}</th>`).join('')}<th class="t">รวม</th></tr></thead><tbody>${legend}</tbody></table></div>
+    <p class="hint mp-note">รหัสในช่องวันที่: ${MP_CODES.map(([c,n])=>`<b>${esc(c)}</b> ${esc(n)}`).join(' · ')} · อื่น ๆ ${MP_OTHER.map(([c,n])=>`<b>${esc(c)}</b> ${esc(n)}`).join(' · ')} · ใส่หลายรหัสในวันเดียวคั่นด้วย / เช่น D/C/I · กด Enter เพื่อลงไปแถวถัดไป</p></details>`;
   mpKeepScroll(body);
   if(S.mpFocus){const f=body.querySelector(`[data-mp="${CSS.escape(S.mpFocus.id)}|${S.mpFocus.f}"]`);S.mpFocus=null;if(f){f.focus();f.scrollIntoView({block:'nearest',inline:'nearest'})}}
 }
@@ -252,14 +283,15 @@ function fillMp(){
    Remove · Cal · install (final) · BU (R / I) · รับ/ส่ง · SALE (Contact) · ชื่อลูกค้า · Total Booking · Total cal ·
    day 1…31 (how many are calibrated that day) · Remark. Total cal = the sum of the day counts. */
 function fillMpIns(body){
-  if(!S.mpRows){body.innerHTML=`<p class="hint mp-wait"><span class="sk-spin" aria-hidden="true"></span> กำลังโหลด Instrument ของเดือนนี้…</p>`;$('#mpSum').innerHTML='';return}
+  if(!S.mpRows){body.innerHTML=`<p class="hint mp-wait"><span class="sk-spin" aria-hidden="true"></span> กำลังโหลด Instrument ของเดือนนี้…</p>`;mpTop([],[],[]);return}
   const days=mpDays();const all=mpSorted();const list=all.filter(mpMatch);const ed=can('edit'),del=can('del');
   const today=ymd(new Date());const sum=a=>a.reduce((x,y)=>x+y,0);
   const perDay=days.map(d=>all.reduce((a,r)=>a+mpNum((r.days||{})[d.getDate()]),0));
   const tb=all.reduce((a,r)=>a+mpNum(r.booking),0),tc=all.reduce((a,r)=>a+mpCal(r),0);
   const done=all.filter(r=>/complete/i.test(r.remark||'')).length;
-  $('#mpSum').innerHTML=mpTiles([[all.length,'แถว','Request'],[tb,'Total Booking','จำนวนที่จอง'],[tc,'Total cal',tb?`${Math.round(tc/tb*100)}% ของ Booking`:'ผลรวมช่องวันที่','c'],[Math.max(0,tb-tc),'คงเหลือ','Booking − Cal'],[done,'Completed',all.length?`${Math.round(done/all.length*100)}% ของแถว`:'','ok'],mpSvcTile(all)],list.length!==all.length?list.length:null);
-  const imp=ed?'<button type="button" class="btn" data-mp-import="">ดึงจาก Weekly plan instrument</button>':'';
+  mpTop(all,list,[[all.length,'แถว'],[tb,'Total Booking'],[tc,`Total cal${tb?` · ${Math.round(tc/tb*100)}%`:''}`,'c'],[Math.max(0,tb-tc),'คงเหลือ (Booking − Cal)'],[done,'Completed','ok']]);
+  const imp=ed?'<button type="button" class="btn sm" data-mp-import="">ดึงจาก Weekly plan instrument</button>':'';
+  if(all.length&&mpView()==='card'){body.innerHTML=mpCardsHtml(list,'ins',ed);return}
   if(!all.length){body.innerHTML=emptyState('ยังไม่มี Instrument ของเดือนนี้',ed?'กด "+ เพิ่มแถว" แล้วกรอก Request No. LAB Customer … และจำนวนที่สอบเทียบในช่องวันที่ หรือดึงรายการที่ลงไว้ใน Weekly plan instrument ของเดือนนี้มาใส่':'ยังไม่มีใครกรอกแผนของเดือนนี้',
     ed?`<button type="button" class="btn primary" data-mp-add="">+ เพิ่มแถวแรก</button> <button type="button" class="btn" data-mp-imp-xlsx="">นำเข้าจาก Excel</button> ${imp}`:'',INS_ICON);return}
   const dayCls=d=>{const k=ymd(d);return [isOffDay(d)?'off':'',holidayOf(k)?'hol':'',k===today?'today':''].filter(Boolean).join(' ')};
@@ -280,11 +312,59 @@ function fillMpIns(body){
           :`<td class="d ${dayCls(d)}${v?' cnt':''}">${esc(v)}</td>`}).join('')}
       ${cell(r,'remark','rm','dl-insRemark')}${del?`<td class="x"><button type="button" class="ph-x2" data-mp-del="${esc(r.id)}" aria-label="ลบแถวที่ ${no}">×</button></td>`:''}</tr>`}).join('')).join('')
     ||`<tr><td colspan="${21+days.length}" class="hint" style="padding:16px 12px">ไม่พบแถวที่ตรงกับคำค้น</td></tr>`;
-  body.innerHTML=`<section class="mp-card">${mpCardHead('Instrument',`${list.length} แถว · แถวบน = จำนวนสอบเทียบต่อวัน · Remove / Cal / install สีเหลือง · Total cal สีเขียว`,mpSvcChips()+imp)}<div class="mp-scroll main"><table class="mp-tbl ins${ed?' ed':''}"><thead>${head}</thead><tbody>${rowsHtml}</tbody></table></div>
+  body.innerHTML=`<section class="mp-card">${mpCardHead('Instrument',`${list.length} แถว · แถวบน = จำนวนสอบเทียบต่อวัน · Remove / Cal / install สีเหลือง · Total cal สีเขียว`,imp)}<div class="mp-scroll main"><table class="mp-tbl ins${ed?' ed':''}"><thead>${head}</thead><tbody>${rowsHtml}</tbody></table></div>
     <p class="hint mp-note">ช่องวันที่ = จำนวนที่สอบเทียบในวันนั้น · Total cal = ผลรวมของช่องวันที่ · Remove / Cal / install พิมพ์ได้ทั้งวันเดียวหรือช่วง เช่น 13-Aug หรือ 14-16 · กด Enter เพื่อลงไปแถวถัดไป</p></section>`;
   mpKeepScroll(body);
   if(S.mpFocus){const f=body.querySelector(`[data-mp="${CSS.escape(S.mpFocus.id)}|${S.mpFocus.f}"]`);S.mpFocus=null;if(f){f.focus();f.scrollIntoView({block:'nearest',inline:'nearest'})}}
 }
+/* the colour key of the sheet's day cells (the head of the Flow Meter card) */
+const mpLegendDots=()=>`<span class="mpr-key"><i class="w"></i>W <i class="c"></i>C <i class="di"></i>D / I <i class="os"></i>On-Site <i class="sw"></i>SWITCH <i class="off"></i>เสาร์-อาทิตย์ <i class="hol"></i>วันหยุด</span>`;
+/* ---------- card view (v4.72.0): one card a Request No. — customer, Cal / หน้างาน (+ Weekly Plan check), the month as a strip of day
+   cells, each meter with its JOB No. and its days; editing stays in the sheet ("แก้ในตาราง" jumps to the group) ---------- */
+function mpCardsHtml(list,tab,ed){
+  const days=mpDays();const today=ymd(new Date());const G=mpGroups(list);
+  const loose=G.filter(g=>!g.pn).length;
+  const cards=G.filter(g=>g.pn).map(g=>mpCardOne(g,tab,ed,days,today)).join('');
+  const lc=loose?`<article class="mpr-card loose"><b>${loose} แถวยังไม่มี Request No.</b><span>พิมพ์ Request No. (PN) ในตาราง แล้วระบบดึงเครื่องจากใบรับคำร้องให้</span><button type="button" class="btn sm" data-mp-view="sheet">กรอกในตาราง</button></article>`:'';
+  return cards||lc?`<div class="mpr-grid">${cards}${lc}</div>`:`<div class="jbl-empty"><b>ไม่พบ Request No. ที่ตรงกับตัวกรอง</b><span>ลองเปลี่ยนตัวกรองด้านบนหรือคำค้น</span></div>`;
+}
+function mpCardOne(g,tab,ed,days,today){
+  const ins=tab==='ins';const job=S.jobs.find(j=>j.state!=='cancelled'&&String(j.planNo||'').toUpperCase()===g.pn);
+  const first=f=>{const r=g.rows.find(x=>String(x[f]||'').trim());return r?String(r[f]).trim():''};
+  const s=mpSvcOf(g.rows);const nw=typeof mpInTag==='function'?mpInTag(g.pn):'';
+  const rank=['w','c','os','sw','di','x'];
+  const strip=days.map(d=>{const n=d.getDate();const vals=g.rows.map(r=>String((r.days||{})[n]||'').trim()).filter(Boolean);const k=ymd(d);
+    const cls=ins?(vals.length?'cnt':''):(rank.find(c=>vals.some(v=>mpCellCls(v)===c))||'');
+    const tip=vals.length?`${n} ${TH_MON[d.getMonth()]}: ${ins?vals.reduce((a,v)=>a+mpNum(v),0)+' เครื่อง':[...new Set(vals)].join(', ')}`:`${n} ${TH_MON[d.getMonth()]}`;
+    return `<i class="${[cls,isOffDay(d)?'off':'',holidayOf(k)?'hol':'',k===today?'today':''].filter(Boolean).join(' ')}" title="${esc(tip)}"></i>`}).join('');
+  const meters=g.rows.map((r,i)=>{const dv=r.days||{};
+    const codes=Object.keys(dv).filter(k=>String(dv[k]||'').trim()).sort((a,b)=>a-b).map(k=>`<span class="mpr-code ${ins?'cnt':mpCellCls(dv[k])}"><small>${k}</small>${esc(dv[k])}</span>`).join('');
+    const sub=(ins?[r.type,r.lab?jbLabCode(r.lab):'',r.range,[r.remove,r.cal,r.install].some(Boolean)?`ถอด ${r.remove||'–'} · Cal ${r.cal||'–'} · ติดตั้ง ${r.install||'–'}`:'']:[r.size?r.size+'"':'',r.type,r.fm?'Flow meter No. '+r.fm:'']).filter(Boolean).join(' · ');
+    return `<li><span class="no">${i+1}</span><div class="mpr-m"><b class="mono">${esc(r.tag||'(ยังไม่มี Tag)')}</b>${r.jobNo?`<span class="jn mono">${esc(r.jobNo)}</span>`:'<span class="jn none">ยังไม่เปิด JOB</span>'}${sub?`<small>${esc(sub)}</small>`:''}</div>
+      <div class="mpr-codes">${codes||'<span class="mpr-nod">ยังไม่ลงวัน</span>'}${ins?`<span class="mpr-tot">Cal <b>${mpCal(r)}</b>/${esc(r.booking||'0')}</span>`:''}</div></li>`}).join('');
+  const sc=s==='site'?'#c2410c':s==='cal'?'#0b8fd6':'var(--line)';
+  return `<article class="jbl-card mpr-card svc-${s}${nw?' is-new':''}" data-mp-grp-row="${esc(g.pn)}" style="--c:${sc}">
+    <header>${job?`<button type="button" class="jbl-pn mono mpr-pn" data-job-open="${esc(job.id)}" title="เปิดใบรับคำร้อง">${esc(g.label)}</button>`:`<b class="jbl-pn mono">${esc(g.label)}</b>`}${nw}<span class="grow"></span><span class="mpr-n">${g.rows.length} ${ins?'รายการ':'เครื่อง'}</span></header>
+    <div class="jbl-cust"><b>${esc(first('cust')||'—')}</b><span>${[first('plant')?'Plant '+first('plant'):'',first('sale')?'SALE '+first('sale'):'',first('contact')].filter(Boolean).map(esc).join(' · ')||'&nbsp;'}</span></div>
+    <div class="mpr-svc">${mpSvcHtml(g,ed)}</div>
+    <div class="mpr-strip" style="--n:${days.length}" aria-hidden="true">${strip}</div>
+    <div class="mpr-scale" aria-hidden="true"><span>1</span><span>${Math.ceil(days.length/2)}</span><span>${days.length}</span></div>
+    <ul class="mpr-meters">${meters}</ul>
+    <footer><button type="button" class="btn sm" data-mp-goto="${esc(g.pn)}">${ed?'แก้ในตาราง':'ดูในตาราง'}</button>${job?`<button type="button" class="btn sm ghost" data-job-open="${esc(job.id)}">ใบรับคำร้อง</button>`:''}</footer>
+  </article>`;
+}
+/* "แก้ในตาราง": the sheet opens at that Request No. (flashed) */
+function mpGoRow(pn){
+  S.mp.view='sheet';try{localStorage.setItem('bu1wp.mpView','sheet')}catch(e){}render();let n=0;
+  const t=setInterval(()=>{const el=document.querySelector(`#mpBody tr[data-mp-grp-row="${CSS.escape(pn)}"]`);
+    if(el){clearInterval(t);el.scrollIntoView({block:'center',behavior:reduceMotion()?'auto':'smooth'});el.classList.add('mp-flash');setTimeout(()=>el.classList.remove('mp-flash'),2400)}
+    else if(++n>20)clearInterval(t)},150);
+}
+document.addEventListener('click',e=>{
+  const v=e.target.closest('[data-mp-view]');if(v){S.mp.view=v.dataset.mpView;try{localStorage.setItem('bu1wp.mpView',S.mp.view)}catch(err){}S.anim='view';render();return}
+  const g=e.target.closest('[data-mp-goto]');if(g){mpGoRow(g.dataset.mpGoto)}
+});
+document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('mpr-lgd'))S.mp.lgOpen=e.target.open},true);
 /* rows of the month's Weekly plan instrument (task.insItems) that are not in the sheet yet; each keeps src = "<plan id>|<row id>" */
 async function mpImportIns(){
   if(!can('edit')||!S.mpRows)return;
@@ -348,9 +428,18 @@ document.addEventListener('change',e=>{const t=e.target;
     const td=t.closest('td');if(td){td.classList.remove('w','c','os','sw','di','x','cnt');const c=ins?(v?'cnt':''):mpCellCls(v);if(c)td.classList.add(c)}
     if(JSON.stringify(days)!==JSON.stringify(r.days||{}))mpSave(id,{days});return}
   if(!mpFields().includes(f))return;let v=t.value.trim();
-  if(f==='jobNo'){v=v.toUpperCase();t.value=v;if(v&&!JB_JOBNO_RE.test(v))toast(`JOB No. "${v}" ควรเป็นรูปแบบ JB26-LAB3-0001`)}
+  let jbOpen=null;
+  if(f==='jobNo'){v=v.toUpperCase();t.value=v;if(v&&!JB_JOBNO_RE.test(v))toast(`JOB No. "${v}" ควรเป็นรูปแบบ JB26-LAB3-0001`);
+    /* เปิด JOB (v4.71.0): only the Planner / Lab, and before the meter's date only the Planner (jbJobNoGate, jobs.js) */
+    if(typeof jbJobNoGate==='function'){const g=jbJobNoGate(r.reqNo,r.tag,mpTab(),v,r.jobNo);if(g.err){toast(g.err);t.value=r.jobNo||'';return}jbOpen=g.open||null}}
   if(f==='reqNo'&&PLAN_RE.test(v.toUpperCase())){v=v.toUpperCase();t.value=v}/* pn-26-12001 → PN-26-12001 */
   if(v!==String(r[f]||'')){const tab=mpTab();mpSave(id,{[f]:v});
+    /* JOB No. typed here: the request, the other months' rows and the plans of this PN take it (jobNoLink, js/features/mp-jobs.js, v4.69.0) */
+    if(f==='jobNo'&&(!v||JB_JOBNO_RE.test(v))&&r.reqNo&&r.tag&&typeof jobNoLink==='function'){
+      const it=(typeof jobNoFind==='function'&&v&&jobNoFind(v))||null;const mine=S.jobs.find(j=>j.state!=='cancelled'&&String(j.planNo||'').toUpperCase()===String(r.reqNo).toUpperCase());
+      const own=mine&&(mine.items||[]).find(x=>mdKey(x.tag)===mdKey(r.tag));
+      if(it&&(!own||it.item.id!==own.id))toast(`JOB No. ${v} ใช้กับเครื่อง ${it.item.tag||''} (${jbNo(it.job)}) แล้ว · ไม่ได้ส่งต่อ`);
+      else jobNoLink({pn:r.reqNo,tag:r.tag,kind:tab,jobNo:v,skip:{mp:id},open:jbOpen}).then(l=>{if(l.length)toast(`JOB No. ${v||'(ว่าง)'} ส่งไปที่ ${l.join(' · ')} แล้ว`)})}
     /* PN No. first (user, 29 Nov 2026: "วาง PN No. เป็นตัวตั้งต้นในการดึงข้อมูล"): a typed Request No. pulls that request's meters in (js/features/mp-jobs.js) */
     if(f==='reqNo'&&v&&typeof mpPullJob==='function')mpPullJob(v,tab,id)}
 });

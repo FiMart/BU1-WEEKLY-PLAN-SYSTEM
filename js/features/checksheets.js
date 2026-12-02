@@ -9,7 +9,7 @@
      state draft|submitted|approved|rejected, submittedAt/By, approvedAt/By, approveNote, rejectedAt/By, rejectReason, createdAt/By, updatedAt/By, history}.
    Workflow: draft → (every required section confirmed, signatures) ส่งตรวจ → approver อนุมัติ / ตีกลับ (reason) → rejected is edited and sent again;
    an approver may reopen an approved sheet (reason). The person who sent it cannot approve it. Status chip Delay / On Process / Timely. */
-S.checks=[];S.checksReady=false;S.csF={tab:'todo',form:'',q:''};
+S.checks=[];S.checksReady=false;S.csF={tab:'todo',form:'',q:'',view:''};
 const CS_SIGN_GOV=[['excise','Excise'],['wm','W&M'],['custom','Custom']];
 const CS_FORMS={
   qc:{code:'FLS-F-161',pre:'QC',name:'QC LAB',sub:'ขั้นตอนการปฏิบัติงานสอบเทียบใน Lab',per:'item',
@@ -60,7 +60,10 @@ const CS_FORMS={
       {id:'work',t:'งานที่ทำต่อ Tag',ok:1,table:{k:'items',min:3,cols:[['tag','Tag / SN',2],['product','Product',1],['type','Type',1],['size','Size',1],['cls','Class',1],['gasket','Gasket','sel',['','Customer','FLS']],
         ['dis','Disconnection','chk'],['ins','Installation','chk'],['torque','Test Torque','chk'],['zero','Set zero','chk'],['loop','Loop test','chk'],['linear','Input linear','chk'],['leak','Test leak','chk'],['hiab','Hiab (Ton)',1],['crane','Crane (Ton)',1],['other','Other',2]]}},
       {id:'result',t:'ผล / ปัญหาของงาน',ok:1,fields:[['remark','Remark','area'],['result','Result / Work Problem','area'],['additional','Additional','area']]},
-      {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab'/* was "Flowlab leader" (user, 29 Nov 2026); key unchanged, saved signatures stay */],['sale','Sale'/* in the middle, optional (user, 1 Dec 2026: "service report เพิ่มลายเซ็น ของ sale ตรงกลางด้วย") */],['customer','Customer']/* Government removed (user, 1 Dec 2026: "เอกสารที่มีลายเซ็นของ government ให้ตัดออกให้หมด") */],need:['leader','customer']}]}
+      /* user, 1 Dec 2026 (v4.67.2): "แก้ตรงลายเซ็นแก้เป็น Flowlab leader, customer และ government (W&M, Excise) ตามลำดับ"; chose Sale out (a stored
+         sig.sale stays, unshown) · Government optional with W&M / Excise. Supersedes v4.62.1 (label Flowlab), v4.63.2 (no Government), v4.63.3 (Sale).
+         Key gov = the same key as before v4.63.2, so a Government signature saved then shows again */
+      {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab leader'],['customer','Customer'],['gov','Government',[['wm','W&M'],['excise','Excise']]]],need:['leader','customer']}]}
 };
 const CS_STATE={draft:{th:'กำลังทำ',c:'var(--warn)'},submitted:{th:'รออนุมัติ',c:'var(--accent)'},approved:{th:'อนุมัติแล้ว',c:'var(--good)'},rejected:{th:'ตีกลับแก้ไข',c:'var(--crit)'}};
 /* Service Report has no approval step (user, 1 Dec 2026: "service report ลบการอนุมัติออก"; chose the whole step + older sheets read as done):
@@ -73,6 +76,9 @@ const csSt=c=>csNoAppr(c)&&c.state==='approved'?CS_DONE:(CS_STATE[c&&c.state]||C
 /* reopen a finished SR: the person who finished it, or admin / planner */
 const csCanReopen=c=>csNoAppr(c)&&c.state==='approved'&&canWork()&&(can('master')||(!!csMe()&&String(c.approvedBy||c.submittedBy||'').toLowerCase()===csMe()));
 const csById=id=>S.checks.find(c=>c.id===id)||null;
+/* the meter's JOB No. from its request (v4.69.0, linked across the system): a sheet of one meter (itemId) reads it live */
+function csJobNo(c){if(!c||!c.itemId)return '';const j=c.jobId?jbById(c.jobId):S.jobs.find(x=>(x.items||[]).some(i=>i.id===c.itemId));
+  const it=j&&(j.items||[]).find(i=>i.id===c.itemId);return String((it&&it.jobNo)||'').toUpperCase()}
 const csMe=()=>String(S.me||'').trim().toLowerCase();
 const csWho=b=>b?esc(String(b).split('@')[0]):'—';
 /* approvers per form (ข้อมูลหลัก › ผู้อนุมัติ Check Sheet); none listed / off the central DB = admin + planner */
@@ -147,7 +153,7 @@ function csDraw(){
   const c=csEdit;const F=CS_FORMS[c.form];const ed=canEditCs(c);const dis=ed?'':' disabled';const st=csSt(c);const na=csNoAppr(c);
   const [n,tot]=csProgress(c);const job=c.jobId?jbById(c.jobId):null;
   $('#csTitle').textContent=`${c.no} · ${F.name}`;
-  $('#csSub').textContent=`${F.code} · ${c.planNo||'—'}${c.title?' · '+c.title:''}${job?' · '+job.customer:''}`;
+  $('#csSub').textContent=`${F.code} · ${c.planNo||'—'}${csJobNo(c)?' · JOB No. '+csJobNo(c):''}${c.title?' · '+c.title:''}${job?' · '+job.customer:''}`;
   const hf=([k,l,t,o])=>{const val=c.h[k]==null?'':c.h[k];const nm=`data-cs="h|${k}"`;
     const inner=t==='date'?`<input type="date" ${nm} value="${esc(val)}"${dis}>`:t==='time'?`<input type="time" ${nm} value="${esc(val)}"${dis}>`:t==='area'?`<textarea rows="3" ${nm}${dis}>${esc(val)}</textarea>`
       :t==='yn'?`<div class="jb-rad">${[['yes','Yes'],['no','No']].map(([v,x])=>`<label><input type="radio" name="csh-${k}" ${nm} value="${v}"${val===v?' checked':''}${dis}><span>${x}</span></label>`).join('')}</div>`
@@ -179,7 +185,7 @@ function csSecHtml(c,s,ed){
   const fields=(s.fields||[]).map(([k,l,t])=>{const val=c.h[k]==null?'':c.h[k];
     return `<div class="field${t==='area'?' wide':''}"><label>${esc(l)}</label>${t==='area'?`<textarea rows="3" data-cs="h|${k}"${ld}>${esc(val)}</textarea>`:t==='yn'?`<div class="jb-rad">${[['yes','ใช่'],['no','ไม่ใช่']].map(([v,x])=>`<label><input type="radio" name="csh-${k}" data-cs="h|${k}" value="${v}"${val===v?' checked':''}${ld}><span>${x}</span></label>`).join('')}</div>`:`<input data-cs="h|${k}" value="${esc(val)}"${ld}>`}</div>`}).join('');
   const sign=(s.sign||[]).map(([k,l,gov])=>{const g=(c.sig||{})[k];
-    return `<div class="cs-sig"><b>${esc(l)}${(s.need||[]).includes(k)?' <b class="req">*</b>':''}</b>${gov?`<div class="jb-chk">${CS_SIGN_GOV.map(([v,x])=>`<label><input type="radio" name="csg-${k}" data-cs="sk|${k}" value="${v}"${g&&g.kind===v?' checked':''}${ed&&!(g&&g.img)?'':' disabled'}>${x}</label>`).join('')}</div>`:''}
+    return `<div class="cs-sig"><b>${esc(l)}${(s.need||[]).includes(k)?' <b class="req">*</b>':''}</b>${gov?`<div class="jb-chk">${(Array.isArray(gov)?gov:CS_SIGN_GOV).map(([v,x])=>`<label><input type="radio" name="csg-${k}" data-cs="sk|${k}" value="${v}"${g&&g.kind===v?' checked':''}${ed&&!(g&&g.img)?'':' disabled'}>${x}</label>`).join('')}</div>`:''}
       ${g&&g.img?`<img src="${g.img}" alt="ลายเซ็น ${esc(g.name||'')}"><span>${esc(g.name||'')} · ${esc(jbWhen(g.at))}</span>${ed?`<button type="button" class="lnk" data-cs-sigclr="${k}">เซ็นใหม่</button>`:''}`
         :ed?`<canvas class="cs-pad" data-cs-pad="${k}" width="520" height="170" aria-label="ช่องเซ็นชื่อ ${esc(l)}"></canvas><div class="cs-sigrow"><input data-cs-signame="${k}" placeholder="ชื่อ-นามสกุล ผู้เซ็น" maxlength="80"><button type="button" class="lnk" data-cs-padclr="${k}">ล้าง</button><button type="button" class="btn sm primary" data-cs-sigsave="${k}">บันทึกลายเซ็น</button></div>`:'<span class="hint">ยังไม่ได้เซ็น</span>'}</div>`}).join('');
   const conf=s.qc||s.ok?(done?`<div class="cs-done ${step.res==='fail'?'bad':''}"><b>${step.res==='pass'?'✓ QC Pass':step.res==='fail'?'✗ QC Fail':'✓ ยืนยันแล้ว'}</b><span>${csWho(step.by)} · ${esc(jbWhen(step.at))}</span>${step.note?`<span>📝 ${esc(step.note)}</span>`:''}${ed?`<button type="button" class="lnk" data-cs-undo="${s.id}">ยกเลิกการยืนยัน</button>`:''}</div>`
@@ -281,36 +287,65 @@ function csApprovedFor(t,kind){
 }
 
 /* ---------- page ---------- */
-const CS_TABS=[['todo','รออนุมัติ'],['draft','กำลังทำ'],['rejected','ตีกลับ'],['approved','อนุมัติ / เสร็จแล้ว'],['all','ทั้งหมด']];
-function csFiltered(){
+const CS_TABS=[['mine','รอฉันอนุมัติ'],['todo','รออนุมัติ'],['draft','กำลังทำ'],['rejected','ตีกลับ'],['approved','อนุมัติ / เสร็จแล้ว'],['all','ทั้งหมด']];
+const csTabOk=(c,tab)=>tab==='all'||(tab==='mine'?c.state==='submitted'&&canApprove(c):tab==='todo'?c.state==='submitted':c.state===tab);
+function csFiltered(skipForm){
   const q=norm(S.csF.q);const tab=S.csF.tab;
-  return S.checks.filter(c=>(tab==='all'||(tab==='todo'?c.state==='submitted':c.state===tab))&&(!S.csF.form||c.form===S.csF.form)
-    &&(!q||norm([c.no,c.planNo,c.title,c.h&&c.h.customer,c.h&&c.h.tag,CS_FORMS[c.form].name].join(' ')).includes(q)))
+  return S.checks.filter(c=>csTabOk(c,tab)&&(skipForm||!S.csF.form||c.form===S.csF.form)
+    &&(!q||norm([c.no,c.planNo,csJobNo(c),c.title,c.h&&c.h.customer,c.h&&c.h.tag,CS_FORMS[c.form].name].join(' ')).includes(q)))
     .sort((a,b)=>String(b.submittedAt||b.updatedAt||'').localeCompare(String(a.submittedAt||a.updatedAt||'')));
 }
-function fillChecks(){
-  const tb=$('#csRows');if(!tb)return;const list=csFiltered();
-  tb.innerHTML=list.map(c=>{const st=csSt(c);const [n,t]=csProgress(c);
-    return `<tr data-cs-open="${esc(c.id)}"><td><b class="mono">${esc(c.no)}</b><span class="sub">${esc(CS_FORMS[c.form].name)}</span></td><td class="mono">${esc(c.planNo||'—')}</td>
-      <td>${esc((c.h&&c.h.customer)||'—')}<span class="sub">${esc(c.title||'')}</span></td><td>${csWho(c.createdBy)}<span class="sub">${esc(jbWhen(c.createdAt))}</span></td>
-      <td><div class="cs-bar"><i style="width:${t?Math.round(n/t*100):0}%"></i></div><span class="sub">${n}/${t} หัวข้อ</span></td>
-      <td><span class="ncr-st" style="--c:${st.c}">${esc(st.th)}</span>${flowChip(csFlow(c))}</td></tr>`}).join('')
-    ||`<tr><td colspan="6" class="hint">${S.checks.length?'ไม่พบ Check Sheet ที่ตรงกับตัวกรอง':'ยังไม่มี Check Sheet · สร้างได้จากใบรับคำร้องขอรับบริการสอบเทียบ (ต่อเครื่อง) หรือหน้าดูแผน (Service Report)'}</td></tr>`;
-  const n=$('#csCount');if(n)n.textContent=`${list.length} ใบ`;
+/* ---------- page (v4.74.0 redesign, page 3 of 4, user 1 Dec 2026: "ปรับ design หน้า check sheet และ lab ใหม่หมดจด"; the language of the
+   new ใบรับคำร้อง): counters = the state tabs (+ รอฉันอนุมัติ) · form chips · search / QR / การ์ด | ตาราง / + ใบใหม่ · cards by default ---------- */
+const CS_VIEWS=['card','list'];
+function csView(){if(CS_VIEWS.includes(S.csF.view))return S.csF.view;let v='';try{v=localStorage.getItem('bu1wp.csView')||''}catch(e){}return CS_VIEWS.includes(v)?v:'card'}
+const CS_FORM_C={qc:'#0b8fd6',data:'#0f9d8a',rr:'#c2410c',sr:'#7c4dce'};
+function csCardHtml(c){
+  const st=csSt(c);const [n,t]=csProgress(c);const F=CS_FORMS[c.form]||{};const mine=c.state==='submitted'&&canApprove(c);const jn=csJobNo(c);
+  return `<article class="jbl-card csr-card${mine?' mine':''}" data-cs-open="${esc(c.id)}" tabindex="0" role="button" aria-label="${esc(`${c.no} ${F.name||''} ${st.th}`)}" style="--c:${st.c};--fc:${CS_FORM_C[c.form]||'var(--accent)'}">
+    <header><b class="mono csr-no">${esc(c.no)}</b><span class="ncr-st" style="--c:${st.c}">${esc(st.th)}</span>${mine?'<span class="csr-mine">รอคุณอนุมัติ</span>':''}<span class="grow"></span>${flowChip(csFlow(c))}</header>
+    <div class="csr-form"><i>${esc(F.pre||'')}</i><span>${esc(F.name||c.form)}<small>${esc(F.code||'')}</small></span></div>
+    <div class="jbl-cust"><b>${esc((c.h&&c.h.customer)||'—')}</b>${c.title?`<span>${esc(c.title)}</span>`:''}</div>
+    <dl class="jbl-info"><div><dt>PN</dt><dd class="mono">${esc(c.planNo||'—')}</dd></div><div><dt>JOB No. / Tag</dt><dd class="mono">${esc(jn||(c.h&&c.h.tag)||'—')}</dd></div><div><dt>ผู้ทำ</dt><dd>${csWho(c.createdBy)}<small>${esc(c.createdAt?fmtShort(new Date(c.createdAt)):'')}</small></dd></div></dl>
+    <div class="csr-prog"><div class="cs-bar"><i style="width:${t?Math.round(n/t*100):0}%"></i></div><span>${n}/${t} หัวข้อ</span></div></article>`;
 }
+function fillChecks(){
+  const box=$('#csRows');if(!box)return;const list=csFiltered();
+  const empty=`<div class="jbl-empty"><b>${S.checks.length?'ไม่พบ Check Sheet ที่ตรงกับตัวกรอง':'ยังไม่มี Check Sheet'}</b><span>${S.checks.length?'ลองเปลี่ยนตัวเลขสถานะ ฟอร์ม หรือคำค้น':'สร้างได้จากใบรับคำร้อง (ต่อเครื่อง) หน้าดูแผน (Service Report) หรือปุ่ม "+ Check Sheet ใบใหม่"'}</span></div>`;
+  if(csView()==='card'){box.className='jbl-grid csr-grid';box.innerHTML=list.map(csCardHtml).join('')||empty}
+  else{box.className='csr-listbox';box.innerHTML=list.length?`<section class="mp-card"><div class="scroll-x plain"><table class="mini ftab cs-tab"><thead><tr><th>เลขที่</th><th>PN</th><th>ลูกค้า / เครื่อง</th><th>ผู้ทำ</th><th>ความคืบหน้า</th><th>สถานะ</th></tr></thead><tbody>${list.map(c=>{const st=csSt(c);const [n,t]=csProgress(c);
+    return `<tr data-cs-open="${esc(c.id)}"><td data-l="เลขที่"><b class="mono">${esc(c.no)}</b><span class="sub">${esc(CS_FORMS[c.form].name)}</span></td><td class="mono" data-l="PN">${esc(c.planNo||'—')}</td>
+      <td data-l="ลูกค้า">${esc((c.h&&c.h.customer)||'—')}<span class="sub">${esc(c.title||'')}</span></td><td data-l="ผู้ทำ">${csWho(c.createdBy)}<span class="sub">${esc(jbWhen(c.createdAt))}</span></td>
+      <td data-l="ความคืบหน้า"><div class="cs-bar"><i style="width:${t?Math.round(n/t*100):0}%"></i></div><span class="sub">${n}/${t} หัวข้อ</span></td>
+      <td data-l="สถานะ"><span class="ncr-st" style="--c:${st.c}">${esc(st.th)}</span>${flowChip(csFlow(c))}</td></tr>`}).join('')}</tbody></table></div></section>`:empty}
+  const n=$('#csCount');if(n)n.textContent=`${list.length} ใบ`;
+  const fc=$('#csForms');if(fc)fc.innerHTML=csFormChips();
+}
+/* the form chips, counted inside the open state tab and search */
+function csFormChips(){const base=csFiltered(true);
+  return `<button type="button" class="csr-fc" data-cs-formf="" aria-pressed="${!S.csF.form}">ทุกฟอร์ม <b>${base.length}</b></button>`+Object.entries(CS_FORMS).map(([k,f])=>`<button type="button" class="csr-fc" data-cs-formf="${k}" aria-pressed="${S.csF.form===k}" style="--fc:${CS_FORM_C[k]||'var(--accent)'}" title="${esc(f.name)} (${esc(f.code)})"><i></i>${esc(f.name)} <b>${base.filter(c=>c.form===k).length}</b></button>`).join('')}
 function renderChecks(){
   if(notReady()||(S.mode==='live'&&!S.checksReady))return loading();
-  const cnt=s=>S.checks.filter(c=>c.state===s).length;const mine=S.checks.filter(c=>c.state==='submitted'&&canApprove(c)).length;
-  const tile=(id,lbl,n,cls,note)=>`<button type="button" class="tile ncr-tile${cls?' '+cls:''}" data-cs-tab="${id}" aria-pressed="${S.csF.tab===id}"><span class="lbl">${lbl}</span><span class="val">${n}<small>ใบ</small></span>${note?`<span class="note">${note}</span>`:''}</button>`;
-  return `<div class="sum"><div class="tiles">${tile('todo','รออนุมัติ',cnt('submitted'),mine?'alert':cnt('submitted')?'warnt':'',mine?`รอคุณอนุมัติ ${mine} ใบ`:'')}${tile('draft','กำลังทำ',cnt('draft'),'')}${tile('rejected','ตีกลับแก้ไข',cnt('rejected'),cnt('rejected')?'alert':'')}${tile('approved','อนุมัติ / เสร็จแล้ว',cnt('approved'),'')}${tile('all','ทั้งหมด',S.checks.length,'')}</div>
-    <section class="panel span-12"><header><h2>Check Sheet <span class="md-count" id="csCount"></span></h2><p>QC LAB · Data Flow Meter · Remove-Reinstall · Service Report · ทำทีละหัวข้อ → ส่งตรวจ → อนุมัติ · กดแถวเพื่อเปิด</p></header>
-      <div class="jb-tabs" role="tablist">${CS_TABS.map(([id,l])=>`<button type="button" role="tab" data-cs-tab="${id}" aria-selected="${S.csF.tab===id}">${l}</button>`).join('')}</div>
-      <div class="ncr-tools"><input type="search" id="cs-q" placeholder="ค้นหาเลขที่ PN ลูกค้า Tag" value="${esc(S.csF.q)}" autocomplete="off" aria-label="ค้นหา Check Sheet">
-        <select id="cs-form" aria-label="ชนิดฟอร์ม"><option value="">ทุกฟอร์ม</option>${Object.entries(CS_FORMS).map(([k,f])=>`<option value="${k}"${S.csF.form===k?' selected':''}>${esc(f.name)} (${f.code})</option>`).join('')}</select>
-        <span class="grow"></span><button type="button" class="btn" data-qr-scan title="สแกน QR code บนหัวกระดาษ เพื่อเปิดใบนั้น"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></svg> สแกน QR</button>
-        ${canWork()?'<button type="button" class="btn primary" data-cs-newask>+ Check Sheet ใบใหม่</button>':''}</div>
-      <div class="scroll-x plain"><table class="mini ftab cs-tab"><thead><tr><th>เลขที่</th><th>PN</th><th>ลูกค้า / เครื่อง</th><th>ผู้ทำ</th><th>ความคืบหน้า</th><th>สถานะ</th></tr></thead><tbody id="csRows"></tbody></table></div></section></div>`;
+  const n=id=>S.checks.filter(c=>csTabOk(c,id)).length;const mine=n('mine');const view=csView();
+  const tabs=CS_TABS.filter(([id])=>id!=='mine'||mine||S.csF.tab==='mine');
+  return `<div class="csr">
+    <section class="jbl-bar">
+      <div class="jbl-stats" role="tablist" aria-label="สถานะ Check Sheet">${tabs.map(([id,l])=>`<button type="button" role="tab" class="jbl-st csr-st s-${id}${(id==='mine'&&mine)||(id==='rejected'&&n(id))?' alert':''}" data-cs-tab="${id}" aria-selected="${S.csF.tab===id}"><b>${n(id)}</b><span>${l}</span></button>`).join('')}</div>
+      <div class="csr-forms" id="csForms" role="group" aria-label="ชนิดฟอร์ม">${csFormChips()}</div>
+      <div class="jbl-tools">
+        <label class="jbl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" id="cs-q" placeholder="ค้นหาเลขที่ · PN · JOB No. · ลูกค้า · Tag" value="${esc(S.csF.q)}" autocomplete="off" aria-label="ค้นหา Check Sheet"></label>
+        <button type="button" class="btn" data-qr-scan title="สแกน QR code บนหัวกระดาษ เพื่อเปิดใบนั้น"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></svg> สแกน QR</button>
+        <div class="jbl-view" role="group" aria-label="มุมมอง"><button type="button" data-cs-view="card" aria-pressed="${view==='card'}">การ์ด</button><button type="button" data-cs-view="list" aria-pressed="${view==='list'}">ตาราง</button></div>
+        <span class="grow"></span>${canWork()?'<button type="button" class="btn primary" data-cs-newask>+ Check Sheet ใบใหม่</button>':''}</div>
+    </section>
+    <div class="jbl-meta"><b id="csCount"></b><span>ทำทีละหัวข้อ → ส่งตรวจ → อนุมัติ (Service Report: ยืนยันเสร็จ) · กดการ์ดเพื่อเปิด</span></div>
+    <div id="csRows" class="jbl-grid csr-grid"></div></div>`;
 }
+document.addEventListener('click',e=>{
+  const v=e.target.closest('[data-cs-view]');if(v){S.csF.view=v.dataset.csView;try{localStorage.setItem('bu1wp.csView',S.csF.view)}catch(err){}fillChecks();document.querySelectorAll('[data-cs-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.csView===S.csF.view)));return}
+  const f=e.target.closest('[data-cs-formf]');if(f){S.csF.form=f.dataset.csFormf;fillChecks()}
+});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('csr-card')){e.preventDefault();e.target.click()}});
 function csBadge(){
   const n=S.checks.filter(c=>c.state==='submitted'&&canApprove(c)).length;['#csBadge','#csBadgeM'].forEach(s=>{const b=$(s);if(b){b.hidden=!n;b.textContent=n}});
 }
@@ -394,9 +429,9 @@ function csPrintHtml(c){
       ${items(s)}${tbl(s.table)}${tbl(s.table2)}${kv(s.fields||[])}${sigs(s)}</div>`};
   const st=csSt(c);
   /* QR on the head = a link that opens this sheet (js/features/qr.js); FLS-F-122 is laid out like the paper form */
-  const qr=qrBlock(qrLink('cs',c.id),[c.planNo,c.no]);
+  const jn=csJobNo(c);const qr=qrBlock(qrLink('cs',c.id),[c.planNo,jn,c.no].filter(Boolean));
   const head=df?`<div class="df-hd"><div class="df-qr">${qr||`<b>${esc(c.planNo||'')}</b><span>${esc(c.no)}</span>`}</div><h1>DATA FLOW METER CHECK SHEET</h1><div class="df-org">${orgLogo(34)}</div></div>`
-    :pkHead({qr,title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')],['สถานะ',esc(st.th)]]}});
+    :pkHead({qr,title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')]].concat(jn?[['JOB No.',`<b>${esc(jn)}</b>`]]:[],[['สถานะ',esc(st.th)]])}});
   const body=df?csDataBody(c):`<div class="pk-sec"><div class="pk-sh"><span>ข้อมูลทั่วไป</span></div>${kv(F.head)}</div>${F.secs.map(sec).join('')}`;
   const appr=csNoAppr(c)?''/* Service Report: no approval box */:`<div class="pk-sec"><div class="pk-sh"><span>การอนุมัติ</span><small>${esc(st.th)}</small></div><table class="pk-kv"><tr><th>ส่งตรวจ</th><td>${c.submittedAt?`${csWho(c.submittedBy)} · ${esc(jbWhen(c.submittedAt))}`:'—'}</td><th>${c.state==='approved'?'อนุมัติโดย':'สถานะ'}</th><td>${c.state==='approved'?`<b>${csWho(c.approvedBy)}</b> · ${esc(jbWhen(c.approvedAt))}${c.approveNote?' · '+esc(c.approveNote):''}`:esc(st.th)}</td></tr></table></div>`;
   const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.no)} · ${esc(F.code)}</title>
@@ -468,6 +503,7 @@ document.addEventListener('click',async e=>{
   const ss=t.closest('[data-cs-sigsave]');if(ss){const k=ss.dataset.csSigsave;const cv=document.querySelector(`#csBody canvas[data-cs-pad="${k}"]`);const nm=String(($(`[data-cs-signame="${k}"]`)||{}).value||'').trim();
     if(!cv||!cv.dataset.ink){csErr('เซ็นชื่อในช่องก่อน');return}if(!nm){csErr('ใส่ชื่อผู้เซ็น');$(`[data-cs-signame="${k}"]`).focus();return}
     const kind=(document.querySelector(`input[name="csg-${k}"]:checked`)||{}).value||'';
+    if(!kind&&document.querySelector(`input[name="csg-${k}"]`)){csErr('เลือกหน่วยงานของผู้เซ็น (W&M หรือ Excise) ก่อน');return}/* Government signature (v4.67.2) */
     csEdit.sig=Object.assign({},csEdit.sig,{[k]:{name:nm,img:cv.toDataURL('image/png'),at:new Date().toISOString(),kind}});csSave(null,`บันทึกลายเซ็น ${nm} แล้ว`);return}
   const sc=t.closest('[data-cs-sigclr]');if(sc){const s=Object.assign({},csEdit.sig);delete s[sc.dataset.csSigclr];csEdit.sig=s;csSave(null,'ลบลายเซ็นแล้ว');return}
   if(t.closest('#csSave')){csSave(null,`บันทึก ${csEdit.no} แล้ว`);return}

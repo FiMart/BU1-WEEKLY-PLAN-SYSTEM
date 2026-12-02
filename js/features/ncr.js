@@ -52,7 +52,7 @@ function openNcr(id,task){
     <div class="ncr-grid">
       <div class="field"><label for="ncr-date">วันที่พบปัญหา</label><input type="date" id="ncr-date" name="date" value="${esc(v.date||'')}" required${dis}></div>
       <div class="field"><label for="ncr-category">หมวดปัญหา</label><select id="ncr-category" name="category"${dis}><option value="">— เลือกหมวด —</option>${NCR_CATS.concat(v.category&&!NCR_CATS.includes(v.category)?[v.category]:[]).map(c=>`<option${c===v.category?' selected':''}>${esc(c)}</option>`).join('')}</select></div>
-      ${t?'':`<div class="field"><label for="ncr-planNo">Plan No.</label><input id="ncr-planNo" name="planNo" maxlength="40" value="${esc(v.planNo||'')}" placeholder="PN-YY-MMNNN"${dis}></div>
+      ${t?'':`<div class="field"><label for="ncr-planNo">Plan No.</label><input id="ncr-planNo" name="planNo" maxlength="40" value="${esc(v.planNo||'')}" placeholder="PN-YY-NNNN"${dis}></div>
       <div class="field"><label for="ncr-customer">ลูกค้า</label><input id="ncr-customer" name="customer" maxlength="120" value="${esc(v.customer||'')}"${dis}></div>
       <div class="field wide"><label for="ncr-location">สถานที่</label><input id="ncr-location" name="location" maxlength="120" value="${esc(v.location||'')}"${dis}></div>`}
       ${ta('issue','รายละเอียดปัญหา / สิ่งที่ไม่เป็นไปตามแผน','เช่น สอบเทียบไม่ผ่าน 2 จุด เพราะ Standard ไม่พร้อม · ลูกค้าไม่ปิดไลน์ ทำงานได้แค่ครึ่งเดียว',true)}

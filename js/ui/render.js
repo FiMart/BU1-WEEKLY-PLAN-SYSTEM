@@ -3,10 +3,10 @@
 /* ---------- render ---------- */
 let pendingRender=false;
 const PAGES={
-  plan:['Weekly Plan',''],
+  plan:['Weekly Plan Onsite',''],/* renamed (user, 1 Dec 2026) */
   my:['งานของฉัน','สิ่งที่ต้องทำตอนนี้ แผนงาน ใบรับคำร้องขอรับบริการสอบเทียบ Check Sheet และการแจ้งเตือนของคุณ ตามสิทธิ์ของบัญชีนี้'],
   safety:['Safety Training','บัตรเข้าพื้นที่ของทีม คำขออบรม บันทึกอบรมย้อนหลัง และเอกสาร · ข้อมูลจากระบบ Safety ของบริษัท'],
-  jobs:['ใบรับคำร้องขอรับบริการสอบเทียบ','FLS-F-018 · Flow Meter · Sale ส่งคำร้อง → Planner รับงาน (ออก PN No.) → ลงแผนรายวัน · ทุกขั้นตอนบันทึกวัน-เวลา และบอกสถานะ Delay / On Process / Timely'],
+  jobs:['ใบรับคำร้องขอรับบริการสอบเทียบ','FLS-F-018 · Sale ส่งคำร้อง (ออก PN-YY-NNNN + ส่งเข้า Master Plan ทันที) → Planner รับงาน → ลงแผนรายวัน · ทุกขั้นตอนบันทึกวัน-เวลา และบอกสถานะ Delay / On Process / Timely'],
   checks:['Check Sheet','QC LAB · Data Flow Meter · Remove-Reinstall · Service Report — ทำทีละหัวข้อ (ลงชื่อและเวลาให้เอง) → ส่งตรวจ → ผู้อนุมัติอนุมัติ / ตีกลับ'],
   lab:['Lab','บอร์ดเครื่องใน Lab ราย JOB No. · กำหนดส่ง Report / Certificate · ทะเบียนเครื่องมือมาตรฐาน (ISO/IEC 17025)'],
   booking:['Booking Plan','ภาพรวมแผนงานทุกสัปดาห์ในตารางเดียว · กรองด้วย drop down · กดแถวเพื่อเปิดแผน (ส่งคำร้องที่หน้าใบรับคำร้องขอรับบริการสอบเทียบ แก้แผนที่ Weekly Plan)'],
@@ -14,9 +14,9 @@ const PAGES={
   gareq:['จัดรถรายวัน','คำขอรถส่วนกลาง GA ของวันที่เลือก เรียงตามเวลารถออก · คัดลอกส่ง LINE · พิมพ์ใบจ่ายรถ · จัดรถในแอป GA Fleet'],
   gasum:['สรุปการใช้รถ','คำขอรถ GA ของสัปดาห์ / เดือน · รถแต่ละทะเบียน คนขับ รูปแบบ ปลายทาง และรายวัน'],
   mrep:['รายงานแผนตอนเช้า','ใครรายงานแผนของวันแล้ว ใครช้า ใครไม่รายงาน ใครไม่เข้าประชุมเช้า แยกตามทีม · สรุปรายเดือนรายคน / รายทีมสำหรับประเมินวินัย (เห็นเฉพาะผู้ดูแลระบบและผู้วางแผน)'],
-  mplan:['Master Plan · Flow Meter','แผนรายเดือน Flow Meter: ตารางมิเตอร์และรหัสงานรายวัน (D / C / W / I …) กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
-  mplanins:['Master Plan · Instrument','แผนรายเดือน Instrument: Request No. · LAB · Customer … รับ/ส่ง และจำนวนสอบเทียบรายวัน กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
-  wsheet:['Weekly Cal / Ins','Weekly plan calibration (Flow Meter) และ Weekly plan instrument ของสัปดาห์ · แก้ Lab / Status / ผล ในตารางได้ทันที · เปลี่ยนสัปดาห์ที่แถบด้านบน (สัปดาห์เดียวกับ Weekly Plan)'],
+  mplan:['Master Plan','แผนรายเดือน Flow Meter และ Instrument (สลับที่แท็บ) · ใบรับคำร้องที่ Sale ส่งเข้ามาเองตาม PN · กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
+  mplanins:['Master Plan','แผนรายเดือน Flow Meter และ Instrument (สลับที่แท็บ) · ใบรับคำร้องที่ Sale ส่งเข้ามาเองตาม PN · กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
+  wsheet:['Weekly Cal / Ins','เครื่อง Flow Meter / Instrument ของสัปดาห์ จากแผนงาน + Master Plan (ใบรับคำร้อง) · กรองได้ · แก้ JOB No. / Location Cal / Lab / ผล ในตารางได้ทันที · เปลี่ยนสัปดาห์ที่แถบด้านบน'],
   people:['สรุปรายคนรายวัน','ช่วงเวลาของงานแรกและงานสุดท้าย จำนวนงาน และใครว่างในแต่ละวัน ติ๊กชื่อเพื่อลงแผนให้หลายคนพร้อมกัน'],
   projects:['แผนกำลังคนโปรเจกต์ยาว','ใส่ชื่องาน จำนวนคน และช่วงวันที่ ระบบรวมจำนวนคนที่ต้องใช้ต่อวันทั้งเดือน แล้วเทียบกับคนที่มี'],
   search:['ค้นหางานย้อนหลัง','ค้นด้วย Plan No. ชื่อลูกค้า หรือชื่อพนักงาน จากแผนทุกสัปดาห์'],
@@ -29,9 +29,10 @@ const VIEW_FN=()=>({plan:renderPlan,my:renderMy,jobs:renderJobs,checks:renderChe
 function render(){
   /* GA level (user, 30 Oct 2026; redone 2 Nov 2026): only GA_VIEWS, first page จัดรถรายวัน (js/features/ga-requests.js) */
   {const ga=typeof isGA==='function'&&isGA();document.body.classList.toggle('role-ga',ga);if(ga){gqPfOnce();if(!GA_VIEWS.has(S.view))S.view='gareq'}else if(S.level&&GA_ONLY.has(S.view)){S.view='plan';rememberView('plan')}}/* จัดรถรายวัน / สรุปการใช้รถ are GA's pages only */
-  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===S.view)));
+  const sv=S.view==='mplanins'?'mplan':S.view;/* one Master Plan menu for both tabs (v4.65.0) */
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===sv)));
   document.body.dataset.page=S.view;document.body.classList.toggle('is-planner',typeof isPlanner==='function'&&isPlanner());/* รายงานแผนตอนเช้า: menu for admin / Planner only *//* page-specific phone layout (css/compact.css, "Weekly Plan on phones") */
-  {const mb=document.querySelector('.bn-more');if(mb)mb.classList.toggle('on',!!document.querySelector(`#bnSheet [data-view="${S.view}"]`))}
+  {const mb=document.querySelector('.bn-more');if(mb)mb.classList.toggle('on',!!document.querySelector(`#bnSheet [data-view="${sv}"]`))}
   const pg=PAGES[S.view];$('#pageTitle').textContent=pg[0];$('#pageSub').textContent=pg[1];renderPageTip();
   renderSync();renderBanners();renderLineBar();renderWeekbar();renderPlanbar();renderChips();renderActions();renderAccountCard();moveInd();
   updateSelbar();
@@ -56,6 +57,7 @@ function render(){
   if(S.view==='checks')fillChecks();
   csBadge();/* Check Sheet waiting for this approver */
   jbBadge();/* ใบรับคำร้องขอรับบริการสอบเทียบ waiting for the Planner */
+  if(typeof mpInBadge==='function')mpInBadge();/* Master Plan: ใบรับคำร้องเข้ามาใหม่ waiting for รับทราบ (js/features/mp-jobs.js) */
   if(typeof labBadge==='function')labBadge();/* Lab: Report เลยกำหนด + เครื่องมือมาตรฐานหมดอายุ (js/features/lab.js) */
   if(typeof gqBadge==='function')gqBadge();/* GA: requests still waiting for a car today / tomorrow */
   if(S.view==='mplan'||S.view==='mplanins')fillMp();else if(S.mpKey)mpStop();/* the Master Plan month is read live only while it is open */
@@ -157,7 +159,7 @@ function renderBanners(){
 }
 let wkExportHtml=null;
 function renderWeekbar(){
-  const show=S.view==='people'||S.view==='wsheet'||(S.view==='odoc'&&odTab()==='week')||(S.view==='dash'&&S.dash.mode==='week');
+  const show=S.view==='people'||(S.view==='odoc'/* wsheet has its own week ‹ › in its bar since v4.73.0 */&&odTab()==='week')||(S.view==='dash'&&S.dash.mode==='week');
   $('#weekbar').hidden=!show;$('#btnAddTop').hidden=!S.canWrite||S.view==='safety'||S.view==='jobs';/* Safety has its own "+ ขออบรม", ใบรับคำร้องขอรับบริการสอบเทียบ its "+ ใบรับคำร้องใหม่" */
   if(!show)return;
   const last=addDays(S.week,6);

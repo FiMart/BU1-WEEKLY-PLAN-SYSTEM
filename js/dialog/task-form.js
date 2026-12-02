@@ -9,8 +9,8 @@ function openTask(id,preset){
   const v=t||{jobType:p.type||'',customer:p.customer||'',period:PERIOD[p.period]?p.period:'full',status:'planned',date:p.date||defaultDate(),staffIds:Array.isArray(p.staff)?p.staff.slice():p.staff?[p.staff]:[]};
   /* ใบรับคำร้อง → แผน: every field the booking has, so nothing from the customer is typed twice (user, 15 Oct 2026) */
   if(jb)Object.assign(v,{location:jb.location||'',contact:contactMerge(jb.contact,jb.contactTel),contactTel:'',sale:jb.sale||'',detail:[jb.detail||''].concat((jb.items||[]).map((it,i)=>`- ${jbItemText(it)}`)).filter(Boolean).join('\n'),planNo:jb.planNo||'',/* meters → the plan's sheets (v4.57.0): Flow Meter ones → Weekly plan calibration, Instrument ones → Weekly plan instrument */
-calItems:(jb.items||[]).filter(it=>jbItemKind(it,jb)==='fm'&&jb.line!==''||it.kind==='fm').map(it=>({id:newId('c'),reqNo:jb.planNo||'',tag:it.tag||'',size:it.size?it.size+'\"':'',type:it.type||'',fluid:'',range:it.range||'',points:it.points||'',round:it.round||'',lab:it.lab||'',status:'add',result:'',detail:''})),
-insItems:(jb.items||[]).filter(it=>jbItemKind(it,jb)==='ins').map(it=>({id:newId('i'),reqNo:jb.planNo||'',lab:it.lab||'',plant:it.plant||'',tag:it.tag||'',type:it.type||'',range:it.range||'',remove:it.remove||'',cal:it.cal||'',install:it.install||'',bu:it.bu||'',plan:'',actual:'',remark:it.rs||'',certs:[]})),teamNeed:jb.teamNeed||0,request:[jb.qty,jb.poNo?'PO / ใบเสนอราคา '+jb.poNo:'',jb.note].filter(Boolean).join('\n')});
+calItems:(jb.items||[]).filter(it=>jbItemKind(it,jb)==='fm'&&jb.line!==''||it.kind==='fm').map(it=>({id:newId('c'),reqNo:jb.planNo||'',tag:it.tag||'',jobNo:it.jobNo||'',size:it.size?it.size+'\"':'',type:it.type||'',fluid:'',range:it.range||'',points:it.points||'',round:it.round||'',lab:it.lab||'',status:'add',result:'',detail:''})),
+insItems:(jb.items||[]).filter(it=>jbItemKind(it,jb)==='ins').map(it=>({id:newId('i'),reqNo:jb.planNo||'',lab:it.lab||'',plant:it.plant||'',tag:it.tag||'',jobNo:it.jobNo||'',type:it.type||'',range:it.range||'',remove:it.remove||'',cal:it.cal||'',install:it.install||'',bu:it.bu||'',plan:'',actual:'',remark:it.rs||'',certs:[]})),teamNeed:jb.teamNeed||0,request:[jb.qty,jb.poNo?'PO / ใบเสนอราคา '+jb.poNo:'',jb.note].filter(Boolean).join('\n')});
   const tid=t?typeIdOf(t):(p.type&&jobTypes().some(x=>x.id===p.type)?p.type:'');
   $('#f-type').innerHTML=typeOptions(tid,'— เลือกหัวข้องาน —');$('#f-type').value=tid;
   $('#f-typeOther').value=t&&tid==='other'?typeLabel(t)==='อื่นๆ'?'':typeLabel(t):jb&&tid==='other'?jb.jobTypeOther||'':'';syncTypeOther();fillTypeQ();
@@ -242,7 +242,7 @@ function checkPlanNo(){
   planChkTimer=setTimeout(async()=>{
     const hint=$('#f-planhint');const pn=cleanPlan($('#f-planno').value);
     if(!pn){hint.hidden=true;return}
-    if(!PLAN_RE.test(pn)){hint.hidden=false;hint.className='hint warn';hint.textContent='รูปแบบควรเป็น PN-YY-MMNNN เช่น PN-26-09004 (YY = ปี ค.ศ. 2 หลัก, MM = เดือน 01–12, NNN = ลำดับ)';return}
+    if(!PLAN_RE.test(pn)){hint.hidden=false;hint.className='hint warn';hint.textContent='รูปแบบควรเป็น PN-YY-NNNN เช่น PN-26-0004 (YY = ปีที่ทำงาน ค.ศ. 2 หลัก, NNNN = ลำดับของปี · เลขเก่า PN-YY-MMNNN ยังใช้ได้)';return}
     let hits=[];try{hits=await Store.where('tasks','planNo','==',pn)}catch(e){hits=S.tasks.filter(t=>t.planNo===pn)}
     hits=hits.filter(t=>!editing||t.id!==editing.id).sort(byTime);
     if(cleanPlan($('#f-planno').value)!==pn)return;

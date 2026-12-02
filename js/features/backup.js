@@ -13,7 +13,7 @@ async function exportBackup(btn){
     for(const c of BACKUP_COLLS){btn.textContent=`กำลังอ่าน ${c}…`;out.collections[c]=await Store.all(c)}
     const cfg=await Store.get('config','main');out.collections.config=cfg?[cfg]:[];
     const n=Object.values(out.collections).reduce((a,l)=>a+l.length,0);
-    await saveFile(`BU1-Weekly-Plan-backup_${ymd(new Date())}.json`,new Blob([JSON.stringify(out)],{type:'application/json'}),`สำรองข้อมูลแล้ว ${n} รายการ`);
+    await saveFile(`BU1-LabOps-backup_${ymd(new Date())}.json`,new Blob([JSON.stringify(out)],{type:'application/json'}),`สำรองข้อมูลแล้ว ${n} รายการ`);
   }catch(e){toast('สำรองข้อมูลไม่สำเร็จ '+errText(e))}
   finally{btn.disabled=false;btn.textContent=old}
 }
@@ -22,7 +22,7 @@ async function readBackupFile(file){
     const j=JSON.parse(await file.text());
     if(!j||j.app!=='bu1-weekly-plan'||!j.collections)throw new Error('format');
     importData=j;
-  }catch(e){importData=null;toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ BU1 Weekly Plan')}
+  }catch(e){importData=null;toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ BU1 LabOps (BU1 Weekly Plan เดิม)')}
   render();
 }
 async function runImport(btn){

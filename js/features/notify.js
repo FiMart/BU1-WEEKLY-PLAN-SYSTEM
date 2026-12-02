@@ -112,10 +112,14 @@ function ntfLiveOf(tasks,clashes){
   if(S.jobsReady)S.jobs.forEach(j=>{const jm={pn:j.planNo||'',cu:j.customer||''};
     if(isPlanner()&&j.state==='pending'){const f=acceptFlow(j);if(f&&f[0]==='delay')add('job','acc:'+j.id,'ใบรับคำร้องรอรับเกินกำหนด',`Sale ${j.sale||'—'} · รอ Planner รับงานและออก PN`,{t:'job',id:j.id},jm)}
     /* ไปหน้างาน (On-site / Mobile = Master Plan "ไปหน้างานด้วย", user 29 Nov 2026) with no Weekly Plan plan of its PN yet, wanted within ±14 days */
-    if(isPlanner()&&j.state==='accepted'&&j.planNo&&(j.svcType==='onsite'||j.svcType==='mobile')&&j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-14))&&j.wantFrom<=ymd(addDays(new Date(),14))
+    if(isPlanner()&&j.state==='accepted'&&j.planNo&&jbSvcSite(j)&&j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-14))&&j.wantFrom<=ymd(addDays(new Date(),14))
       &&!tasks.some(t=>t.status!=='cancelled'&&!isLeave(t)&&(t.jobId===j.id||String(t.planNo||'').toUpperCase()===String(j.planNo).toUpperCase())))
       add('job','site:'+j.id,'ไปหน้างาน · ยังไม่ลง Weekly Plan',`${j.planNo} · ลูกค้าต้องการ ${fmtDay(j.wantFrom)} · เปิดใบรับคำร้องแล้วกด + ลงแผนรายวัน`,{t:'job',id:j.id},Object.assign({d:j.wantFrom},jm));
-    if(isPlanner()&&jbNeedsReview(j))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN · รอ review',`${j.planNo?j.planNo+' · ':''}ตรวจแล้วกดยืนยันเพื่อส่งค่าไปที่แผน`,{t:'job',id:j.id},jm)});
+    if(isPlanner()&&jbNeedsReview(j))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN · รอ review',`${j.planNo?j.planNo+' · ':''}ตรวจแล้วกดยืนยันเพื่อส่งค่าไปที่แผน`,{t:'job',id:j.id},jm);
+    /* ขอเปิด JOB No. ก่อนกำหนด (v4.71.0): the Planner approves or refuses in the request */
+    if(isPlanner()&&j.state!=='cancelled'&&typeof jbReqN==='function'&&jbReqN(j)){const w=(j.items||[]).filter(jbReqWait);
+      add('job','jreq:'+j.id,`ขอเปิด JOB No. ก่อนกำหนด · ${w.length} เครื่อง`,`${w.map(x=>x.tag).join(', ')} · ขอโดย ${ntfWho(w[0].jobReq.by)}${w[0].jobReq.why?' · '+w[0].jobReq.why:''}`,{t:'job',id:j.id},jm)}});
+  if(S.jobsReady&&typeof mpInNotices==='function')mpInNotices(add);/* ใบรับคำร้องเข้า Master Plan ใหม่ until รับทราบ (mp-jobs.js) */
   if(S.checksReady)S.checks.forEach(c=>{const F=CS_FORMS[c.form]||{name:c.form};const cm={pn:c.no||'',cu:c.planNo||''};
     if(c.state==='submitted'&&canApprove(c)){const f=csFlow(c);add('cs',(f&&f[0]==='delay'?'due:':'wait:')+c.id,f&&f[0]==='delay'?'Check Sheet รออนุมัติเกินกำหนด':'Check Sheet รอคุณอนุมัติ',`${F.name} · ส่งโดย ${ntfWho(c.submittedBy)||'—'}`,{t:'check',id:c.id},cm)}
     if(c.state==='rejected'&&ntfMe()&&(norm(c.submittedBy)===ntfMe()||norm(c.createdBy)===ntfMe()))add('cs','rej:'+c.id,'Check Sheet ถูกตีกลับ · แก้แล้วส่งใหม่',`${F.name}${c.rejectReason?' · เหตุผล: '+c.rejectReason:''}`,{t:'check',id:c.id},cm)});
@@ -190,7 +194,11 @@ async function ntfTick(force,soft){
       if(!p){if(j.state==='pending'&&isPlanner()&&ntfByOther(j.bookedBy))add('job','new:'+j.id,'ใบรับคำร้องใหม่ · รอรับงาน',`Sale ${j.sale||'—'}${j.wantFrom?' · ต้องการ '+fmtDay(j.wantFrom):''}`,ref,jm);continue}
       if(p.s!=='accepted'&&j.state==='accepted'&&mineJ&&ntfByOther(j.acceptedBy))add('job','acc:'+j.id,`Planner รับงานแล้ว · ออก ${j.planNo||'PN'}`,j.acceptedBy?'โดย '+ntfWho(j.acceptedBy):'',ref,jm);
       if(!p.r&&jbNeedsReview(j)&&isPlanner()&&ntfByOther(j.review&&j.review.by))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN',`${j.planNo?j.planNo+' · ':''}โดย ${ntfWho(j.review&&j.review.by)}`,ref,jm);
-      if(p.s!=='cancelled'&&j.state==='cancelled'&&(isPlanner()||mineJ)&&ntfByOther(j.cancelledBy))add('job','can:'+j.id,'ใบรับคำร้องถูกยกเลิก',j.cancelReason?'เหตุผล: '+j.cancelReason:'',ref,jm)}
+      if(p.s!=='cancelled'&&j.state==='cancelled'&&(isPlanner()||mineJ)&&ntfByOther(j.cancelledBy))add('job','can:'+j.id,'ใบรับคำร้องถูกยกเลิก',j.cancelReason?'เหตุผล: '+j.cancelReason:'',ref,jm);
+      /* my ขอเปิด JOB ก่อนกำหนด answered (v4.71.0); snapshots made before have no q and are skipped once */
+      if(p.q)(j.items||[]).forEach(it=>{const r=it.jobReq;if(!r||p.q[it.id]!=='wait'||r.st==='wait'||!ntfMe()||norm(r.by)!==ntfMe()||!ntfByOther(r.ansBy))return;
+        if(r.st==='ok')add('job','jok:'+it.id,`อนุมัติเปิด JOB แล้ว · ${it.jobNo||''}`,`เครื่อง ${it.tag||''} · โดย ${ntfWho(r.ansBy)}`,ref,jm);
+        else if(r.st==='no')add('job','jno:'+it.id,'ไม่อนุมัติเปิด JOB ก่อนกำหนด',`เครื่อง ${it.tag||''} · ${r.ans?'เหตุผล: '+r.ans+' · ':''}โดย ${ntfWho(r.ansBy)}`,ref,jm)})}
     /* Check Sheet */
     if(look&&snap.c&&S.checksReady)for(const c of S.checks){const p=snap.c[c.id];const F=CS_FORMS[c.form]||{name:c.form};const ref={t:'check',id:c.id};const cm={pn:c.no||'',cu:c.planNo||''};
       const mineC=!!ntfMe()&&(norm(c.submittedBy)===ntfMe()||norm(c.createdBy)===ntfMe());
@@ -207,7 +215,7 @@ async function ntfTick(force,soft){
     const first=!NTF.snap;const freshLive=first?[]:NTF.live.filter(x=>!NTF.seen.has(x.id));
     NTF.live.forEach(x=>NTF.seen.add(x.id));
     if(changed||first)NTF.snap={t:Object.fromEntries(tasks.map(t=>[t.id,tSnap(t)])),
-      j:S.jobsReady?Object.fromEntries(S.jobs.map(j=>[j.id,{s:j.state,r:jbNeedsReview(j)?1:0}])):snap.j,
+      j:S.jobsReady?Object.fromEntries(S.jobs.map(j=>{const q={};(j.items||[]).forEach(it=>{if(it.jobReq&&it.jobReq.st)q[it.id]=it.jobReq.st});return [j.id,{s:j.state,r:jbNeedsReview(j)?1:0,q}]})):snap.j,
       c:S.checksReady?Object.fromEntries(S.checks.map(c=>[c.id,{s:c.state}])):snap.c,
       n:S.ncrReady?Object.fromEntries(S.ncr.map(n=>[n.id,{s:n.state}])):snap.n};
     if(ev.length)NTF.list=ev.concat(NTF.list).slice(0,150);
@@ -269,7 +277,7 @@ function ntfSys(items){
   if(pick.length<=3)pick.forEach(x=>{const lv=ntfLevel(x);
     show(`${lv==='crit'?'🔴 ด่วน · ':lv==='act'?'🟠 ':''}${x.title}`,{body:ntfText(x),tag:'bu1wp-'+x.id,requireInteraction:lv==='crit',silent:lv==='info'},()=>{NTF.read.add(x.id);ntfSave();ntfBadges();ntfOpen(x.ref)})});
   else{const nc=pick.filter(x=>ntfLevel(x)==='crit').length;
-    show(`BU1 Weekly Plan · ${pick.length} เรื่องใหม่${nc?` (ด่วน ${nc})`:''}`,{body:pick.slice(0,4).map(x=>'• '+x.title).join('\n')+(pick.length>4?`\nและอีก ${pick.length-4} เรื่อง`:''),tag:'bu1wp-sum',requireInteraction:!!nc},()=>ntfPanel(true))}
+    show(`BU1 LabOps · ${pick.length} เรื่องใหม่${nc?` (ด่วน ${nc})`:''}`,{body:pick.slice(0,4).map(x=>'• '+x.title).join('\n')+(pick.length>4?`\nและอีก ${pick.length-4} เรื่อง`:''),tag:'bu1wp-sum',requireInteraction:!!nc},()=>ntfPanel(true))}
 }
 /* corner pop-ups (desktop): every level 2 s (user, 29 Nov 2026: "ตั้งเวลาโชว์ 2 วินาทีพอ"; chose every level, desktop and phone — unread
    ones stay in the bell) — the bar under it runs out, a mouse over it pauses it (a JS timer, so it goes even when animations are off);

@@ -25,7 +25,7 @@ const CAL_SIZES=['1/8"','1/4"','1/2"','3/4"','1"','1-1/2"','2"','2-1/2"','3"','4
 const CAL_TYPES=['None','Coriolis meter','Magnetic meter','Rotameter','Turbine meter','Ultrasonics meter','Vortex meter','Thermal Mass','Positive Displacement'];
 const CAL_FLUIDS=['Liquid','Gas/Steam','High pressure'];
 const CAL_ROUNDS=['None','A (Excise)','Q (Local Excise)','W&M','Customer'];
-const CAL_FIELDS=['reqNo','tag','size','type','fluid','range','points','round','lab','status','result','detail'];
+const CAL_FIELDS=['reqNo','tag','size','type','fluid','range','points','round','lab','status','result','detail','jobNo','locCal','locText'];/* jobNo / locCal / locText: set from Weekly Cal / Ins (v4.66.0) */
 const CAL_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 13l3.5-3.5M8 4h8M12 4v1.5"/></svg>';
 const calOf=t=>(Array.isArray(t&&t.calItems)?t.calItems:[]).filter(x=>x&&typeof x==='object')
   .map(x=>Object.assign({id:x.id||newId('c')},...CAL_FIELDS.map(f=>({[f]:String(x[f]==null?'':x[f])}))));
@@ -110,12 +110,12 @@ function calTableHtml(rows,opt){
   /* rows: [{t, x, i, no}] · opt.edit: Lab/Status/Pass-Fail as selects · opt.week: DATE, Customer, Sale columns */
   const w=opt&&opt.week,ed=opt&&opt.edit;
   const ysel=(r,f,html)=>ed?`<select class="cal-sel" data-vcal="${esc(r.t.id)}|${esc(r.x.id)}|${f}" aria-label="${f} ของ ${esc(r.x.tag||'เครื่องที่ '+r.no)}">${html}</select>`:'';
-  const head=(w?'<th class="c-date" colspan="2">DATE</th>':'')+`<th class="c-no">No.</th><th>Request No.</th>${w?'<th>Customer</th>':''}<th>Tag/SN:</th><th>Size</th><th>Type</th><th>Process Fluid</th><th>Range for Customer</th><th>Point cal</th><th>Round</th>${w?'<th>Sale</th>':''}<th class="y">Lab</th><th class="y">Status</th><th class="y">Pass/Fail</th><th>Detail</th>`;
+  const head=(w?'<th class="c-date" colspan="2">DATE</th>':'')+`<th class="c-no">No.</th><th>Request No.</th>${w?'<th>Customer</th>':''}<th>Tag/SN:</th><th>JOB No.</th><th>Size</th><th>Type</th><th>Process Fluid</th><th>Range for Customer</th><th>Point cal</th><th>Round</th>${w?'<th>Sale</th>':''}<th class="y">Lab</th><th class="y">Status</th><th class="y">Pass/Fail</th><th>Detail</th>`;
   const body=rows.map((r,k)=>{const x=r.x,t=r.t;const d=parseD(t.date);const first=w&&(k===0||rows[k-1].t.date!==t.date);
     return `<tr class="${w&&first&&k?'day-first':''}${x.status==='cancelled'?' cx':''}"${w?` data-cal-open="${esc(t.id)}"`:''}>
       ${w?`<td class="c-d${first?'':' rep'}"><span>${EN_DAY[d.getDay()]}</span></td><td class="c-d2${first?'':' rep'}" data-l="DATE"><span><i class="ph-only">${EN_DAY[d.getDay()]} </i>${esc(fmtShort(d))}</span></td>`:''}
       <td class="c-no num" data-l="No.">${r.no}</td><td class="mono" data-l="Request No.">${esc(reqOf(t,x)||'–')}</td>${w?`<td data-l="Customer"><b>${esc(t.customer||'–')}</b></td>`:''}
-      <td class="mono tag" data-l="Tag/SN">${esc(x.tag||'–')}</td><td data-l="Size">${esc(x.size||'–')}</td><td data-l="Type">${esc(x.type||'–')}</td><td data-l="Process Fluid">${esc(x.fluid||'–')}</td>
+      <td class="mono tag" data-l="Tag/SN">${esc(x.tag||'–')}</td><td class="mono" data-l="JOB No.">${esc((typeof jobNoOf==='function'?jobNoOf(reqOf(t,x),x.tag,'fm',x.jobNo):x.jobNo)||'–')/* the request's value (v4.69.0) */}</td><td data-l="Size">${esc(x.size||'–')}</td><td data-l="Type">${esc(x.type||'–')}</td><td data-l="Process Fluid">${esc(x.fluid||'–')}</td>
       <td data-l="Range">${esc(x.range||'–')}</td><td data-l="Point cal">${esc(x.points||'–')}</td><td data-l="Round">${esc(x.round||'–')}</td>${w?`<td data-l="Sale">${esc(t.sale||'–')}</td>`:''}
       <td class="y" data-l="Lab">${ed?ysel(r,'lab',labOpts(x.lab)):esc(x.lab||'–')}</td>
       <td class="y" data-l="Status">${ed?ysel(r,'status',stOpts(x.status)):`<span class="cst" style="--c:${CAL_ST[calStId(x.status)].c}"><i></i>${esc(calStTh(x.status))}</span>`}</td>
@@ -162,6 +162,6 @@ document.addEventListener('change',e=>{const t=e.target;if(t.matches&&t.matches(
 document.addEventListener('click',e=>{if(e.target.closest('select'))return;const r=e.target.closest('#view [data-cal-open]');if(r)openTask(r.dataset.calOpen)});
 
 /* ---------- exports: the sheet's columns ---------- */
-const CAL_HEAD=['DATE','No.','Request No.','Customer','Tag/SN','Size','Type','Process Fluid','Range for Customer','Point cal','Round','Sale','Lab','Status','Pass/Fail','Detail'];
-const CAL_YELLOW=[12,13,14];/* Lab · Status · Pass/Fail columns of CAL_HEAD */
-const calRowCells=r=>[fmtDayY(r.t.date),r.no,reqOf(r.t,r.x),r.t.customer||'',r.x.tag,r.x.size,r.x.type,r.x.fluid,r.x.range,r.x.points,r.x.round,r.t.sale||'',r.x.lab,calStTh(r.x.status),calResTh(r.x.result).replace('—',''),r.x.detail];
+const CAL_HEAD=['DATE','No.','Request No.','Customer','Tag/SN','JOB No.','Size','Type','Process Fluid','Range for Customer','Point cal','Round','Sale','Lab','Status','Pass/Fail','Detail'];/* JOB No. added v4.69.0 */
+const CAL_YELLOW=[13,14,15];/* Lab · Status · Pass/Fail columns of CAL_HEAD */
+const calRowCells=r=>[fmtDayY(r.t.date),r.no,reqOf(r.t,r.x),r.t.customer||'',r.x.tag,(typeof jobNoOf==='function'?jobNoOf(reqOf(r.t,r.x),r.x.tag,'fm',r.x.jobNo):r.x.jobNo)||'',r.x.size,r.x.type,r.x.fluid,r.x.range,r.x.points,r.x.round,r.t.sale||'',r.x.lab,calStTh(r.x.status),calResTh(r.x.result).replace('—',''),r.x.detail];

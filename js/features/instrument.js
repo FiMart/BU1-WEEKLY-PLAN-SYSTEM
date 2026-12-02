@@ -10,7 +10,7 @@
    Request No. defaults to the Plan No.; Remove / Cal / install (the yellow columns), Actual and Remark can be changed
    straight from the week table and the plan card (saved at once). */
 const INS_MAX=40,INS_CERT_MAX=60;
-const INS_FIELDS=['reqNo','lab','plant','tag','type','range','remove','cal','install','bu','plan','actual','remark'];
+const INS_FIELDS=['reqNo','lab','plant','tag','type','range','remove','cal','install','bu','plan','actual','remark','jobNo','locCal','locText'];/* jobNo / locCal / locText: set from Weekly Cal / Ins (v4.66.0) */
 const INS_CERT_FIELDS=['certNo','tagNo','desc','client','calDate','activity','note'];
 const INS_TYPES=['PT','TT','TE','PG','TG','DPT','LT','FT','PI','TI','RTD','Thermocouple','Pressure Gauge','Thermometer','Hygrometer','Data Logger'];
 const INS_REMARKS=['Completed','In progress','Pending','Postponed','Cancelled'];
@@ -103,7 +103,7 @@ form.addEventListener('click',e=>{
 });
 
 /* ---------- the sheet: plan card and the week (yellow date bar, green header, light blue certificates) ---------- */
-const INS_COLS=[['reqNo','Request No.'],['lab','LAB'],['cust','Customer'],['plant','Plant'],['tag','TAG / SN.'],['type','Type'],['range','Range / Set Point / Nor.Temp (Unit)'],
+const INS_COLS=[['reqNo','Request No.'],['lab','LAB'],['cust','Customer'],['plant','Plant'],['tag','TAG / SN.'],['jobNo','JOB No.'],['type','Type'],['range','Range / Set Point / Nor.Temp (Unit)'],
   ['remove','Remove'],['cal','Cal'],['install','install'],['bu','BU'],['sale','SALE'],['contact','ชื่อลูกค้า'],['plan','Plan'],['actual','Actual'],['remark','Remark']];
 const INS_YELLOW=new Set(['remove','cal','install']);
 function insTableHtml(rows,opt){
@@ -114,6 +114,7 @@ function insTableHtml(rows,opt){
   const edit=(r,f,type)=>`<input class="iw-in" data-vins="${esc(r.t.id)}|${esc(r.x.id)}|${f}" value="${esc(r.x[f])}"${type?` type="${type}"`:' maxlength="160"'}${f==='remark'?' list="dl-insRemark"':''}${type==='number'?' min="0" step="1" inputmode="numeric"':''} aria-label="${f} ของ ${esc(r.x.tag||'รายการ '+r.no)}">`;
   const cell=(r,k)=>{const x=r.x,t=r.t;
     if(k==='reqNo')return `<td class="mono" data-l="Request No.">${esc(insReq(t,x)||'–')}</td>`;
+    if(k==='jobNo')return `<td class="mono" data-l="JOB No.">${esc((typeof jobNoOf==='function'?jobNoOf(insReq(t,x),x.tag,'ins',x.jobNo):x.jobNo)||'–')}</td>`;/* the request's value (v4.69.0) */
     if(k==='cust')return `<td data-l="Customer"><b>${esc(t.customer||'–')}</b></td>`;
     if(k==='sale')return `<td data-l="SALE">${esc(t.sale||'–')}</td>`;
     if(k==='contact')return `<td data-l="ชื่อลูกค้า">${esc(contactName(contactOf(t))||'–')}</td>`;
@@ -174,6 +175,6 @@ document.addEventListener('click',e=>{if(e.target.closest('input,select,button,a
 /* ---------- exports: the sheet's columns ---------- */
 const INS_HEAD=['Date'].concat(INS_COLS.map(c=>c[1]));
 const INS_YELLOW_I=INS_HEAD.map((h,i)=>['Remove','Cal','install'].includes(h)?i:-1).filter(i=>i>=0);
-const insRowCells=r=>[insDayBar(r.t.date).replace('Date: ',''),insReq(r.t,r.x),r.x.lab,r.t.customer||'',r.x.plant,r.x.tag,r.x.type,r.x.range,insDM(r.x.remove),insDM(r.x.cal),insDM(r.x.install),r.x.bu||'-',r.t.sale||'',contactName(contactOf(r.t)),r.x.plan,r.x.actual,r.x.remark];
+const insRowCells=r=>[insDayBar(r.t.date).replace('Date: ',''),insReq(r.t,r.x),r.x.lab,r.t.customer||'',r.x.plant,r.x.tag,(typeof jobNoOf==='function'?jobNoOf(insReq(r.t,r.x),r.x.tag,'ins',r.x.jobNo):r.x.jobNo)||''/* JOB No. column (v4.69.0) */,r.x.type,r.x.range,insDM(r.x.remove),insDM(r.x.cal),insDM(r.x.install),r.x.bu||'-',r.t.sale||'',contactName(contactOf(r.t)),r.x.plan,r.x.actual,r.x.remark];
 const INS_CERT_HEAD=['TAG / SN.','Item','Certificate_No','Request_No','Tag_No','Description','Client Name','Cal_Date','Activity','Note'];
 const insCertCells=r=>r.x.certs.map((c,k)=>[r.x.tag,k+1,c.certNo,insReq(r.t,r.x),c.tagNo||r.x.tag,c.desc,c.client||r.t.customer||'',c.calDate?insDM(c.calDate):'',c.activity,c.note]);

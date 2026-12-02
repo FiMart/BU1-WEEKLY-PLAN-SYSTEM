@@ -103,7 +103,7 @@ document.addEventListener('click',async e=>{
     const ok=await abkRun(true);now.disabled=false;now.textContent='สำรองตอนนี้';toast(ok?'สำรองข้อมูลในเบราว์เซอร์นี้แล้ว':'สำรองไม่สำเร็จ '+(ABK.err||''));return}
   const dl=e.target.closest('[data-abk-dl]');
   if(dl){const out=await abkCopy(dl.dataset.abkDl).catch(()=>null);if(!out){toast('ไม่พบสำเนานี้แล้ว');abkFill();return}
-    const d=new Date(out.exportedAt);await saveFile(`BU1-Weekly-Plan-auto-backup_${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}.json`,new Blob([JSON.stringify(out)],{type:'application/json'}),'ดาวน์โหลดสำเนาแล้ว');return}
+    const d=new Date(out.exportedAt);await saveFile(`BU1-LabOps-auto-backup_${ymd(d)}_${pad(d.getHours())}${pad(d.getMinutes())}.json`,new Blob([JSON.stringify(out)],{type:'application/json'}),'ดาวน์โหลดสำเนาแล้ว');return}
   const use=e.target.closest('[data-abk-use]');
   if(use&&can('import')){const out=await abkCopy(use.dataset.abkUse).catch(()=>null);if(!out){toast('ไม่พบสำเนานี้แล้ว');abkFill();return}
     importData=out;render();toast(`เลือกสำเนา ${abkWhen(out.exportedAt)} แล้ว · ตรวจแล้วกด "นำเข้าข้อมูล" ในข้อ 2`);

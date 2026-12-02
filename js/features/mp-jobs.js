@@ -19,12 +19,15 @@
    (mpPullJob) · Cal อย่างเดียว / ไปหน้างาน (row field svc, one per Request No.) ↔ the request's svcType: cal = inhouse, site = onsite (mobile
    reads as site). The sheet sends it only after its head-row choice changed (MPJ.svcDirty); the request sends it at every save. */
 const MPJ={wait:new Map(),busy:new Set(),warned:new Set(),svcDirty:new Set()};
-const mpjSvcOf=t=>t==='inhouse'?'cal':t==='onsite'||t==='mobile'?'site':'';
+/* several ticks (v4.67.1): any On-site / Mobile = ไปหน้างานด้วย, In-house only = Cal อย่างเดียว */
+const mpjSvcOf=t=>{const l=jbSvcList(t);return l.includes('onsite')||l.includes('mobile')?'site':l.includes('inhouse')?'cal':''};
+/* the sheet's choice back into the request's ticks: Cal อย่างเดียว = In-house only · ไปหน้างานด้วย = keeps its ticks, adds On-site when none goes to site */
+const mpjSvcMerge=(t,s)=>{const l=jbSvcList(t);if(s==='cal')return 'inhouse';if(s==='site')return l.includes('onsite')||l.includes('mobile')?l.join(','):jbSvcList(l.concat('onsite').join(',')).join(',');return l.join(',')};
 const mpjSvcType=s=>s==='cal'?'inhouse':s==='site'?'onsite':'';
 const mpjPn=v=>String(v||'').trim().toUpperCase();
 function mpJobSoon(row,tab){
   if(!row||!can('edit'))return;const pn=mpjPn(row.reqNo);if(!pn)return;
-  if(!PLAN_RE.test(pn)){if(!MPJ.warned.has(pn)){MPJ.warned.add(pn);toast(`Request No. "${row.reqNo}" ไม่ใช่รูปแบบ PN-YY-MMNNN · ไม่ได้ส่งไปใบรับคำร้อง`)}return}
+  if(!PLAN_RE.test(pn)){if(!MPJ.warned.has(pn)){MPJ.warned.add(pn);toast(`Request No. "${row.reqNo}" ไม่ใช่รูปแบบ PN-YY-NNNN · ไม่ได้ส่งไปใบรับคำร้อง`)}return}
   const k=tab+'|'+pn;clearTimeout(MPJ.wait.get(k));MPJ.wait.set(k,setTimeout(()=>{MPJ.wait.delete(k);mpJobSync(pn,tab)},1500));
 }
 /* a type written the sheet's way (VORTEX) in the request's list spelling (Vortex meter) when one matches */
@@ -64,7 +67,7 @@ async function mpJobSync(pn,tab){
   try{
     if(!job){
       const id=newId('jb');const jobNo=nextJobNo();
-      const data={jobNo,state:'accepted',planNo:pn,line:tab==='ins'?'ins':'fm',svcType:mpjSvcType(svc),customer:top.customer,location:top.location||'',contact:top.contact||'',contactTel:'',sale:top.sale,
+      const data={jobNo,state:'accepted',planNo:pn,workYear:'20'+jbPnYear(pn),line:tab==='ins'?'ins':'fm',svcType:mpjSvcType(svc),customer:top.customer,location:top.location||'',contact:top.contact||'',contactTel:'',sale:top.sale,
         jobType:'',jobTypeOther:'',wantFrom:mpjWant(rows),wantTo:'',period:'full',teamNeed:0,qty:items.length?`${items.length} เครื่อง`:'',
         items:items.map(it=>Object.assign({id:newId('u')},it)),detail:`สร้างจาก ${src} เดือน ${rows[0].month||''}`,note:'',urgent:false,
         bookedAt:now,bookedBy:S.me||null,acceptedAt:now,acceptedBy:S.me||null,acceptNote:`สร้างอัตโนมัติจาก ${src}`,src:'mp',
@@ -83,7 +86,7 @@ async function mpJobSync(pn,tab){
     if(added||filled){patch.items=list;patch.qty=`${list.length} เครื่อง`;const ln=jbLineOfItems(list,job.line);if(ln!==job.line)patch.line=ln}/* Instrument meters added to a Flow Meter request make it fm,ins */
     Object.entries(top).forEach(([f,v])=>{if(v&&!String(job[f]||'').trim()){patch[f]=v;filled++}});
     /* the head row's Cal / หน้างาน changed: the request's ความต้องการรับบริการ follows (Mobile stays Mobile for ไปหน้างาน) */
-    if(svcDirty&&svc&&mpjSvcOf(job.svcType)!==svc){patch.svcType=mpjSvcType(svc);filled++}
+    if(svcDirty&&svc&&mpjSvcOf(job.svcType)!==svc){patch.svcType=mpjSvcMerge(job.svcType,svc);filled++}
     if(!Object.keys(patch).length)return;
     await Store.update('jobs',job.id,Object.assign(patch,{updatedAt:now,updatedBy:S.me||null}));
     toast(`ส่งไปใบรับคำร้อง ${pn} แล้ว${added?` · เพิ่ม ${added} เครื่อง`:''}${filled&&!added?' · ปรับข้อมูลเครื่องแล้ว':''}`);
@@ -127,24 +130,126 @@ async function mpjFill(j,tab,month,rows,anchorId){
   if(svc)for(const r of grp){if(done.has(r.id)||r.svc===svc)continue;const {id,...d}=Object.assign({},r,{svc,updatedAt:now,updatedBy:S.me||null});await put(id,d);filled++}
   return {added,filled};
 }
+/* ---------- JOB No. linked across the system (user, 1 Dec 2026: "job no. ของทั้ง flow meter และ instrument จาก ใบคำร้องไปไว้ที่ master plan
+   พอกรอกให้ link ข้อมูลถึงกันทั้งระบบ"; chose request + Master Plan of every month · plans (Weekly plan calibration / instrument) · Check
+   Sheet · search / QR / Lab · the value changed last wins). One meter = PN + Tag (mdKey) + kind. jobNoLink writes the value to every
+   place that holds that meter and differs: the request's item, every Master Plan row of that tab with that Request No. (Store.where
+   reqNo, any month) and every plan of that Plan No. (calItems / insItems). Callers check the format (JB_JOBNO_RE) and that no other
+   meter holds it (mpjJobNoFree) first; skip = {job, mp:rowId, task:taskId} = the place the person just wrote. Check Sheets / Lab /
+   search read the request's item, so they follow without a write. → the places written */
+async function jobNoLink(o){
+  const pn=mpjPn(o.pn),key=mdKey(o.tag||''),kind=o.kind==='ins'?'ins':'fm',v=mpjJobNo(o.jobNo),skip=o.skip||{};
+  if(!pn||!key||!can('edit'))return [];const now=new Date().toISOString();const done=new Set();
+  try{
+    const job=S.jobs.find(j=>j.state!=='cancelled'&&mpjPn(j.planNo)===pn);
+    const item=job&&(job.items||[]).find(it=>mdKey(it.tag)===key&&jbItemKind(it,job)===kind);
+    /* o.open (v4.71.0) = the เปิด JOB record when this write opens the meter's JOB (it had no number) */
+    if(item&&!skip.job&&mpjJobNo(item.jobNo)!==v){const add=Object.assign({jobNo:v},o.open&&!mpjJobNo(item.jobNo)&&v?{jobOpen:o.open}:{});
+      await Store.update('jobs',job.id,{items:job.items.map(it=>it===item?Object.assign({},it,add):it),updatedAt:now,updatedBy:S.me||null});done.add('ใบรับคำร้อง')}
+    const ent=MP_ENT[kind];const seen=new Map();
+    (await Store.where(ent,'reqNo','==',pn)).forEach(r=>seen.set(r.id,r));
+    if(S.mpRows&&String(S.mpKey||'').startsWith(kind+'|'))S.mpRows.filter(r=>mpjPn(r.reqNo)===pn).forEach(r=>seen.set(r.id,r));
+    for(const r of seen.values()){if(r.id===skip.mp||mdKey(r.tag)!==key||mpjJobNo(r.jobNo)===v)continue;
+      await Store.update(ent,r.id,{jobNo:v,updatedAt:now,updatedBy:S.me||null});
+      if(S.mpRows){const x=S.mpRows.find(y=>y.id===r.id);if(x)x.jobNo=v}if(typeof wsMpPatch==='function')wsMpPatch(r.id,{jobNo:v});done.add('Master Plan')}
+    if(done.has('Master Plan'))mpInvalidate();
+    const tasks=new Map();(await Store.where('tasks','planNo','==',pn)).forEach(t=>tasks.set(t.id,t));
+    (S.tasks||[]).filter(t=>mpjPn(t.planNo)===pn).forEach(t=>tasks.set(t.id,t));
+    for(const t of tasks.values()){if(t.id===skip.task)continue;const k=kind==='ins'?'insItems':'calItems';
+      const l=kind==='ins'?insOf(t):calOf(t);if(!l.some(x=>mdKey(x.tag)===key&&mpjJobNo(x.jobNo)!==v))continue;
+      await Store.update('tasks',t.id,Object.assign({[k]:l.map(x=>mdKey(x.tag)===key?Object.assign({},x,{jobNo:v}):x)},meta()));done.add('แผนงาน')}
+  }catch(err){toast(`ส่ง JOB No. ไปที่อื่นไม่สำเร็จ: ${errText(err)}`);noteWriteError(err)}
+  return [...done];
+}
+/* the meter's JOB No. as the request holds it (falls back to the value kept in the place itself) */
+function jobNoOf(pn,tag,kind,fallback){const P=mpjPn(pn),key=mdKey(tag||'');
+  const job=P&&key?S.jobs.find(j=>j.state!=='cancelled'&&mpjPn(j.planNo)===P):null;const it=job&&(job.items||[]).find(x=>mdKey(x.tag)===key&&(!kind||jbItemKind(x,job)===kind));
+  return mpjJobNo((it&&it.jobNo)||fallback||'')}
+/* a JOB No. scanned / searched: the request that holds it and the meter */
+function jobNoFind(no){const v=mpjJobNo(no);if(!v)return null;for(const j of S.jobs){const it=(j.items||[]).find(x=>mpjJobNo(x.jobNo)===v);if(it)return {job:j,item:it}}return null}
+
+/* ---------- ใบรับคำร้องเข้ามาใหม่ (user, 1 Dec 2026: "หน้า master plan เวลาใบคำร้องถูกส่งมาให้โชว์ด้วยว่า มีใบคำร้องอะไรเข้ามาใหม่";
+   chose: until someone presses รับทราบ (shared by the team) · a box on the page + "ใหม่" on the group row + a count on the menu + a bell
+   notice · new requests and requests whose meters were added). jbToMp writes job.mpIn {at, kind 'new' | 'add', fm, ins, month} when it
+   added rows (kind new = the PN had no row there before; an unacknowledged mpIn keeps adding up); รับทราบ writes job.mpAck {at, by}.
+   Open = mpIn newer than mpAck. Both fields are skipped by the ISO history (iso.js ISO_SKIP). */
+const mpInOpen=j=>!!(j&&j.mpIn&&j.mpIn.at&&j.state!=='cancelled'&&(!j.mpAck||String(j.mpAck.at||'')<String(j.mpIn.at)));
+const mpInList=()=>(S.jobs||[]).filter(mpInOpen).sort((a,b)=>String(b.mpIn.at).localeCompare(String(a.mpIn.at)));
+const mpInKind=j=>j.mpIn.kind==='new'?'ใบใหม่':`เพิ่ม ${(Number(j.mpIn.fm)||0)+(Number(j.mpIn.ins)||0)} เครื่อง`;
+async function mpInAck(ids){
+  if(!can('edit'))return;const now=new Date().toISOString();let n=0;
+  for(const id of ids){const j=jbById(id);if(!mpInOpen(j))continue;
+    try{await Store.update('jobs',id,{mpAck:{at:now,by:S.me||null}});n++}catch(err){toast(errText(err));noteWriteError(err);break}}
+  if(n){toast(`รับทราบใบรับคำร้อง ${n} ใบแล้ว`);render()}
+}
+/* "ไปที่แถว": the month and tab of the request, then the group row is scrolled to and flashed once it is drawn */
+let mpInGoT=null;
+function mpInGo(tab,month,pn){
+  if(month)S.mp.month=month;S.mp.q='';S.mp.svc='';S.anim='view';
+  if(S.view!==MP_VIEW[tab])goView(MP_VIEW[tab]);else render();
+  clearInterval(mpInGoT);let n=0;
+  mpInGoT=setInterval(()=>{const el=document.querySelector(`#mpBody [data-mp-grp-row="${CSS.escape(pn)}"]`);/* a sheet row or a card (v4.72.0) */
+    if(el){clearInterval(mpInGoT);el.scrollIntoView({block:'center',behavior:reduceMotion()?'auto':'smooth'});el.classList.add('mp-flash');setTimeout(()=>el.classList.remove('mp-flash'),2400)}
+    else if(++n>40)clearInterval(mpInGoT)},250);
+}
+function mpInboxHtml(){
+  const list=mpInList();if(!list.length)return '';const tab=mpTab();const ed=can('edit');
+  const when=at=>{const d=new Date(at);return isNaN(d)?'':`${fmtShort(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
+  const row=j=>{const m=j.mpIn;const fm=Number(m.fm)||0,ins=Number(m.ins)||0;const mine=tab==='ins'?ins:fm;const go=mine?tab:(fm?'fm':'ins');const [y,mo]=String(m.month||'').split('-').map(Number);
+    return `<li class="${mine?'':'other'}"><span class="mpi-k ${m.kind==='new'?'new':'add'}">${esc(mpInKind(j))}</span>
+      <button type="button" class="lnk mono mpi-pn" data-job-open="${esc(j.id)}" title="เปิดใบรับคำร้อง">${esc(j.planNo||'')}</button>
+      <span class="mpi-t"><b>${esc(j.customer||'—')}</b><small>${[j.sale?'Sale '+j.sale:'',fm?`Flow Meter ${fm}`:'',ins?`Instrument ${ins}`:'',mo?`${TH_MON_FULL[mo-1]} ${y+543}`:'',when(m.at)].filter(Boolean).map(esc).join(' · ')}</small></span>
+      <span class="mpi-a"><button type="button" class="btn sm" data-mpin-go="${go}|${esc(m.month||'')}|${esc(String(j.planNo||'').toUpperCase())}">ไปที่แถว${go!==tab?` (${go==='ins'?'Instrument':'Flow Meter'})`:''}</button>${ed?`<button type="button" class="btn sm primary" data-mpin-ack="${esc(j.id)}">รับทราบ</button>`:''}</span></li>`};
+  return `<section class="mp-inbox" aria-label="ใบรับคำร้องเข้ามาใหม่"><header><b>📥 ใบรับคำร้องเข้ามาใหม่ <span class="mpi-n">${list.length}</span></b><small>Sale ส่งแล้วระบบลงแถวใน Master Plan ให้ · ตรวจแล้วกด "รับทราบ" (ทั้งทีมเห็นตรงกัน)</small>${ed&&list.length>1?'<button type="button" class="btn sm ghost" data-mpin-ack="all">รับทราบทั้งหมด</button>':''}</header>
+    <ul>${list.slice(0,12).map(row).join('')}</ul>${list.length>12?`<p class="hint">และอีก ${list.length-12} ใบ</p>`:''}</section>`;
+}
+/* the "ใหม่" chip on a group row of the open tab */
+const mpInTag=pn=>{const tab=mpTab();const j=mpInList().find(x=>String(x.planNo||'').toUpperCase()===pn);
+  return j&&(Number(j.mpIn[tab])||0)?`<span class="mpi-tag" title="${esc(mpInKind(j))} · ยังไม่มีใครกดรับทราบ">ใหม่</span>`:''};
+function mpInBadge(){const n=can('edit')?mpInList().length:0;['#mpBadge','#mpBadgeM'].forEach(s=>{const b=$(s);if(b){b.hidden=!n;b.textContent=n}})}
+/* bell (notify.js live items, category job): for the Planner */
+function mpInNotices(add){if(!isPlanner())return;
+  mpInList().forEach(j=>{const m=j.mpIn;add('job','mpin:'+j.id+':'+m.at,m.kind==='new'?'ใบรับคำร้องเข้า Master Plan ใหม่':'ใบรับคำร้องเพิ่มเครื่องเข้า Master Plan',
+    `${j.planNo} · ${j.customer||'—'}${m.fm?` · Flow Meter ${m.fm}`:''}${m.ins?` · Instrument ${m.ins}`:''} · เปิด Master Plan แล้วกดรับทราบ`,{t:'view',v:Number(m.fm)?'mplan':'mplanins'},{pn:j.planNo||'',cu:j.customer||''})})}
+document.addEventListener('click',e=>{
+  const g=e.target.closest('[data-mpin-go]');if(g){const [tab,month,pn]=g.dataset.mpinGo.split('|');mpInGo(tab,month,pn);return}
+  const a=e.target.closest('[data-mpin-ack]');if(a){a.disabled=true;mpInAck(a.dataset.mpinAck==='all'?mpInList().map(j=>j.id):[a.dataset.mpinAck]);return}
+});
+
 async function jbToMp(j){
   if(!j||j.state==='cancelled'||!can('edit'))return;const pn=mpjPn(j.planNo);if(!PLAN_RE.test(pn))return;
   const items=(j.items||[]).filter(it=>String(it.tag||'').trim());if(!items.length)return;
-  const month=String(j.wantFrom||ymd(new Date())).slice(0,7);const said=[];let fail=0;
+  const month=String(j.wantFrom||ymd(new Date())).slice(0,7);const said=[];let fail=0;const got={fm:0,ins:0};let had=false;
   for(const tab of ['fm','ins']){
     if(!items.some(it=>jbItemKind(it,j)===tab))continue;
     const key=tab+'|'+month;const k='to|'+key+'|'+pn;if(MPJ.busy.has(k))continue;MPJ.busy.add(k);
     try{
       const rows=S.mpKey===key&&S.mpRows?S.mpRows.slice():await Store.where(MP_ENT[tab],'month','==',month);
-      const r=await mpjFill(j,tab,month,rows,null);
+      if(rows.some(r=>mpjPn(r.reqNo)===pn))had=true;
+      const r=await mpjFill(j,tab,month,rows,null);got[tab]+=r.added;
       if(r.added||r.filled)said.push(`${tab==='ins'?'Instrument':'Flow Meter'}${r.added?` เพิ่ม ${r.added} เครื่อง`:''}${r.filled?` ${r.added?'· ':''}ปรับ ${r.filled} แถว`:''}`);
     }catch(err){fail++;noteWriteError(err)}
     finally{MPJ.busy.delete(k)}
   }
   if(said.length||fail){mpInvalidate();if(typeof fillMp==='function'&&(S.view==='mplan'||S.view==='mplanins'))fillMp()}
+  /* rows were added: the request shows as "เข้ามาใหม่" on the Master Plan page until someone presses รับทราบ */
+  if(j.id&&(got.fm||got.ins)){const cur=jbById(j.id)||j;const open=mpInOpen(cur);const p=open?cur.mpIn:{};
+    const mpIn={at:new Date().toISOString(),kind:open?p.kind:(had||cur.mpIn?'add':'new'),fm:(Number(p.fm)||0)+got.fm,ins:(Number(p.ins)||0)+got.ins,month};
+    try{await Store.update('jobs',j.id,{mpIn})}catch(err){noteWriteError(err)}}
   const [y,m]=month.split('-').map(Number);
   if(fail)toast(`ส่งไป Master Plan ไม่สำเร็จบางส่วน · ลองบันทึกใบรับคำร้องอีกครั้ง`);
   else if(said.length)toast(`ส่ง ${pn} ไป Master Plan เดือน ${TH_MON_FULL[m-1]} แล้ว · ${said.join(' · ')}`);
+}
+/* the Planner changed a PN issued when Sale sent the request (v4.65.0): the rows of that month in both Master Plans that carry the old
+   Request No. take the new one (BU1 rows only, by id; nothing deleted) */
+async function mpjRenamePn(oldPn,newPn,month){
+  const a=mpjPn(oldPn),b=mpjPn(newPn);if(!a||!b||a===b||!can('edit'))return;const now=new Date().toISOString();let n=0;
+  for(const tab of ['fm','ins']){const key=tab+'|'+month;
+    try{const rows=S.mpKey===key&&S.mpRows?S.mpRows.slice():await Store.where(MP_ENT[tab],'month','==',month);
+      for(const r of rows.filter(x=>mpjPn(x.reqNo)===a)){await Store.update(MP_ENT[tab],r.id,{reqNo:b,updatedAt:now,updatedBy:S.me||null});
+        if(S.mpKey===key&&S.mpRows){const x=S.mpRows.find(y=>y.id===r.id);if(x)x.reqNo=b}n++}}
+    catch(err){noteWriteError(err)}}
+  if(n){mpInvalidate();if(typeof fillMp==='function'&&(S.view==='mplan'||S.view==='mplanins'))fillMp();toast(`Master Plan: เปลี่ยน Request No. ${a} → ${b} แล้ว ${n} แถว`)}
 }
 /* PN No. typed in the open Master Plan (Request No. cell, or the head row of a group): the request with that PN fills this month of the
    sheet with its meters of this page's kind (Flow Meter page ← Flow Meter meters, Instrument page ← Instrument meters) */

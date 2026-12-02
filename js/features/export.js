@@ -33,7 +33,7 @@ async function exportXlsx(btn){
     /* the team's "Weekly plan calibration" sheet, same columns (Flow Meter plans of the week) */
     const cr=S.line==='ins'?[]:calWeekRows(tasks);
     if(cr.length){const ws3=X.utils.aoa_to_sheet([['Weekly plan calibration'],isoXlsxRow('plan'),[`${fmtShort(S.week)} – ${fmtShort(addDays(S.week,6))} ${be(addDays(S.week,6))}`],CAL_HEAD,...cr.map(calRowCells)]);
-      ws3['!cols']=[12,5,14,26,20,8,20,14,18,24,16,14,9,14,9,30].map(w=>({wch:w}));ws3['!merges']=[{s:{r:0,c:0},e:{r:0,c:CAL_HEAD.length-1}}];
+      ws3['!cols']=[12,5,14,26,20,18,8,20,14,18,24,16,14,9,14,9,30].map(w=>({wch:w}));ws3['!merges']=[{s:{r:0,c:0},e:{r:0,c:CAL_HEAD.length-1}}];
       X.utils.book_append_sheet(wb,ws3,'Weekly plan calibration')}
     /* "Weekly plan instrument": the rows, then their certificates */
     const ir=S.line==='fm'?[]:insWeekRows(tasks);
@@ -68,6 +68,28 @@ function printBackHtml(){
    (.pk-hd = logo · title · number box), boxed sections with a title band (.pk-sec / .pk-sh / .pk-bd), label / value rows (table.pk-kv),
    equal signature boxes (.pk-sig) and the foot line (.pk-ft). FLS-F-018 (jobs.js) has the same desk written in its own page. */
 const PAPER_MM={a4p:[210,297],a4l:[297,210],a3l:[420,297]};
+/* the sheet on phones (user, 1 Dec 2026: "การแสดงเอกสาร ให้โชว์สัดส่วนที่สมส่วนใน mobile layout ด้วย"; chose the real paper + zoom buttons):
+   mobile browsers must not enlarge parts of the text on their own (text-size-adjust, and the max-height trick that turns Chrome's
+   font boosting off), the sheet opens fitted to the screen and a zoom bar (− · % · + · พอดีจอ · 100%) shows while the paper is wider
+   than the window; pinch zoom still works; the button bar is tighter on phones. Top-level window only (pdfExport's iframe and print
+   reset .sheet). px = the paper width in CSS px. Used by sheetHead and FLS-F-018 (jobs.js). */
+function sheetZoom(px){
+  return `<style>html{-webkit-text-size-adjust:100%;text-size-adjust:100%}.sheet,.sheet *{max-height:1000000px}
+.pk-zm{position:fixed;right:10px;bottom:12px;z-index:20;display:flex;align-items:center;gap:4px;padding:5px;border-radius:999px;background:#0b1b33;box-shadow:0 4px 16px rgba(11,27,51,.35);font:600 13px/1 "IBM Plex Sans Thai",Tahoma,sans-serif}
+.pk-zm[hidden]{display:none}.pk-zm button{font:inherit;min-width:36px;height:34px;padding:0 10px;border-radius:999px;border:0;background:#1f3456;color:#fff;cursor:pointer}.pk-zm button.on{background:#1462d0}
+.pk-zm span{min-width:44px;text-align:center;color:#fff;font-family:"IBM Plex Mono",monospace;font-size:12px}
+@media (max-width:640px){html body{padding:8px 8px 70px}html body>.bar{gap:6px;padding:6px 8px;margin-bottom:8px;font-size:11.5px}html body>.bar button{padding:5px 10px}}
+@media print{.pk-zm{display:none!important}}</style>
+<script>(function(){if(window.top!==window)return;var PX=${px},z=null,el=null;
+function fit(){var w=document.documentElement.clientWidth-(innerWidth<=640?16:24);return w<PX?w/PX:1}
+function ap(){var f=fit(),v=z==null?f:z;document.documentElement.style.setProperty('--fit',v.toFixed(3));
+  if(el){el.hidden=f>=1&&z==null;el.querySelector('span').textContent=Math.round(v*100)+'%';el.querySelector('[data-z=fit]').className=z==null?'on':'';el.querySelector('[data-z="1"]').className=z===1?'on':''}}
+function mk(){if(el||!document.body)return;el=document.createElement('div');el.className='pk-zm';el.setAttribute('role','toolbar');el.setAttribute('aria-label','ซูมเอกสาร');
+  el.innerHTML='<button type="button" data-z="-" aria-label="ย่อ">−</button><span aria-live="polite"></span><button type="button" data-z="+" aria-label="ขยาย">+</button><button type="button" data-z="fit">พอดีจอ</button><button type="button" data-z="1">100%</button>';
+  document.body.appendChild(el);el.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var k=b.getAttribute('data-z'),c=z==null?fit():z;
+    z=k==='fit'?null:k==='1'?1:Math.min(2,Math.max(.2,Math.round((c+(k==='+'?.15:-.15))*100)/100));ap()});ap()}
+ap();addEventListener('resize',ap);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mk);else mk()})()<\/script>`;
+}
 function sheetHead(paper,margin,accent){
   const [w,h]=PAPER_MM[paper]||PAPER_MM.a4p;const px=Math.round(w/25.4*96);const ac=accent||'#1462d0';
   return `<style>html{background:#d5dce6}html body{margin:0;padding:12px 12px 28px;max-width:none}html body>.bar{max-width:${w}mm;margin:0 auto 10px}
@@ -85,7 +107,7 @@ table.pk-kv th{background:#f5f8fc;font-weight:600;color:#34496b;width:19%}table.
 .pk-sig b{font-size:.95em}.pk-sig i{align-self:end;border-bottom:1px solid #0b1b33;margin:0 8px}.pk-sig span{color:#4a5b75;font-size:.86em;margin-top:3px}
 .pk-ft{display:flex;justify-content:space-between;gap:16px;margin-top:7px;padding-top:3px;border-top:1px solid #9fb0c8;color:#4a5b75;font-size:.86em}
 @media print{html{background:#fff}html body{padding:0}.sheet{width:auto;min-height:0;padding:0;box-shadow:none;zoom:1}}</style>
-<script>(function(){if(window.top!==window)return;function f(){var w=document.documentElement.clientWidth-24;document.documentElement.style.setProperty('--fit',w<${px}?(w/${px}).toFixed(3):'1')}f();addEventListener('resize',f)})()<\/script>`;
+${sheetZoom(px)}`;
 }
 /* the print kit's head: logo (+ QR) · small line + title (+ sub line) · number box (label, big number, dt / dd rows) */
 const pkHead=(o)=>`<div class="pk-hd"><div class="pk-lg">${o.qr||''}${orgLogo(o.logo||46)}</div><div class="pk-tt">${o.org?`<small>${o.org}</small>`:''}<h1>${o.title}</h1>${o.sub?`<p>${o.sub}</p>`:''}</div>${o.box?`<div class="pk-box"><span>${o.box.label}</span>${o.box.no!=null?`<div class="pk-no">${o.box.no}</div>`:''}${o.box.rows&&o.box.rows.length?`<dl>${o.box.rows.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`:''}</div>`:''}</div>`;

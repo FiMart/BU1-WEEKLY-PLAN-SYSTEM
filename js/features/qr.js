@@ -49,8 +49,11 @@ async function qrPn(pn){
 function qrHandle(txt){
   const s=String(txt||'').trim();
   try{const u=new URL(s);for(const k of ['cs','job','pn']){const v=u.searchParams.get(k);if(v){qrGo(k,v);return}}}catch(e){}
-  const S2=s.toUpperCase();const cs=S2.match(/\b(QC|DF|RR|SR)-\d{2}-\d{5}\b/);const jb=S2.match(/\bJB-\d{2}-\d{5}\b/);const pn=S2.match(/\bPN-\d{2}-\d{5}\b/);
-  if(cs){qrGo('cs',cs[0]);return}if(jb){qrGo('job',jb[0]);return}if(pn){qrGo('pn',pn[0]);return}
+  const S2=s.toUpperCase();const cs=S2.match(/\b(QC|DF|RR|SR)-\d{2}-\d{5}\b/);const jb=S2.match(/\bJB-\d{2}-\d{5}\b/);const pn=S2.match(/\bPN-\d{2}-\d{4,5}\b/);/* PN-YY-NNNN since v4.65.0 */
+  const jn=S2.match(/\bJB\d{2}-[A-Z0-9.]+-\d{4,}\b/);/* a meter's JOB No. (v4.69.0): opens the request that holds it */
+  if(cs){qrGo('cs',cs[0]);return}if(jb){qrGo('job',jb[0]);return}
+  if(jn&&typeof jobNoFind==='function'){const f=jobNoFind(jn[0]);if(f){goView('jobs');openJob(f.job.id);toast(`JOB No. ${jn[0]} · ${f.item.tag||''} · ใบรับคำร้อง ${jbNo(f.job)}`);return}toast(`ไม่พบ JOB No. ${jn[0]} ในใบรับคำร้อง`);return}
+  if(pn){qrGo('pn',pn[0]);return}
   toast(`QR นี้ไม่ใช่เอกสารของระบบ: ${s.slice(0,60)}`);
 }
 
