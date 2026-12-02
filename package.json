@@ -3,7 +3,7 @@
   "private": true,
   "description": "BU1 Lab Operations (BU1 LabOps, formerly BU1 Weekly Plan): static web app (index.html + css/ + js/, no build step) plus one Vercel function api/ai-extract.js",
   "type": "module",
-  "engines": { "node": ">=26.0.0" },
+  "engines": { "node": "26.x" },
   "dependencies": {
     "@anthropic-ai/sdk": ">=0.136.0"
   }

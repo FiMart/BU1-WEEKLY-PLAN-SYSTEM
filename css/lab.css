@@ -187,3 +187,13 @@ span.lbm-c{cursor:default}
   .lbm-wrap{max-height:100dvh;height:100%}
   .lbm-tools .grow{display:none}
 }
+/* ป้าย QR JOB No. (v4.75.1): the paper chooser (js/features/qr.js jnLabels) */
+.jnl-dlg{width:min(480px,calc(100vw - 24px))}
+.jnl-opt{display:grid;gap:8px;margin:12px 0;text-align:left}
+.jnl-opt label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;cursor:pointer}
+.jnl-opt label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.jnl-opt input{flex:none;width:16px;height:16px;margin-top:3px;accent-color:var(--accent)}
+.jnl-opt span{display:grid;gap:2px}.jnl-opt b{font-size:14px}.jnl-opt small{font-size:12px;color:var(--muted)}
+.jnl-start{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;font-size:13px;text-align:left}
+.jnl-start input{width:80px}
+.lbr-lbl{font-family:inherit}
