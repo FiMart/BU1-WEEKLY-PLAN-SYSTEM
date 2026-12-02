@@ -66,3 +66,39 @@
 .std-pk.bad{border-color:#d03b3b;background:color-mix(in srgb,#d03b3b 12%,var(--surface));color:#b42323}
 .std-warn{margin:0 0 6px;padding:6px 10px;border-radius:9px;background:color-mix(in srgb,#d03b3b 10%,var(--surface));color:#b42323;font-size:12.5px;font-weight:600}
 #f-stdBox select{max-width:100%}
+
+/* ===== Lab redesign (v4.74.0, page 4 of 4): one bar per section = segmented section tabs (.mpr-tabs) · counters that filter · tools ·
+   board columns with a numbered head · cards with the six stages as a road (.lbr-road) ===== */
+.lbr{gap:14px}
+.lbr-tabs{--lc:var(--accent);flex-wrap:wrap;align-self:start;justify-self:start;max-width:100%}
+.lbr-tabs .lb-n{margin-left:2px}
+.lbr-bar{gap:12px}
+.lbr-bar .lb-all{margin-left:auto}
+.lbr-bar .lb-set{font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.jbl-st.warnt b{color:var(--warn-ink)}
+.lbr-st.alert b{color:var(--crit-ink)}
+.lbr-st small{color:var(--muted);font-weight:600}
+.lbr-st.s-done b{color:var(--good-ink)}
+.lbr .jbl-meta b{color:var(--ink)}
+.lbr .jbl-meta .lb-set{margin-left:auto}
+.lbr .lb-board{grid-template-columns:repeat(7,minmax(200px,1fr));gap:10px}
+.lbr .lb-col{border-radius:14px;background:var(--surface-2);min-height:160px}
+.lbr .lb-col>header{gap:8px;padding:9px 11px;border-bottom:1px solid var(--line-2,var(--line));border-top:3px solid var(--sc);border-radius:13px 13px 0 0;background:var(--surface)}
+.lbr .lb-col>header i{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--sc);color:#fff;font:700 11px var(--f-mono);font-style:normal}
+.lbr .lb-col>header b{flex:1;min-width:0;font-size:12.5px}
+.lbr .lb-col.is-empty>header{opacity:.75}
+.lbr .lb-card{gap:6px;padding:10px 11px;border-radius:12px;box-shadow:0 1px 2px rgba(11,27,51,.06)}
+.lbr .lb-card.crit{box-shadow:0 0 0 2px color-mix(in srgb,var(--crit) 26%,transparent)}
+.lbr-road{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+.lbr-road li i{display:block;height:6px;border-radius:3px;background:var(--line)}
+.lbr-road li.done i{background:var(--good)}
+.lbr-road li.now i{background:var(--warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--warn) 25%,transparent)}
+.lbr-tbl{margin:0}
+.lbr-tbl .lb-tab td.act{white-space:nowrap}
+@media (max-width:760px){
+  .lbr-tabs{width:100%}.lbr-tabs .mpr-tab{flex:1 1 auto;justify-content:center;padding:8px 8px;font-size:12.5px}
+  .lbr .lb-board{grid-template-columns:minmax(0,1fr);overflow:visible}
+  .lbr .lb-col{min-height:0}
+  .lbr .lb-col.is-empty{display:none}
+  .lbr-bar .lb-all,.lbr .jbl-meta .lb-set{margin-left:0}
+}

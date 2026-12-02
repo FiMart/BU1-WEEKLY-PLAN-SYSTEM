@@ -35,7 +35,7 @@
     </style>
   </head>
   <body>
-    <title>BU1 Lab Weekly Plan</title>
+    <title>BU1 Lab Operations</title>
     <!-- browser tab icon: added to <head> by script so the page head stays the plain skeleton the claude.ai publisher expects -->
     <script>
       (function () {
@@ -48,18 +48,18 @@
         add("link", {
           rel: "icon",
           type: "image/svg+xml",
-          href: "assets/favicon.svg?v=4.64.0",
+          href: "assets/favicon.svg?v=4.74.0",
         });
         add("link", {
           rel: "icon",
           type: "image/png",
           sizes: "32x32",
-          href: "assets/favicon-32.png?v=4.64.0",
+          href: "assets/favicon-32.png?v=4.74.0",
         });
         add("link", {
           rel: "apple-touch-icon",
           sizes: "180x180",
-          href: "assets/apple-touch-icon.png?v=4.64.0",
+          href: "assets/apple-touch-icon.png?v=4.74.0",
         });
         add("meta", { name: "theme-color", content: "#0D46B5" });
       })();
@@ -86,7 +86,7 @@
       })();
     </script>
     <noscript
-      ><link rel="icon" type="image/png" href="assets/favicon-32.png?v=4.64.0"
+      ><link rel="icon" type="image/png" href="assets/favicon-32.png?v=4.74.0"
     /></noscript>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -129,16 +129,16 @@
         type="button"
         class="sb-logo"
         data-go="plan"
-        aria-label="ไปที่ Weekly Plan"
+        aria-label="BU1 LabOps · ไปที่ Weekly Plan Onsite"
       >
         <span class="sb-mark">BU1</span
         ><span class="org-chip"
           ><img
-            src="assets/flowlab-logo.png?v=4.64.0"
+            src="assets/flowlab-logo.png?v=4.74.0"
             alt="FLOWLAB &amp; SERVICE"
             width="480"
             height="240" /></span
-        ><span class="sb-txt"><b>Weekly Plan</b><small>BU1 Lab</small></span>
+        ><span class="sb-txt"><b>BU1 LabOps</b><small>Lab Operations</small></span>
       </button>
       <div class="sb-tools">
         <button
@@ -230,13 +230,26 @@
           ><span>ใบรับคำร้อง</span
           ><b class="nav-badge" id="jobBadge" hidden></b>
         </button>
-        <button type="button" role="tab" data-view="plan" title="Weekly Plan">
+        <button
+          type="button"
+          role="tab"
+          data-view="mplan"
+          title="Master Plan · Flow Meter และ Instrument · แผนรายเดือน"
+        ><!-- under ใบรับคำร้อง (user, 1 Dec 2026) -->
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
+            <path
+              d="M3.5 9.5h17M8 3v3M16 3v3M8 13h2M12 13h4M8 16.5h4M14 16.5h2"
+            /></svg
+          ><span>Master Plan</span><b class="nav-badge" id="mpBadge" hidden></b>
+        </button>
+        <button type="button" role="tab" data-view="plan" title="Weekly Plan Onsite">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
             <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
             <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
             <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></svg
-          ><span>Weekly Plan</span>
+          ><span>Weekly Plan Onsite</span>
         </button>
         <button
           type="button"
@@ -306,32 +319,6 @@
         >
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2M5.6 5.6 7 7M3 12h2M17 7l1.4-1.4M19 12h2" /><path d="M7.5 16a4.5 4.5 0 0 1 9 0" /><path d="M3 19.5h18" /><path d="m10 11.5 1.5 1.5 3-3" /></svg
           ><span>รายงานแผนตอนเช้า</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-view="mplan"
-          title="Master Plan · Flow Meter · แผนรายเดือน"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
-            <path
-              d="M3.5 9.5h17M8 3v3M16 3v3M8 13h2M12 13h4M8 16.5h4M14 16.5h2"
-            /></svg
-          ><span>Master Plan · FM</span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          data-view="mplanins"
-          title="Master Plan · Instrument · แผนรายเดือน"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
-            <path d="M3.5 9.5h17M8 3v3M16 3v3" />
-            <circle cx="12" cy="15" r="3" />
-            <path d="m12 15 1.6-1.6" /></svg
-          ><span>Master Plan · INS</span>
         </button>
         <button type="button" role="tab" data-view="people" title="สรุปรายคน">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -490,7 +477,7 @@
           data-action="about"
           title="เกี่ยวกับระบบ · ประวัติเวอร์ชัน"
         >
-          v4.64.0 · BU1 Lab
+          v4.74.0 · BU1 Lab
         </button>
       </div>
     </aside>
@@ -499,17 +486,17 @@
         type="button"
         class="sb-logo"
         data-go="plan"
-        aria-label="ไปที่ Weekly Plan"
+        aria-label="BU1 LabOps · ไปที่ Weekly Plan Onsite"
       >
         <span class="sb-mark">BU1</span
         ><span class="org-chip"
           ><img
-            src="assets/flowlab-logo.png?v=4.64.0"
+            src="assets/flowlab-logo.png?v=4.74.0"
             alt="FLOWLAB &amp; SERVICE"
             width="480"
             height="240" /></span
         ><span class="sb-txt"
-          ><b>Weekly Plan</b><small>BU1 Lab Work System</small></span
+          ><b>BU1 LabOps</b><small>BU1 Lab Operations</small></span
         >
       </button>
       <span class="grow"></span>
@@ -587,7 +574,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="3" y="5" width="18" height="16" rx="2.5" />
           <path d="M3 10h18M8 3v4M16 3v4M7.5 14h3M13.5 14h3M7.5 17.5h3" /></svg
-        >แผนงาน
+        >Weekly Onsite
       </button>
       <button type="button" data-view="my">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -638,6 +625,14 @@
       aria-label="หน้าอื่น ๆ"
       hidden
     >
+      <button type="button" data-view="mplan">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
+          <path
+            d="M3.5 9.5h17M8 3v3M16 3v3M8 13h2M12 13h4M8 16.5h4M14 16.5h2"
+          /></svg
+        >Master Plan<b class="nav-badge" id="mpBadgeM" hidden></b>
+      </button>
       <button type="button" data-view="booking">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="4" y="3.5" width="16" height="17" rx="2.2" />
@@ -679,22 +674,6 @@
           <rect x="3.5" y="4.5" width="17" height="15" rx="2.2" />
           <path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" /></svg
         >Weekly Cal / Ins
-      </button>
-      <button type="button" data-view="mplan">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
-          <path
-            d="M3.5 9.5h17M8 3v3M16 3v3M8 13h2M12 13h4M8 16.5h4M14 16.5h2"
-          /></svg
-        >Master Plan FM
-      </button>
-      <button type="button" data-view="mplanins">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3.5" y="4.5" width="17" height="16" rx="2.2" />
-          <path d="M3.5 9.5h17M8 3v3M16 3v3" />
-          <circle cx="12" cy="15" r="3" />
-          <path d="m12 15 1.6-1.6" /></svg
-        >Master Plan INS
       </button>
       <button type="button" data-view="dash">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -745,7 +724,7 @@
         <div class="ph-main">
           <div class="crumb" id="pageCrumb">BU1 Lab</div>
           <div class="ph-title">
-            <h2 id="pageTitle">Weekly Plan</h2>
+            <h2 id="pageTitle">Weekly Plan Onsite</h2>
             <button
               type="button"
               class="ph-tip"
@@ -1121,7 +1100,7 @@
               </div>
 
               <label class="fl" for="f-planno"
-                ><b>Plan No.</b><small>รูปแบบ PN-YY-MMNNN</small></label
+                ><b>Plan No.</b><small>รูปแบบ PN-YY-NNNN</small></label
               >
               <div class="fv">
                 <input
@@ -2194,12 +2173,12 @@
         <div class="auth-brand">
           <span class="org-chip"
             ><img
-              src="assets/flowlab-logo.png?v=4.64.0"
+              src="assets/flowlab-logo.png?v=4.74.0"
               alt="FLOWLAB &amp; SERVICE"
               width="480"
               height="240" /></span
           ><span class="sb-txt"
-            ><b>Weekly Plan</b><small>BU1 Lab Work System</small></span
+            ><b>BU1 LabOps</b><small>BU1 Lab Operations</small></span
           >
         </div>
         <div class="auth-pitch">
@@ -2241,12 +2220,12 @@
           <div class="auth-brand mobile">
             <span class="org-chip"
               ><img
-                src="assets/flowlab-logo.png?v=4.64.0"
+                src="assets/flowlab-logo.png?v=4.74.0"
                 alt="FLOWLAB &amp; SERVICE"
                 width="480"
                 height="240" /></span
             ><span class="sb-txt"
-              ><b>Weekly Plan</b><small>BU1 Lab Work System</small></span
+              ><b>BU1 LabOps</b><small>BU1 Lab Operations</small></span
             >
           </div>
           <div

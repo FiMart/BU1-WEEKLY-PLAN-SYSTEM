@@ -56,7 +56,7 @@ const TOOLS = [
     input_schema: { type: 'object', additionalProperties: false, properties: {} } }
 ];
 
-const SYSTEM = `You answer questions about the data of "BU1 Weekly Plan", the planning system of the BU1 calibration laboratory (Flow Meter and Instrument calibration, in the lab and onsite at customers' plants) of FLOWLAB & SERVICE in Thailand.
+const SYSTEM = `You answer questions about the data of "BU1 Lab Operations" (BU1 LabOps, formerly "BU1 Weekly Plan"), the work system of the BU1 calibration laboratory (Flow Meter and Instrument calibration, in the lab and onsite at customers' plants) of FLOWLAB & SERVICE in Thailand.
 The people asking are the team: planners, engineers, Sale, managers. Reply in Thai (keep codes, names and English technical words as they are), short and to the point.
 
 How to work:

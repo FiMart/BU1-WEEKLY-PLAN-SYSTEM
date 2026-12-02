@@ -157,6 +157,11 @@ table.wp{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed
 #dlg form{height:100%;max-height:100dvh}
 #dlg .dlg-body{flex:1;padding-top:16px;grid-auto-rows:max-content;align-content:start}
 #dlg .dlg-foot{border-radius:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+/* v4.72.1 (user: "แก้ไขไม่ให้เลื่อนเลยขอบ"): a hidden absolute field (the photo input #phFile, .sr-only) took the dialog as its box and
+   hung below the footer, so the whole drawer scrolled and showed blank space under บันทึก. Absolute children stay inside the body's
+   own scroll, and the drawer never scrolls itself (clip, unlike hidden, also refuses scrollIntoView / focus scrolling). */
+#dlg .dlg-body{position:relative}
+#dlg{overflow:clip}
 #dlg .dlg-head{align-items:flex-start;padding-top:calc(16px + env(safe-area-inset-top,0px))}
 #dlg .sheet{grid-template-columns:128px minmax(0,1fr)}
 .dlg-titles{display:grid;gap:2px;min-width:0}

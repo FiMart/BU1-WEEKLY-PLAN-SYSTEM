@@ -342,3 +342,94 @@
 .ln-chk label:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
 .ln-chk input{margin:0;width:14px;height:14px}
 .add-row .ln-chk{align-self:center}
+/* Weekly Cal / Ins v4.66.0: filters, source chip, JOB No. / Location Cal cells (js/views/week-sheets.js) */
+.ws-filter{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end;padding:10px 14px;border-bottom:1px solid var(--line)}
+.ws-q{position:relative;flex:1 1 220px;min-width:0}
+.ws-q svg{position:absolute;left:10px;top:50%;width:16px;height:16px;transform:translateY(-50%);fill:none;stroke:var(--muted);stroke-width:2;pointer-events:none}
+.ws-filter .ws-q input[type=search]{width:100%;padding-left:34px}
+.ws-f{display:grid;gap:2px;min-width:0;flex:0 1 150px}
+.ws-f span{font-size:11px;font-weight:600;color:var(--muted)}
+.ws-f select{width:100%;min-width:0}
+.ws-count{margin:6px 14px;font-size:12px;color:var(--muted)}
+.ws-tbl.week{min-width:1560px}
+.ws-tbl.ins.week{min-width:1640px}
+.ws-tbl tbody tr{cursor:default}
+.ws-src{display:inline-grid;gap:1px;padding:2px 8px;border-radius:999px;font:600 11px/1.35 var(--f-body);white-space:nowrap;border:1px solid var(--line);background:var(--surface)}
+.ws-src small{font:500 10.5px/1.3 var(--f-mono);color:var(--muted);white-space:normal}
+.ws-src.plan{cursor:pointer;color:var(--accent);border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.ws-src.mp{border-radius:9px;color:#b0479a;border-color:color-mix(in srgb,#b0479a 40%,var(--line))}
+.ws-in{width:100%;min-width:0;padding:4px 6px;font-size:12px}
+.ws-in.mono{font-family:var(--f-mono)}
+.ws-in.num{width:64px;text-align:center}
+.ws-jn{display:flex;gap:4px;align-items:center;min-width:150px}
+.ws-jn .btn{flex:none;padding:3px 7px}
+.ws-tbl td.loc{min-width:140px}
+.ws-tbl td.loc .cal-sel{width:100%}
+.ws-tbl td.loc .ws-loc{margin-top:4px}
+.ws-tbl td.loc>b{display:block}
+@media (max-width:760px){.ws-filter{padding:10px}.ws-f{flex:1 1 calc(50% - 10px)}.ws-tbl.week,.ws-tbl.ins.week{min-width:0}.ws-tbl td.loc,.ws-tbl td.jn{grid-column:1/-1}}
+/* ===== Weekly Cal / Ins redesign (v4.73.0, page 2 of 4; same language as ใบรับคำร้อง / Master Plan — shares .mpr / .mpr-tabs / .mpr-mon /
+   .mpr-fig and .jbl-bar / .jbl-stats / .jbl-tools / .jbl-view): week ‹ › in the bar, counters, day chips, dropdowns, cards by day ===== */
+#view:has(.wsr){min-width:0}
+.wsr-src{margin:0;font-size:12px;color:var(--muted)}
+.wsr-st.s-pass b{color:var(--good-ink)}.wsr-st.s-fail b{color:var(--crit-ink)}
+.wsr-st.s-nojob b,.wsr-st.s-noloc b,.wsr-st.s-wait b,.wsr-st.s-open b{color:var(--warn-ink)}
+.wsr-st.s-done b{color:var(--good-ink)}
+.wsr-days{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.wsr-dc{flex:1 0 74px;display:grid;justify-items:center;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);font:inherit;cursor:pointer;transition:border-color .15s,background .15s}
+.wsr-dc b{font-size:12.5px;font-weight:600;white-space:nowrap}
+.wsr-dc span{font:700 16px/1.25 var(--f-mono);color:var(--ink)}
+.wsr-dc.all{flex-basis:96px}
+.wsr-dc.off{background:var(--surface-2)}
+.wsr-dc.none span{font-weight:500;color:var(--muted)}
+.wsr-dc.today{border-color:color-mix(in srgb,var(--lc) 60%,var(--line))}.wsr-dc.today b{color:var(--lc)}
+.wsr-dc:hover{border-color:color-mix(in srgb,var(--lc) 45%,var(--line))}
+.wsr-dc[aria-pressed="true"]{background:var(--lc);border-color:var(--lc);color:#fff}
+.wsr-dc[aria-pressed="true"] b,.wsr-dc[aria-pressed="true"] span{color:#fff}
+.wsr-dc:focus-visible{outline:2px solid var(--lc);outline-offset:2px}
+.wsr-fs{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 10px}
+.wsr-fs .ws-f{flex:0 1 170px}
+.wsr-fs .ws-f select{min-height:34px;height:34px;padding-top:0;padding-bottom:0;font-size:13px}
+.wsr-kv .ws-in.mono::placeholder{font-family:var(--f-body);color:var(--warn-ink);opacity:.85}
+.wsr-fs .ws-f.on span{color:var(--lc)}
+.wsr-fs .ws-f.on select{border-color:var(--lc);box-shadow:0 0 0 2px color-mix(in srgb,var(--lc) 16%,transparent)}
+.wsr-body{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+.mpr-fig.bad b{color:var(--crit-ink)}
+.wsr-sheet{margin:0}
+/* cards, one section a day */
+.wsr-day{display:grid;gap:10px;min-width:0}
+.wsr-day h3{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:0;padding:0 2px;font:700 15.5px/1.3 var(--f-disp)}
+.wsr-day h3 span{font:500 12.5px var(--f-body);color:var(--muted)}
+.wsr-day h3 i{padding:1px 9px;border-radius:999px;background:var(--lc);color:#fff;font:700 11px/1.6 var(--f-body);font-style:normal}
+.wsr-day h3 small{font:600 12px var(--f-body);color:var(--crit-ink)}
+.wsr-day.today h3 b{color:var(--lc)}
+.wsr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.wsr-card{--c:color-mix(in srgb,var(--lc) 55%,var(--line));display:grid;gap:10px;min-width:0;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--c);border-radius:14px;background:var(--surface)}
+.wsr-card.res-pass{--c:var(--good)}.wsr-card.res-fail{--c:var(--crit)}
+.wsr-card.cx{opacity:.6}
+.wsr-card header{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wsr-card header .grow{flex:1}
+.wsr-tag{font-size:15px;overflow-wrap:anywhere}
+.wsr-pn{font-size:12.5px}
+.wsr-cust{display:grid;gap:1px;min-width:0}
+.wsr-cust b{font-size:14px;overflow-wrap:anywhere}
+.wsr-cust span,.wsr-cust small{font-size:12px;color:var(--muted)}
+.wsr-kv{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:10px;border-radius:10px;background:var(--surface-2)}
+.wsr-kv>div{display:grid;gap:3px;align-content:start;min-width:0}
+.wsr-kv>.w2{grid-column:1/-1}
+.wsr-kv dt{font-size:11px;font-weight:600;color:var(--muted)}
+.wsr-kv dd{margin:0;min-width:0;font-size:13px}
+.wsr-kv select,.wsr-kv input:not([type=date]){width:100%;min-width:0}
+.wsr-kv .ws-jn{min-width:0}
+.wsr-kv .loc dd{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr);gap:6px;align-items:center}
+.wsr-kv .loc dd .ws-loc{margin:0}
+.wsr-kv .res select{font-weight:700}
+.wsr-pa{display:flex;align-items:center;gap:6px}
+.wsr-kv .wsr-pa .ws-in.num{width:72px}
+.wsr-det{margin:0;font-size:12px;color:var(--muted);white-space:pre-line}
+@media (max-width:760px){
+  .wsr-src{display:none}
+  .wsr-dc{flex:0 0 70px}.wsr-dc.all{flex-basis:88px}
+  .wsr-fs .ws-f{flex:1 1 calc(50% - 10px)}
+  .wsr-kv .loc dd{grid-template-columns:1fr}
+}
