@@ -355,7 +355,7 @@ function openJob(id){
     <aside class="jbf-side" id="jbSide" aria-label="สรุปใบรับคำร้อง"></aside>
   </div>`;
   jbEdit.live=true;jbSideSync();jbNavSpy();
-  $('#jbSave').hidden=!ed;$('#jbSave').textContent=j?'บันทึกใบรับคำร้อง':'ส่งใบรับคำร้อง (ออก PN)';$('#jbDel').hidden=!j||!can('del');$('#jbPrint').hidden=!j&&!ed;$('#jbPdf').hidden=!j&&!ed;/* a new request prints as a draft (user, 27 Nov 2026) */
+  $('#jbSave').hidden=!ed;$('#jbSave').textContent=j?'บันทึกใบรับคำร้อง':'ส่งใบรับคำร้อง (ออก PN)';$('#jbDel').hidden=!j||!isPlanner()/* deletes everything linked: Admin / Planner only (v4.76.0) */;$('#jbPrint').hidden=!j&&!ed;$('#jbPdf').hidden=!j&&!ed;/* a new request prints as a draft (user, 27 Nov 2026) */
   const ns=j?jbSheets(j).length:0;$('#jbPdfAll').hidden=!ns;$('#jbPdfAll').textContent=`PDF ทั้งชุด (${ns+1} ใบ)`;
   const d=$('#jbDlg');if(!d.open)d.showModal();
   if(j&&j.state==='accepted')jbLoadPlans(j).then(()=>{if(jbEdit&&jbEdit.id===j.id){const b=$('#jbPlans');if(b)b.outerHTML=jbPlansHtml(jbById(j.id)||j)}});
@@ -677,10 +677,86 @@ async function cancelJob(){
   try{await Store.update('jobs',j.id,{state:'cancelled',cancelReason:why,cancelledAt:now,cancelledBy:S.me||null,updatedAt:now,updatedBy:S.me||null});$('#jbDlg').close();toast(`ยกเลิก ${jbNo(j)} แล้ว`)}
   catch(err){jbErr(errText(err));noteWriteError(err)}
 }
-async function deleteJob(btn){
-  const j=jbEdit&&jbById(jbEdit.id);if(!j||!can('del'))return;
-  if(!arm(btn,'job:'+j.id,'ลบใบรับคำร้อง','กดอีกครั้งเพื่อลบใบรับคำร้อง'))return;
-  try{await Store.del('jobs',j.id);$('#jbDlg').close();toast(`ลบ ${jbNo(j)} แล้ว · แผนที่ลงไว้ยังอยู่`)}catch(err){jbErr(errText(err));noteWriteError(err)}
+/* delete a request with everything linked to it (user, 2 Dec 2026: "ถ้าลบ ใบคำร้อง PN-xx-xxxx ทั้งหมดที่ link ในระบบจะต้องลบออกไปด้วย"; chose
+   Master Plan rows of every month · Check Sheets · Lab steps · plans in Weekly Plan Onsite — but a plan already worked on (done / not done,
+   an NCR, after-job documents or a summary) stays as a record, with the Check Sheets made for it · a list of everything + typing the PN to
+   confirm · Admin / Planner only). Order: Lab → Check Sheets → Master Plan → plans → the request last, so a failure leaves it to retry. */
+function jbPlanKeepWhy(t){
+  const st=t.status||'planned';const w=[];
+  if(st==='done')w.push('เสร็จแล้ว');else if(st==='notdone')w.push('ไม่เสร็จ');else if(!['planned','postponed','cancelled'].includes(st))w.push(stTh(st));
+  if(typeof ncrOfTask==='function'&&ncrOfTask(t))w.push('มี NCR');
+  if(typeof reportsOf==='function'&&reportsOf(t).length)w.push('มีเอกสารหลังจบงาน');
+  if(t.doneSum)w.push('สรุปงานแล้ว');
+  return w.join(' · ');
+}
+async function jbDelScan(j){
+  await jbLoadPlans(j);const pn=j.planNo?mpjPn(j.planNo):'';const ids=new Set((j.items||[]).map(it=>it.id));
+  const pm=new Map();jbPlans(j).forEach(t=>pm.set(t.id,t));
+  if(pn)S.tasks.concat([...known.values()],ALL.data||[]).forEach(t=>{if(t&&mpjPn(t.planNo)===pn&&!isLeave(t))pm.set(t.id,t)});
+  const plans=[],keep=[];[...pm.values()].sort(byTime).forEach(t=>{const w=jbPlanKeepWhy(t);if(w)keep.push({t,w});else plans.push(t)});
+  const delT=new Set(plans.map(t=>t.id)),keepT=new Set(keep.map(x=>x.t.id));
+  const checks=(S.checks||[]).filter(c=>(c.jobId===j.id||ids.has(c.itemId)||delT.has(c.taskId))&&!keepT.has(c.taskId));
+  const keepCs=(S.checks||[]).filter(c=>keepT.has(c.taskId)&&(c.jobId===j.id||ids.has(c.itemId))).length;
+  const lab=(S.lab||[]).filter(r=>r.jobId===j.id||ids.has(r.id)||ids.has(r.itemId));
+  const mp=[];const seen=new Set();const addMp=(ent,r)=>{const k=ent+'|'+r.id;if(!r||!r.id||seen.has(k))return;seen.add(k);mp.push({ent,r})};
+  for(const ent of ['mpfm','mpins']){
+    if(pn){const rs=await Store.where(ent,'reqNo','==',j.planNo);rs.forEach(r=>addMp(ent,r))}
+    if(S.mpRows&&S.mpKey&&MP_ENT[S.mpKey.split('|')[0]]===ent)S.mpRows.forEach(r=>{if((pn&&mpjPn(r.reqNo)===pn)||ids.has(r.itemId))addMp(ent,r)})}
+  return {plans,keep,checks,keepCs,lab,mp};
+}
+async function deleteJob(){
+  const j=jbEdit&&jbById(jbEdit.id);if(!j)return;
+  if(!isPlanner()){toast('ลบใบรับคำร้องได้เฉพาะ Admin / Planner');return}
+  const btn=$('#jbDel');const old=btn.textContent;btn.disabled=true;btn.textContent='กำลังตรวจข้อมูลที่เชื่อมกัน…';
+  let L;try{L=await jbDelScan(j)}catch(err){toast('อ่านข้อมูลที่เชื่อมกันไม่สำเร็จ · '+errText(err));return}finally{btn.disabled=false;btn.textContent=old}
+  jbDelAsk(j,L);
+}
+function jbDelAsk(j,L){
+  let d=$('#jbDelDlg');
+  if(!d){d=document.createElement('dialog');d.id='jbDelDlg';d.className='confirm-dlg jbd-dlg';d.setAttribute('aria-labelledby','jbdT');document.body.appendChild(d);
+    d.addEventListener('input',e=>{if(e.target.id==='jbd-in'){const ok=e.target.value.trim().toUpperCase()===d._key.toUpperCase();$('#jbd-go').disabled=!ok}});
+    d.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='jbd-in'){e.preventDefault();if(!$('#jbd-go').disabled)$('#jbd-go').click()}});
+    d.addEventListener('click',e=>{if(e.target===d&&!d._busy){d.close();return}const b=e.target.closest('[data-jbd]');if(!b||d._busy)return;
+      if(b.dataset.jbd==='close')d.close();else jbDelRun(d._job,d._list,b)})}
+  const key=j.planNo||j.jobNo||'';d._job=j;d._list=L;d._key=key;d._busy=false;
+  const it=id=>(j.items||[]).find(x=>x.id===id);
+  const grp=(title,rows,cls)=>rows.length?`<details class="jbd-g${cls?' '+cls:''}"${rows.length<=6?' open':''}><summary><b>${title}</b><span class="jbd-n">${rows.length}</span></summary><ul>${rows.slice(0,40).map(x=>`<li>${x}</li>`).join('')}${rows.length>40?`<li class="jbd-more">… และอีก ${rows.length-40} รายการ</li>`:''}</ul></details>`:'';
+  const plan=t=>`${esc(fmtShort(parseD(t.date)))} · ${esc(typeLabel(t))}${t.customer?' · '+esc(t.customer):''}`;
+  const groups=[
+    grp('แผนใน Weekly Plan Onsite',L.plans.map(t=>`${plan(t)} <small>${esc(stTh(t.status||'planned'))}</small>`)),
+    grp('Master Plan',L.mp.map(({ent,r})=>`${ent==='mpfm'?'Flow Meter':'Instrument'} · ${esc(r.month||'')} · ${esc(r.tag||'(ไม่มี Tag)')}${r.jobNo?' · '+esc(r.jobNo):''}`)),
+    grp('Check Sheet',L.checks.map(c=>`${esc((CS_FORMS[c.form]||{}).code||c.form)} · ${esc(c.no||'')}${c.itemId&&it(c.itemId)?' · '+esc(it(c.itemId).tag||''):''} <small>${esc(csSt(c).th)}</small>`)),
+    grp('ขั้นงาน Lab',L.lab.map(r=>{const m=it(r.id)||it(r.itemId);return `${esc(m&&m.tag||r.id)}${m&&m.jobNo?' · '+esc(m.jobNo):''}${r.result?` <small>${r.result==='pass'?'PASS':'FAIL'}</small>`:''}`}))].join('');
+  const n=L.plans.length+L.mp.length+L.checks.length+L.lab.length;
+  d.innerHTML=`<div class="confirm-wrap jbd"><div class="confirm-ico" aria-hidden="true" style="background:#fde8e8;color:#b42323"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg></div>
+    <h2 id="jbdT">ลบใบรับคำร้อง ${esc(jbNo(j))}</h2>
+    <p>${esc(j.customer||'')}${(j.items||[]).length?` · ${(j.items||[]).length} เครื่อง`:''} · ลบแล้วกู้คืนไม่ได้ (ระบบเก็บบันทึกการลบไว้ตาม ISO 9001)</p>
+    <div class="jbd-sum">${n?`ข้อมูลที่ link กับใบนี้จะถูกลบด้วย <b>${n}</b> รายการ`:'ไม่มีข้อมูลอื่นที่ link กับใบนี้'}</div>
+    <div class="jbd-list">${groups}
+    ${L.keep.length?grp('แผนที่เก็บไว้ (ทำงานแล้ว · ไม่ลบ)',L.keep.map(({t,w})=>`${plan(t)} <small>${esc(w)}</small>`),'keep'):''}</div>
+    ${L.keep.length?`<p class="jbd-note">แผนที่ทำงานแล้ว ${L.keep.length} แผน${L.keepCs?` และ Check Sheet ของแผนนั้น ${L.keepCs} ใบ`:''} เก็บไว้เป็นบันทึก · ลบเองที่แผนได้ถ้าจำเป็น</p>`:''}
+    <label class="jbd-key" for="jbd-in">พิมพ์ <b class="mono">${esc(key)}</b> เพื่อยืนยัน</label>
+    <input id="jbd-in" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(key)}">
+    <div class="confirm-act"><button type="button" class="btn" data-jbd="close">ยกเลิก</button><button type="button" class="btn danger" id="jbd-go" data-jbd="go" disabled>ลบ${n?`ทั้งหมด ${n+1} รายการ`:'ใบรับคำร้อง'}</button></div></div>`;
+  d.showModal();setTimeout(()=>{const i=$('#jbd-in');if(i)i.focus()},30);
+}
+async function jbDelRun(j,L,btn){
+  const d=$('#jbDelDlg');if(!isPlanner())return;d._busy=true;btn.disabled=true;const steps=[];let fail=null;
+  const go=async(lbl,list,fn)=>{if(fail)return;let k=0;for(const x of list){btn.textContent=`กำลังลบ${lbl} ${k+1}/${list.length}…`;try{await fn(x);k++}catch(err){fail=err;break}}if(k)steps.push(`${lbl} ${k}`)};
+  await go('ขั้นงาน Lab',L.lab,r=>Store.del('lab',r.id));
+  if(L.lab.length){if(Array.isArray(S.lab)){const g=new Set(L.lab.map(r=>r.id));S.lab=S.lab.filter(r=>!g.has(r.id))}if(typeof LBC!=='undefined')LBC.v=null}
+  await go('Check Sheet',L.checks,c=>Store.del('checks',c.id));
+  await go('Master Plan',L.mp,({ent,r})=>Store.del(ent,r.id));
+  if(L.mp.length){const g=new Set(L.mp.map(x=>x.r.id));if(S.mpRows)S.mpRows=S.mpRows.filter(r=>!g.has(r.id));if(typeof mpInvalidate==='function')mpInvalidate()}
+  const pids=[],fids=[];
+  await go('แผน',L.plans,async t=>{await Store.del('tasks',t.id);known.delete(t.id);pids.push(...(t.photoIds||[]));fids.push(...(t.fileIds||[]),...reportsOf(t).map(f=>f.id))});
+  if(pids.length)cleanupPhotos(pids);if(fids.length)cleanupFiles(fids);
+  if(!fail){try{btn.textContent='กำลังลบใบรับคำร้อง…';await Store.del('jobs',j.id)}catch(err){fail=err}}
+  d._busy=false;
+  if(fail){noteWriteError(fail);btn.disabled=false;btn.textContent='ลองลบส่วนที่เหลือ';
+    toast(`ลบไม่ครบ: ${errText(fail)}${steps.length?` · ลบแล้ว ${steps.join(' · ')}`:''} · ใบรับคำร้องยังอยู่ กดลบอีกครั้งเพื่อลบส่วนที่เหลือ`);d.close();return}
+  d.close();if($('#jbDlg').open)$('#jbDlg').close();S.anim='view';render();
+  toast(`ลบ ${jbNo(j)} แล้ว${steps.length?` · พร้อม ${steps.join(' · ')}`:''}${L.keep.length?` · เก็บแผนที่ทำงานแล้ว ${L.keep.length} แผน`:''}`);
 }
 /* + ลงแผนรายวัน: the plan form filled from the booking (user: "แต่ละทีมวางแผนต่อจากข้อมูลต้นทางชุดเดียวกัน") */
 function planFromJob(){
