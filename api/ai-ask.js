@@ -35,7 +35,7 @@ const TOOLS = [
       text: str('words in JB no., PN, customer, Sale, location, detail (optional)'),
       state: { type: 'string', enum: ['any', 'pending', 'accepted', 'cancelled', 'review'] },
       date_from: str(`booked on or after, ${d} (optional)`), date_to: str(`booked on or before, ${d} (optional)`) } } },
-  { name: 'find_check_sheets', description: 'Search Check Sheets (QC LAB FLS-F-161 = qc, Data Flow Meter FLS-F-122 = data, Remove-Reinstall FLS-F-162 = rr, Service Report FLS-F-158 = sr): number, state, PN, who sent / approved, progress.',
+  { name: 'find_check_sheets', description: 'Search Check Sheets (QC LAB FLS-F-161 = qc, Data Flow Meter FLS-F-122 = data, Remove-Reinstall FLS-F-162 = rr, Service Report FLS-F-158 = sr): number, state, PN, who finished it, progress. Check Sheets have no approval step: state approved = finished (เสร็จแล้ว), draft = still being filled, rejected = an older sent-back sheet; submitted is no longer used.',
     input_schema: { type: 'object', additionalProperties: false, properties: {
       text: str('words in the sheet no., PN, title, customer (optional)'),
       form: { type: 'string', enum: ['', 'qc', 'data', 'rr', 'sr'] },

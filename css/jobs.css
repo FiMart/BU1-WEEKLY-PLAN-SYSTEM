@@ -264,7 +264,12 @@ input.jb-new{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 45%,transparent)
 .jb-path.v li{grid-template-columns:16px minmax(0,1fr);justify-items:start;align-items:start;column-gap:10px;row-gap:1px;text-align:left}
 .jb-path.v li>*:not(i){grid-column:2}
 .jb-path.v li i{grid-row:1/span 3;margin-top:3px}
-.jb-path.v li::before{top:-12px;left:6px;right:auto;width:2px;height:15px}
+/* v4.76.1 (user, 2 Dec 2026: the vertical road's lines stopped short of the dots): one line from under each dot to the next dot,
+   however tall the step's text is — drawn by the upper step (::after), green when the step it leads to is done */
+.jb-path.v li::before{display:none}
+.jb-path.v li:not(:last-child)::after{content:"";position:absolute;left:6px;top:17px;bottom:-15px;width:2px;background:var(--line);border-radius:1px}
+.jb-path.v li:has(+li.done):not(:last-child)::after{background:var(--good)}
+.jb-path.v li.skip:not(:last-child)::after,.jb-path.v li:has(+li.skip):not(:last-child)::after{background:none;border-left:2px dashed var(--line);width:0}
 .jb-path.v li span{font-size:13px;white-space:normal}
 .jb-path.v li small{font-size:11.5px;color:var(--muted);line-height:1.35}
 .jb-path.v .jb-flow{margin:3px 0 0;justify-self:start}
