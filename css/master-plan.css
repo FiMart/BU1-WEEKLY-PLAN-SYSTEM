@@ -372,7 +372,7 @@ button.mpr-pn:hover{text-decoration:underline}
   .mpr{gap:10px}
   .mpr-tabs{width:100%}.mpr-tab{flex:1;justify-content:center;padding:8px 6px}
   .mpr-mon{width:100%;justify-content:space-between}
-  .mpr-act{display:grid;grid-template-columns:repeat(4,auto) minmax(0,1fr)}
+  .mpr-act{display:grid;grid-template-columns:repeat(5,auto) minmax(0,1fr)}
   .mpr-act .btn{padding-inline:10px}
   .mpr-act .btn i,.mpr-act .mp-delbtn span{display:none}
   .mpr-act .btn.primary{justify-content:center}
@@ -380,3 +380,11 @@ button.mpr-pn:hover{text-decoration:underline}
   .mpr-fig.q{margin-left:0}
   .mpr-codes{max-width:150px}
 }
+/* ตรวจแถวซ้ำ (v4.74.2): dialog with one tickable line a suspect row */
+.mpd-dlg{width:min(640px,calc(100vw - 24px))}
+.mpd-list{display:grid;gap:6px;max-height:min(50vh,420px);overflow:auto;margin:10px 0;text-align:left}
+.mpd-row{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer}
+.mpd-row input{flex:none;width:16px;height:16px;margin-top:2px;accent-color:#dc2626}
+.mpd-row span{display:grid;gap:2px;min-width:0}
+.mpd-row b{font-size:13px}.mpd-row small{font-size:12px;color:var(--muted)}
+.mpd-row:has(input:checked){border-color:color-mix(in srgb,#dc2626 45%,var(--line));background:color-mix(in srgb,#dc2626 6%,var(--surface))}
