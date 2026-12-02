@@ -103,3 +103,64 @@ function qrLoop(){
 }
 function qrStop(){cancelAnimationFrame(QR_SCAN.raf);if(QR_SCAN.stream){QR_SCAN.stream.getTracks().forEach(t=>t.stop());QR_SCAN.stream=null}const v=$('#qrVid');if(v)v.srcObject=null}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qr-scan]');if(b)qrScan(null)});
+
+/* ---------- ป้าย QR JOB No. ติดเครื่อง (v4.75.1, user 2 Dec 2026: "เพิ่มปุ่มพิมพ์ป้าย QR JOB No. ติดเครื่อง"; chose both papers, picked when
+   printing — A4 sticker sheet 3 × 8 = 24 labels of 70 × 37 mm (a start position skips labels already used) or a label printer, one 50 × 30 mm
+   label a page · QR + JOB No. + TAG + PN + customer + Lab · buttons in the Lab tracking table, the request's meter section and the Lab
+   board's meter card). The QR holds the JOB No. as plain text: Lab โหมดสแกน, keyboard barcode readers and สแกน QR (opens the request) read it.
+   rows = [{jobNo, tag, pn, cust, lab}]; meters without a JOB No. are skipped (said in the dialog). ---------- */
+const JNL={fmt:'a4',start:1};
+try{const v=localStorage.getItem('bu1wp.jnlFmt');if(v==='a4'||v==='roll')JNL.fmt=v}catch(e){}
+const jnlRow=(j,it)=>({jobNo:String(it.jobNo||'').trim().toUpperCase(),tag:String(it.tag||'').trim(),pn:(j&&j.planNo)||'',cust:(j&&j.customer)||'',lab:it.lab&&typeof jbLabCode==='function'?jbLabCode(it.lab):''});
+function jnLabels(rows,title){
+  const ok=rows.filter(r=>r.jobNo);const skip=rows.length-ok.length;
+  if(!ok.length){toast(rows.length?'เครื่องที่เลือกยังไม่เปิด JOB · ยังไม่มีเลขให้พิมพ์ป้าย':'ไม่มีเครื่องให้พิมพ์ป้าย');return}
+  qrReady();let d=$('#jnlDlg');
+  if(!d){d=document.createElement('dialog');d.id='jnlDlg';d.className='confirm-dlg jnl-dlg';d.setAttribute('aria-labelledby','jnlT');document.body.appendChild(d)}
+  const f=JNL.fmt;
+  d.innerHTML=`<form method="dialog" class="confirm-wrap"><h2 id="jnlT">พิมพ์ป้าย QR JOB No. · ${ok.length} ป้าย</h2>
+    <p>${esc(title||'')}${skip?` · ข้าม ${skip} เครื่องที่ยังไม่เปิด JOB`:''}</p>
+    <div class="jnl-opt" role="radiogroup" aria-label="กระดาษ">
+      <label><input type="radio" name="jnl-fmt" value="a4"${f==='a4'?' checked':''}><span><b>กระดาษสติกเกอร์ A4</b><small>24 ดวงต่อแผ่น (3 × 8) · ดวงละ 70 × 37 มม. · เครื่องพิมพ์สำนักงาน</small></span></label>
+      <label><input type="radio" name="jnl-fmt" value="roll"${f==='roll'?' checked':''}><span><b>เครื่องพิมพ์ฉลาก</b><small>1 ดวงต่อหน้า · 50 × 30 มม.</small></span></label></div>
+    <label class="jnl-start"${f==='a4'?'':' hidden'}><span>เริ่มที่ดวงที่ (ข้ามดวงที่ใช้ไปแล้วบนแผ่น)</span><input type="number" id="jnl-start" min="1" max="24" value="${JNL.start}"></label>
+    <div class="confirm-act"><button type="button" class="btn" data-jnl="no">ยกเลิก</button><button type="button" class="btn primary" data-jnl="go">พิมพ์ป้าย</button></div></form>`;
+  d.onchange=e=>{if(e.target.name==='jnl-fmt'){const s=d.querySelector('.jnl-start');if(s)s.hidden=e.target.value!=='a4'}};
+  d.onclick=e=>{const b=e.target.closest('[data-jnl]');if(!b){if(e.target===d)d.close();return}if(b.dataset.jnl==='no'){d.close();return}
+    const fmt=(d.querySelector('input[name="jnl-fmt"]:checked')||{}).value||'a4';const start=Math.max(1,Math.min(24,Math.floor(Number(($('#jnl-start')||{}).value)||1)));
+    JNL.fmt=fmt;JNL.start=start;try{localStorage.setItem('bu1wp.jnlFmt',fmt)}catch(err){}d.close();
+    const go=()=>csOpenPrint(jnlHtml(ok,fmt,fmt==='a4'?start:1),`ป้าย-JOB-No_${ok.length}.html`);
+    if(typeof window.qrcode==='function')go();else qrReady().then(go)};/* the print window opens in the same click when the QR maker is loaded (no popup block) */
+  d.showModal();
+}
+function jnlHtml(rows,fmt,start){
+  const a4=fmt==='a4';const lab=r=>`<div class="lb"><div class="q">${qrImg(r.jobNo,96)}</div><div class="t"><b>${esc(r.jobNo)}</b>${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}<span>${esc([r.pn,r.lab].filter(Boolean).join(' · '))}</span>${r.cust?`<span class="cu">${esc(r.cust)}</span>`:''}</div></div>`;
+  let pages='';
+  if(a4){const cells=Array.from({length:start-1},()=>null).concat(rows);for(let i=0;i<cells.length;i+=24)pages+=`<div class="pg a4">${cells.slice(i,i+24).map(r=>r?lab(r):'<div class="lb no"></div>').join('')}</div>`}
+  else pages=rows.map(r=>`<div class="pg roll">${lab(r)}</div>`).join('');
+  return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ป้าย QR JOB No. · ${rows.length} ป้าย</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@600;700&display=swap">
+<style>@page{size:${a4?'A4':'50mm 30mm'};margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+html{background:#d5dce6}body{margin:0;padding:12px;font-family:"IBM Plex Sans Thai",Tahoma,sans-serif;color:#000}
+.bar{display:flex;gap:10px;align-items:center;max-width:210mm;margin:0 auto 10px;padding:8px 12px;background:#eef3fa;border-radius:8px;font-size:12px}.bar button{font:inherit;font-weight:600;padding:6px 14px;border-radius:6px;border:0;background:#1462d0;color:#fff;cursor:pointer}
+.pg{background:#fff;margin:0 auto 12px;box-shadow:0 3px 14px rgba(11,27,51,.22);overflow:hidden;break-after:page;page-break-after:always}
+div.pg:last-of-type{break-after:auto;page-break-after:auto}
+.pg.a4{width:210mm;height:296.8mm;display:grid;grid-template-columns:repeat(3,70mm);grid-template-rows:repeat(8,37.1mm)}/* a hair under the paper, or rounding adds a blank page */
+.pg.a4 .lb{outline:1px dashed #c3ccd9;outline-offset:-1px}
+.lb{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2.5mm;align-items:center;padding:2.5mm 3mm;overflow:hidden}
+.q img{display:block;width:25mm!important;height:25mm!important;image-rendering:pixelated}
+.t{display:grid;gap:.5mm;min-width:0;line-height:1.2}
+.t b{font:700 9.5pt "IBM Plex Mono",monospace;word-break:break-all}
+.t span{font-size:7.6pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t .tag{font-size:9pt;font-weight:700}
+.t .cu{color:#333}
+.pg.roll{width:50mm;height:29.8mm}.roll .lb{height:29.8mm;padding:1.5mm 2mm;gap:1.5mm}
+.roll .q img{width:19mm!important;height:19mm!important}.roll .t b{font-size:6.5pt;white-space:nowrap;word-break:normal}.roll .t span{font-size:6.2pt}.roll .t .tag{font-size:7.4pt}
+@media print{html{background:#fff}body{padding:0}.bar{display:none}.pg{margin:0;box-shadow:none}.pg.a4 .lb{outline:0}}</style></head><body>
+<div class="bar">${typeof printBackHtml==='function'?printBackHtml():''}<button onclick="window.print()">พิมพ์ป้าย</button><span>${rows.length} ป้าย · ${a4?`กระดาษสติกเกอร์ A4 24 ดวง (70 × 37 มม.)${start>1?` · เริ่มดวงที่ ${start}`:''}`:'ฉลาก 50 × 30 มม.'} · ตั้งการพิมพ์ "ขนาดจริง / 100%" ไม่ย่อหน้า</span></div>
+${pages}</body></html>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-jnl-job]');if(!b)return;
+  /* a request's meters: as stored, or as on screen while the request form is open */
+  const j=jbById(b.dataset.jnlJob);if(!j)return;const its=(typeof jbEdit!=='undefined'&&jbEdit&&jbEdit.id===j.id?jbEdit.items:j.items)||[];
+  const only=b.dataset.jnlItem;jnLabels(its.filter(it=>String(it.tag||'').trim()&&(!only||it.id===only)).map(it=>jnlRow(j,it)),`${jbNo(j)} · ${j.customer||''}`)});

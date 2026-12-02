@@ -163,7 +163,7 @@ function labCard(m){
   return `<article class="lb-card${ins?' ins':''}${m.stay>=7&&m.cur<6&&m.cur>0?' crit':''}"><div class="lb-ch"><b class="mono">${esc(labName(m))}</b>${rs?`<span class="lbr-r1 ${rs}">${rs.toUpperCase()}</span>`:''}${stay}</div>
     <div class="lb-cm">${esc([m.it.jobNo?m.it.tag:'',ins?'Instrument':m.it.type,m.it.size?String(m.it.size).replace(/"+$/,'')+'"':'',m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</div>
     <div class="lb-cc"><button type="button" class="lnk" data-job-open="${esc(m.j.id)}">${esc(jbNo(m.j))}</button> · ${esc(m.j.customer||'')}</div>
-    ${road}${rep}<div class="lb-ca">${qc}${btn}</div></article>`;
+    ${road}${rep}<div class="lb-ca">${qc}${btn}${m.it.jobNo?`<button type="button" class="lb-qc add lbr-lbl" data-jnl-job="${esc(m.j.id)}" data-jnl-item="${esc(m.it.id)}" title="พิมพ์ป้าย QR JOB No. ของเครื่องนี้" aria-label="พิมพ์ป้าย QR ${esc(m.it.jobNo)}">🏷</button>`:''}</div></article>`;
 }
 
 /* ---------- (1) the board by request: one card a request with its meters counted per stage ---------- */
@@ -216,7 +216,8 @@ function labReqDraw(){
       <select id="lbm-stage" aria-label="ขั้นที่จะทำ">${LAB_STAGES.map(s=>`<option value="${s.id}"${s.id===LBM.stage?' selected':''}>${esc(s.th)}</option>`).join('')}</select>
       <button type="button" class="btn sm primary" data-lbm-do>✓ ทำขั้นนี้ให้${nsel?` ${nsel} เครื่อง`:'ทั้งใบ'}</button>
       ${noQc.length&&canWork()?`<button type="button" class="btn sm" data-lbm-qc>สร้าง QC Check Sheet ที่ยังไม่มี (${noQc.length})</button>`:''}
-      <span class="grow"></span><button type="button" class="btn sm" data-lb-scan="${esc(j.id)}">โหมดสแกน</button></div>`:''}
+      <span class="grow"></span><button type="button" class="btn sm" data-lbm-lbl>🏷 พิมพ์ป้าย QR${nsel?` (${nsel})`:' ทั้งใบ'}</button><button type="button" class="btn sm" data-lb-scan="${esc(j.id)}">โหมดสแกน</button></div>`
+      :`<div class="lbm-tools"><span class="grow"></span><button type="button" class="btn sm" data-lbm-lbl>🏷 พิมพ์ป้าย QR ทั้งใบ</button></div>`}
     <div class="lbm-scroll"><table class="lbm-t"><thead><tr>${ed?'<th class="sel"></th>':''}<th class="no">#</th><th class="mt">JOB No. / TAG</th>${LAB_STAGES.map((s,i)=>`<th class="st" title="${esc(s.col)}"><i>${i+1}</i>${esc(s.th)}</th>`).join('')}<th>ผล Cal</th><th>กำหนดส่ง Report</th><th>QC</th></tr></thead>
     <tbody>${ms.map((m,i)=>`<tr class="${LBM.sel.has(m.it.id)?'sel':''}">${ed?`<td class="sel"><input type="checkbox" data-lbm-sel="${esc(m.it.id)}"${LBM.sel.has(m.it.id)?' checked':''} aria-label="เลือก ${esc(m.it.tag||'')}"></td>`:''}
       <td class="no">${i+1}</td><td class="mt"><b class="mono${m.it.jobNo?'':' none'}">${esc(m.it.jobNo||'ยังไม่เปิด JOB')}</b><small>${esc([m.it.tag,m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</small></td>
@@ -239,6 +240,9 @@ async function labReqClick(e){
     if(!LBM.sel.size&&ms.length>1&&!await askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${ms.length} เครื่อง?`,`${jbNo(jbById(LBM.job))} · ทุกเครื่องที่ยังไม่ถึงขั้นนี้จะถูกติ๊กถึงขั้นนี้ (ขั้นก่อนหน้าที่ยังไม่ติ๊กด้วย)`,'ทำทั้งใบ'))return;
     go.disabled=true;await labMarkMany(ms,st);LBM.sel=new Set();labReqDraw();return}
   const qc=t.closest('[data-lbm-qc]');if(qc){await labQcAll(LBM.job,qc);labReqDraw();return}
+  /* ป้าย QR JOB No. (v4.75.1): the ticked meters, else the whole request */
+  if(t.closest('[data-lbm-lbl]')&&typeof jnLabels==='function'){const j=jbById(LBM.job);const p=labJobProg(LBM.job);const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
+    jnLabels(ms.map(m=>jnlRow(j,m.it)),`${jbNo(j)} · ${j.customer||''}`);return}
 }
 function labReqChange(e){const t=e.target;
   if(t.matches('[data-lbm-all]')){LBM.sel=t.checked?new Set(labJobProg(LBM.job).ms.map(m=>m.it.id)):new Set();labReqDraw();return}
