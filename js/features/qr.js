@@ -60,7 +60,10 @@ function qrHandle(txt){
 /* ---------- สแกน QR in the app: the camera (BarcodeDetector, else jsQR), or a photo from the device ---------- */
 const QR_SCAN={stream:null,raf:0,det:null,busy:false,cv:null};
 function qrMsg(m,bad){const p=$('#qrMsg');if(p){p.textContent=m;p.classList.toggle('bad',!!bad)}}
-async function qrScan(){
+/* onText (v4.75.0, Lab โหมดสแกน): the camera stays open and every new code goes to onText(text) → a message shown under the picture;
+   without it a code closes the scanner and opens what it points to (qrHandle) */
+async function qrScan(onText){
+  QR_SCAN.cb=typeof onText==='function'?onText:null;QR_SCAN.last='';QR_SCAN.lastAt=0;
   let d=$('#qrDlg');
   if(!d){d=document.createElement('dialog');d.id='qrDlg';d.className='qr-dlg';d.setAttribute('aria-labelledby','qrT');document.body.appendChild(d);
     d.innerHTML=`<div class="qr-wrap"><header><b id="qrT">สแกน QR code</b><button type="button" class="icon-btn" data-qr-close aria-label="ปิด">✕</button></header>
@@ -69,7 +72,7 @@ async function qrScan(){
     d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-qr-close]'))d.close()});
     d.addEventListener('close',qrStop);
     $('#qrFile').addEventListener('change',async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;qrMsg('กำลังอ่านรูป…');
-      const img=new Image();const u=URL.createObjectURL(f);try{img.src=u;await img.decode();const t=await qrRead(img);if(t){d.close();qrHandle(t)}else qrMsg('อ่าน QR ในรูปไม่ได้ · ถ่ายให้ QR ชัดและเต็มกรอบมากขึ้น',true)}
+      const img=new Image();const u=URL.createObjectURL(f);try{img.src=u;await img.decode();const t=await qrRead(img);if(t){if(QR_SCAN.cb){const r=await QR_SCAN.cb(t);qrMsg(r||t)}else{d.close();qrHandle(t)}}else qrMsg('อ่าน QR ในรูปไม่ได้ · ถ่ายให้ QR ชัดและเต็มกรอบมากขึ้น',true)}
       catch(err){qrMsg('เปิดรูปนี้ไม่ได้',true)}finally{URL.revokeObjectURL(u)}})}
   if(!d.open)d.showModal();qrMsg('กำลังเปิดกล้อง…');
   if(!QR_SCAN.det&&'BarcodeDetector' in window){try{const f=await window.BarcodeDetector.getSupportedFormats();if(f.includes('qr_code'))QR_SCAN.det=new window.BarcodeDetector({formats:['qr_code']})}catch(e){}}
@@ -93,8 +96,10 @@ async function qrRead(src){
 function qrLoop(){
   const v=$('#qrVid');let last=0;
   const tick=async now=>{if(!QR_SCAN.stream)return;QR_SCAN.raf=requestAnimationFrame(tick);if(QR_SCAN.busy||now-last<200||v.readyState<2)return;last=now;QR_SCAN.busy=true;
-    try{const t=await qrRead(v);if(t&&QR_SCAN.stream){const d=$('#qrDlg');if(d&&d.open)d.close();qrHandle(t)}}finally{QR_SCAN.busy=false}};
+    try{const t=await qrRead(v);
+      if(t&&QR_SCAN.stream&&QR_SCAN.cb){if(t!==QR_SCAN.last||now-QR_SCAN.lastAt>3000){QR_SCAN.last=t;QR_SCAN.lastAt=now;const r=await QR_SCAN.cb(t);qrMsg(r||t)}}/* keep scanning; the same code is read once in 3 s */
+      else if(t&&QR_SCAN.stream){const d=$('#qrDlg');if(d&&d.open)d.close();qrHandle(t)}}finally{QR_SCAN.busy=false}};
   QR_SCAN.raf=requestAnimationFrame(tick);
 }
 function qrStop(){cancelAnimationFrame(QR_SCAN.raf);if(QR_SCAN.stream){QR_SCAN.stream.getTracks().forEach(t=>t.stop());QR_SCAN.stream=null}const v=$('#qrVid');if(v)v.srcObject=null}
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qr-scan]');if(b)qrScan()});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qr-scan]');if(b)qrScan(null)});

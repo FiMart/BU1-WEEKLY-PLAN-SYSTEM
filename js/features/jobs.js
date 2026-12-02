@@ -17,6 +17,10 @@ const jbSvcHas=(j,k)=>jbSvcList(j&&j.svcType).includes(k);
 const jbSvcSite=j=>jbSvcHas(j,'onsite')||jbSvcHas(j,'mobile');/* goes to the customer's site (Master Plan "ไปหน้างานด้วย") */
 const JB_REPORTS=['Calibration certificate','Loop test transmitter report','Before calibration result','Input to flow computer (support technical data)','Gas meter calibration certificate','Configuration (support technical data)','Pressure / Temperature calibration certificate'];
 const JB_METHODS=['1 · ISO 4185:1980 (Weighing Method)','2 · API Chapter 4 Section 5 (Master meter Method)','3 · DKD-R6-1 (Pressure)','4 · Comparison technique (Temperature)'];
+/* v4.74.1 (user, 2 Dec 2026: "method 1 กับ 2 ให้อยู่ใน Flow Meter เหมือนเดิม แต่ 3 กับ 4 ย้ายไปอยู่ใน instrument"): the methods offered per meter kind;
+   a value saved before that does not fit stays selectable on that meter */
+const JB_METHOD_OF={fm:[1,2],ins:[3,4]};
+const jbMethodOk=(kind,m)=>!m||JB_METHOD_OF[kind==='ins'?'ins':'fm'].includes(Number(m));
 const JB_WITNESS=[['customer','Customer'],['excise','Excise'],['wm','W&M'],['customs','Customs'],['other','Other']];
 const JB_MATERIALS=['Blind plate','Blind flange','Gasket'];
 const JB_OUTPUTS=['4-20 mA','Pulse','Frequency','HART','Modbus','Profibus'];
@@ -201,13 +205,21 @@ function jbPath(j,plans){
   const lab=(S.lab||[]).filter(r=>r.jobId===j.id);const qc=(S.checks||[]).filter(c=>c.form==='qc'&&c.jobId===j.id&&c.state!=='rejected');
   const labDone=items.length&&items.every(it=>lab.some(r=>r.itemId===it.id&&r.steps&&r.steps.ret&&r.steps.ret.at));
   const site=jbSvcSite(j),inh=jbSvcHas(j,'inhouse');
+  /* the lab's progress counted per meter (v4.75.0, lab.js labJobProg): รับ / Cal / Report / ส่งคืน x of n */
+  const lp=typeof labJobProg==='function'&&!cx?labJobProg(j.id):null;
+  const labStep=lp&&lp.n?{k:'lab',l:'Lab',st:lp.done?'done':lp.c.recv||lp.ms.some(m=>m.c)?(lp.late?'late':'now'):'',
+      n:`${lp.done?'ส่งคืนครบ · ':lp.ready?'พร้อมส่งคืน · ':''}รับ ${lp.c.recv}/${lp.n} · Cal ${lp.c.cal}/${lp.n} · Report ${lp.c.rep}/${lp.n} · ส่งคืน ${lp.c.ret}/${lp.n}${lp.fail?` · FAIL ${lp.fail}`:''}`}:null;
   return [
     {k:'send',l:'ส่งคำร้อง',st:'done',n:`${jbWhen(j.bookedAt)}${who(j.bookedBy)?' · '+who(j.bookedBy):''}`},
     {k:'acc',l:'รับงาน',st:cx?'':j.state==='accepted'?'done':af&&af[0]==='delay'?'late':'now',n:j.acceptedAt?`${jbWhen(j.acceptedAt)}${who(j.acceptedBy)?' · '+who(j.acceptedBy):''}`:cx?'ยกเลิกแล้ว':'รอ Planner',f:af},
     {k:'mp',l:'Master Plan',st:cx||!j.planNo||!items.length?'':typeof mpInOpen==='function'&&mpInOpen(j)?'now':'done',n:!j.planNo?'รอเลข PN':!items.length?'ยังไม่มีเครื่อง':typeof mpInOpen==='function'&&mpInOpen(j)?'เข้าแล้ว · รอรับทราบ':`ลงเดือน ${j.wantFrom?TH_MON[parseD(j.wantFrom).getMonth()]:'—'}`},
     {k:'plan',l:'ลงแผน',st:cx?'':ps.length?'done':!site?'skip':j.state==='accepted'?(j.wantFrom&&j.wantFrom<ymd(new Date())?'late':'now'):'',n:ps.length?`${ps.length} แผน`:!site?'In-house · ไม่ต้องไปหน้างาน':'ยังไม่ลงแผน'},
-    {k:'lab',l:'Lab',st:cx?'':labDone?'done':lab.length||qc.length?'now':!inh&&!items.some(it=>it.lab)?'skip':'',n:labDone?'ส่งคืนครบ':lab.length||qc.length?`กำลังทำ ${Math.max(lab.length,qc.length)} เครื่อง`:!inh&&!items.some(it=>it.lab)?'ไม่มีงาน Lab':'ยังไม่เข้า Lab'}];
+    labStep||{k:'lab',l:'Lab',st:cx?'':labDone?'done':lab.length||qc.length?'now':!inh&&!items.some(it=>it.lab)?'skip':'',n:labDone?'ส่งคืนครบ':lab.length||qc.length?`กำลังทำ ${Math.max(lab.length,qc.length)} เครื่อง`:!inh&&!items.some(it=>it.lab)?'ไม่มีงาน Lab':'ยังไม่เข้า Lab'}];
 }
+/* the lab chip on a request card (v4.75.0): what Sale needs to answer the customer */
+function jbLabChip(j){const lp=j.state!=='cancelled'&&typeof labJobProg==='function'?labJobProg(j.id):null;if(!lp||!lp.n||!(lp.c.recv||lp.ms.some(m=>m.c)))return '';
+  const t=lp.done?'ส่งคืนครบ':lp.ready?'พร้อมส่งคืน':`Lab · Cal ${lp.c.cal}/${lp.n}`;
+  return `<span class="c lab${lp.ready||lp.done?' ok':lp.late?' bad':''}" title="${esc(`รับ ${lp.c.recv}/${lp.n} · Cal ${lp.c.cal}/${lp.n} · Report ${lp.c.rep}/${lp.n} · ส่งคืน ${lp.c.ret}/${lp.n}`)}">${esc(t)}</span>`}
 const jbPathHtml=(j,ps,cls)=>`<ol class="jb-path ${cls||''}" aria-label="เส้นทางงาน">${jbPath(j,ps).map(s=>`<li class="${s.st||'todo'}" title="${esc(s.l+' · '+s.n)}"><i aria-hidden="true"></i><span>${esc(s.l)}</span>${cls==='v'?`<small>${esc(s.n)}</small>${s.f?flowChip(s.f):''}`:''}</li>`).join('')}</ol>`;
 const jbKinds=j=>{const l=(j.items||[]).filter(it=>String(it.tag||'').trim());return {fm:l.filter(it=>jbItemKind(it,j)==='fm').length,ins:l.filter(it=>jbItemKind(it,j)==='ins').length,jn:l.filter(it=>it.jobNo).length,n:l.length}};
 function jbCard(j){
@@ -215,7 +227,7 @@ function jbCard(j){
   return `<article class="jbl-card st-${esc(j.state||'pending')}${jbUrgent(j)?' urg':''}" data-job-open="${esc(j.id)}" tabindex="0" role="button" aria-label="${esc(`${jbNo(j)} ${j.customer||''} ${s.th}`)}" style="--c:${s.c}">
     <header><b class="jbl-pn mono${j.planNo?'':' none'}">${esc(jbNo(j))}</b>${jbStatePill(j)}${jbNeedsReview(j)?'<span class="jb-rev">รอ review</span>':''}<span class="grow"></span>${flowChip(jobFlow(j,ps))}</header>
     <div class="jbl-cust"><b>${esc(j.customer||'—')}</b>${j.location?`<span>${esc(j.location)}</span>`:''}</div>
-    <div class="jbl-chips">${jbSvcList(j.svcType).map(x=>`<span class="c svc">${esc(jbSvcShort[x])}</span>`).join('')}${k.fm?`<span class="c fm">Flow Meter ${k.fm}</span>`:''}${k.ins?`<span class="c ins">Instrument ${k.ins}</span>`:''}${!k.n?'<span class="c none">ยังไม่มีเครื่อง</span>':''}${k.n&&k.jn?`<span class="c jn">JOB No. ${k.jn}/${k.n}</span>`:''}${j.state!=='cancelled'&&jbReqN(j)?`<span class="c jreq" title="Sale ขอเปิด JOB No. ก่อนกำหนด · รอ Planner อนุมัติ">ขอเปิด JOB ${jbReqN(j)}</span>`:''}${j.src==='mp'?'<span class="c mp">จาก Master Plan</span>':''}${jbUrgent(j)?'<span class="jb-urgent">ด่วน</span>':''}</div>
+    <div class="jbl-chips">${jbSvcList(j.svcType).map(x=>`<span class="c svc">${esc(jbSvcShort[x])}</span>`).join('')}${k.fm?`<span class="c fm">Flow Meter ${k.fm}</span>`:''}${k.ins?`<span class="c ins">Instrument ${k.ins}</span>`:''}${!k.n?'<span class="c none">ยังไม่มีเครื่อง</span>':''}${k.n&&k.jn?`<span class="c jn">JOB No. ${k.jn}/${k.n}</span>`:''}${jbLabChip(j)}${j.state!=='cancelled'&&jbReqN(j)?`<span class="c jreq" title="Sale ขอเปิด JOB No. ก่อนกำหนด · รอ Planner อนุมัติ">ขอเปิด JOB ${jbReqN(j)}</span>`:''}${j.src==='mp'?'<span class="c mp">จาก Master Plan</span>':''}${jbUrgent(j)?'<span class="jb-urgent">ด่วน</span>':''}</div>
     <dl class="jbl-info"><div><dt>ลูกค้าต้องการ</dt><dd>${esc(jbWant(j))}${lead!=null?`<small class="${jbShort(j)?'bad':''}">${lead<0?'ส่งหลังวันงาน':`ล่วงหน้า ${lead} วันทำงาน`}</small>`:''}</dd></div><div><dt>Sale</dt><dd>${esc(j.sale||'—')}</dd></div><div><dt>รับคำร้อง</dt><dd>${esc(j.bookedAt?fmtShort(new Date(j.bookedAt)):'—')}</dd></div></dl>
     ${jbPathHtml(j,ps)}
     ${j.detail?`<p class="jbl-det">${esc(j.detail)}</p>`:''}</article>`;
@@ -394,7 +406,7 @@ function jbItemsHtml(){
   const filled=(it,kd)=>MORE[kd].filter(k=>it[k]&&!(k==='product'&&/^(Flowmeter|Instrument)$/.test(it[k]))).length+((it.witness||[]).length?1:0);
   const more=(i,it,ins)=>{const c=(k,t,a,cls)=>lbl(t,inp(i,k,a),cls);
     const common=`${c('points','Calibration point',` maxlength="120" placeholder="${ins?'0, 25, 50, 75, 100 %':'@ 1500, 2500, 3000 … kg/h'}"`,'w2')}${c('acc','Accuracy (±)',' maxlength="20"')}${c('interval','Calibration interval',' maxlength="20" placeholder="1 ปี"')}
-      ${lbl('Method',sel(i,'method',o(JB_METHODS.map((m,k)=>[k+1,m]),it.method,'—')),'w2')}${lbl('ISO/IEC 17025 Accredit',sel(i,'accr',o([['yes','YES'],['no','NO']],it.accr,'—')))}
+      ${lbl('Method',sel(i,'method',o(JB_METHOD_OF[ins?'ins':'fm'].concat(it.method&&!jbMethodOk(ins?'ins':'fm',it.method)?[Number(it.method)]:[]).map(n=>[n,JB_METHODS[n-1]||String(n)]),it.method,'—')),'w2')}${lbl('ISO/IEC 17025 Accredit',sel(i,'accr',o([['yes','YES'],['no','NO']],it.accr,'—')))}
       ${lbl('Round',sel(i,'round',o(CAL_ROUNDS.concat(it.round&&!CAL_ROUNDS.includes(it.round)?[it.round]:[]).map(r=>[r,r]),it.round,'—')))}${c('refer','Refer Job No.',' maxlength="40"')}
       <div class="jb-wit w2"><span>Witness</span>${JB_WITNESS.map(([k,l])=>`<label><input type="checkbox" data-jbitw="${i}|${k}"${(it.witness||[]).includes(k)?' checked':''}${dis}>${l}</label>`).join('')}</div>`;
     return ins?`${c('output','Output signal',' maxlength="40" list="jb-dl-out"')}${lbl('Remove (วันที่ถอด)',dt(i,'remove'))}${lbl('Cal (วันที่สอบเทียบ)',dt(i,'cal'))}${lbl('Install (วันที่ติดตั้ง)',dt(i,'install'))}${c('bu','BU (R / I)',' maxlength="12" list="jb-dl-bu"')}${lbl('รับ / ส่ง',sel(i,'rs',o(JB_INS_RS.concat(it.rs&&!JB_INS_RS.includes(it.rs)?[it.rs]:[]).map(x=>[x,x]),it.rs,'—')))}${common}`
@@ -549,7 +561,12 @@ const jbItemsKey=l=>(l||[]).map(it=>JB_ITEM_F.filter(k=>k!=='lab'&&k!=='jobNo').
   const btn=$('#jbSave');btn.disabled=true;
   try{await Store.set('jobs',id,data);jbEdit.saved=true;$('#jbDlg').close();if(!old)jbDoneAsk(Object.assign({id},data));
     toast(old?(rev?`บันทึก ${jbNo(data)} แล้ว · แจ้ง Planner ให้ review การแก้ไขแล้ว`:`บันทึก ${jbNo(data)} แล้ว`):`ส่งใบรับคำร้อง ${data.planNo} แล้ว · รับคำร้องเมื่อ ${jbWhen(now)} · รอ Planner รับงาน`);
-    if(data.planNo&&typeof jbToMp==='function')jbToMp(Object.assign({id},data))/* meters → Master Plan FM / INS (js/features/mp-jobs.js) */
+    /* meters → Master Plan FM / INS (js/features/mp-jobs.js); prev = Tags as they were, so a corrected Tag renames its row (v4.74.2) */
+    {const oi=new Map(((old&&old.items)||[]).map(x=>[x.id,x]));const prev={};
+      (data.items||[]).forEach(it=>{const o=oi.get(it.id);if(o&&String(o.tag||'').trim()&&mdKey(o.tag)!==mdKey(it.tag))prev[it.id]=o.tag});
+      if(data.planNo&&typeof jbToMp==='function')jbToMp(Object.assign({id},data),{prev});
+      const gone=((old&&old.items)||[]).filter(o=>String(o.tag||'').trim()&&!(data.items||[]).some(it=>it.id===o.id));
+      if(old&&old.planNo&&gone.length)setTimeout(()=>toast(`ลบ ${gone.map(o=>o.tag).join(', ')} ออกจากใบรับคำร้องแล้ว · แถวใน Master Plan ยังอยู่ — ลบที่หน้า Master Plan (ปุ่ม ตรวจแถวซ้ำ) ถ้าไม่ใช้แล้ว`),2200)}
     /* a JOB No. set / changed here goes to every Master Plan month and every plan of this PN (jobNoLink, v4.69.0) */
     if(data.planNo&&typeof jobNoLink==='function'){const oi=new Map(((old&&old.items)||[]).map(x=>[x.id,x]));
       const ch=(data.items||[]).filter(it=>{const o=oi.get(it.id);return it.tag&&(o?String(o.jobNo||'').toUpperCase()!==String(it.jobNo||'').toUpperCase():!!it.jobNo)});
@@ -884,7 +901,8 @@ document.addEventListener('change',e=>{const t=e.target;if(!jbEdit)return;
       if(!jbCanOpen()){it.jobNo=jbEdit.base&&jbEdit.base.get(it.id)?jbEdit.base.get(it.id).jobNo:'';t.value=it.jobNo;return}
       it.jobNo=v;t.value=v;if(!v){delete it.jobOpen;jbItemsRedraw(Number(i))}}
     /* Flow Meter ↔ Instrument: the default Product follows, the card shows that kind's fields, the request's line follows its meters */
-    if(k==='kind'){if(t.value==='ins'&&(!it.product||it.product==='Flowmeter'))it.product='Instrument';if(t.value==='fm'&&(!it.product||it.product==='Instrument'))it.product='Flowmeter';jbItemsRedraw(Number(i));jbLineSync()}
+    if(k==='kind'){if(!jbMethodOk(t.value,it.method))it.method='';/* Flow Meter = method 1–2, Instrument = 3–4 (v4.74.1) */
+      if(t.value==='ins'&&(!it.product||it.product==='Flowmeter'))it.product='Instrument';if(t.value==='fm'&&(!it.product||it.product==='Instrument'))it.product='Flowmeter';jbItemsRedraw(Number(i));jbLineSync()}
     return}
   if(t.dataset&&t.dataset.jbitw){const [i,k]=t.dataset.jbitw.split('|');const it=jbEdit.items[i];if(it){const w=new Set(it.witness||[]);t.checked?w.add(k):w.delete(k);it.witness=[...w]}return}
   if(t.id==='jb-certSame'){const c=document.querySelector('#jbBody .jb-cert');if(c)c.hidden=t.checked}
@@ -999,7 +1017,7 @@ async function jbxTemplate(btn){
   btn.disabled=true;
   try{const X=await loadXLSX();const wb=X.utils.book_new();const head=JB_X.map(x=>x[1]);
     const ex=[{kind:'FM',tag:'FT-101',product:'Flowmeter',type:'Coriolis meter',size:'2',cls:'150#',output:'4-20 mA',range:'0–40 m³/h',points:'10%, 50%, 100%',acc:'0.5%',interval:'1 ปี',method:'2',accr:'YES',round:'A (Excise)',witness:'Customer, Excise',lab:'3'},
-      {kind:'INS',tag:'PT-201',product:'Instrument',type:'PT',output:'4-20 mA',range:'0–10 bar',points:'0, 25, 50, 75, 100 %',lab:'Ins.7',plant:'HD4',remove:'2026-12-01',cal:'2026-12-03',install:'2026-12-05',bu:'BU1',rs:'ทีมถอด'}];
+      {kind:'INS',tag:'PT-201',product:'Instrument',type:'PT',output:'4-20 mA',range:'0–10 bar',points:'0, 25, 50, 75, 100 %',method:'3',lab:'Ins.7',plant:'HD4',remove:'2026-12-01',cal:'2026-12-03',install:'2026-12-05',bu:'BU1',rs:'ทีมถอด'}];
     const ws=X.utils.aoa_to_sheet([head,...ex.map(o=>JB_X.map(([k])=>o[k]||''))]);ws['!cols']=head.map(h=>({wch:Math.max(10,Math.min(34,h.length+2))}));
     X.utils.book_append_sheet(wb,ws,'UUT');await saveFile('FLS-F-018_UUT_template.xlsx',X.write(wb,{type:'array',bookType:'xlsx'}))}
   catch(e){toast('สร้างแม่แบบไม่สำเร็จ')}finally{btn.disabled=false}

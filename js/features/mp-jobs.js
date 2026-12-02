@@ -55,7 +55,7 @@ async function mpJobSync(pn,tab){
   const k=tab+'|'+pn;if(MPJ.busy.has(k))return mpJobSoon({reqNo:pn},tab);
   if(S.mode==='live'&&!S.jobsReady){setTimeout(()=>mpJobSync(pn,tab),3000);return}/* the requests must be loaded, or a second one would be made */
   const rows=(S.mpRows||[]).filter(r=>mpjPn(r.reqNo)===pn);if(!rows.length)return;
-  const items=rows.filter(r=>String(r.tag||'').trim()).map(r=>mpjItem(r,tab));
+  const pairs=rows.filter(r=>String(r.tag||'').trim()).map(r=>[r,mpjItem(r,tab)]);const items=pairs.map(p=>p[1]);
   const top={customer:mpjFirst(rows,'cust'),sale:mpjFirst(rows,'sale')};
   if(tab==='ins'){top.location=mpjFirst(rows,'plant');top.contact=mpjFirst(rows,'contact')}
   const svc=mpjFirst(rows,'svc');const svcDirty=MPJ.svcDirty.has(k);MPJ.svcDirty.delete(k);
@@ -79,7 +79,10 @@ async function mpJobSync(pn,tab){
     /* there already: the meters it does not have (by Tag), only the empty fields — and the JOB No. typed in the sheet */
     const patch={};let added=0,filled=0;
     const list=(job.items||[]).map(x=>Object.assign({},x));const byTag=new Map(list.map(x=>[mdKey(x.tag),x]));
-    items.forEach(it=>{const have=byTag.get(mdKey(it.tag));
+    pairs.forEach(([r,it])=>{
+      /* a row linked to a meter (itemId, v4.74.2) is that meter: a Tag changed in the sheet renames it instead of adding a second one */
+      const linked=r.itemId?list.find(x=>x.id===r.itemId):null;const have=linked||byTag.get(mdKey(it.tag));
+      if(linked&&mdKey(linked.tag)!==mdKey(it.tag)){byTag.delete(mdKey(linked.tag));linked.tag=it.tag;byTag.set(mdKey(it.tag),linked);filled++}
       if(!have){list.push(Object.assign({id:newId('u')},it));byTag.set(mdKey(it.tag),list[list.length-1]);added++;return}
       Object.entries(it).forEach(([f,v])=>{if(f==='witness'||f==='product'||!v)return;
         if(f==='jobNo'?mpjJobNo(have.jobNo)!==v:!String(have[f]||'').trim()){have[f]=v;filled++}})});
@@ -99,24 +102,44 @@ const mpjDM=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?insDM(v):String(v||'').
 /* one meter of a request → the cells of its Master Plan row */
 function mpjRowOf(it,j,tab){
   const s=v=>String(v||'').trim();
-  const base={reqNo:mpjPn(j.planNo),jobNo:mpjJobNo(it.jobNo),svc:mpjSvcOf(j.svcType),cust:s(j.customer),tag:s(it.tag),type:tab==='ins'?s(it.type):mpjMpType(it.type),sale:s(j.sale)};
+  const base={reqNo:mpjPn(j.planNo),jobNo:mpjJobNo(it.jobNo),svc:mpjSvcOf(j.svcType),cust:s(j.customer),tag:s(it.tag),type:tab==='ins'?s(it.type):mpjMpType(it.type),sale:s(j.sale),itemId:it.id||''};/* itemId = the request's meter (v4.74.2) */
   if(tab==='ins')return Object.assign(base,{lab:s(it.lab),plant:s(it.plant),range:s(it.range),remove:mpjDM(it.remove),cal:mpjDM(it.cal),install:mpjDM(it.install),bu:s(it.bu),rs:s(it.rs),contact:contactName(contactOf(j))});
   return Object.assign(base,{size:s(it.size).replace(/"$/,'')});
 }
 /* the meters of kind tab of request j into one month of that Master Plan (rows = the month's rows). New meters = new rows, or the
    empty row the person is typing in (anchorId, a row without a Tag); a meter already there (same PN + Tag) gets its empty cells,
    its JOB No. and Cal / หน้างาน; every other row of the group gets the request's Cal / หน้างาน too. → {added, filled} */
-async function mpjFill(j,tab,month,rows,anchorId){
+/* v4.74.2 (user, 2 Dec 2026: "กรอก flow meter ไป 1 ตัว แต่ทำไมใน master plan โผล่มา 3 ตัว" — the TAG was corrected after sending, and every
+   save matched by PN + Tag, so each spelling became a new row; chose: link a row to its meter · a changed Tag renames the row · a wanted date
+   moved to another month moves rows that have no day codes yet (rows with codes stay) · removed meters only warn · a check button for the
+   rows already doubled). A row's itemId = the request item's id. Match order: itemId → an unlinked row with the Tag → an unlinked row with
+   the meter's previous Tag (opt.prev {itemId: oldTag}, from saveJob). opt.all = the PN's rows of every month (to find / move a meter's row). */
+const mpHasDays=r=>Object.values(r.days||{}).some(v=>String(v==null?'':v).trim());
+async function mpjFill(j,tab,month,rows,anchorId,opt){
+  opt=opt||{};const prev=opt.prev||{};
   const pn=mpjPn(j.planNo);const ent=MP_ENT[tab];const key=tab+'|'+month;const now=new Date().toISOString();
-  const mine=(j.items||[]).filter(it=>String(it.tag||'').trim()&&jbItemKind(it,j)===tab);
-  const grp=rows.filter(r=>mpjPn(r.reqNo)===pn);const byTag=new Map(grp.filter(r=>String(r.tag||'').trim()).map(r=>[mdKey(r.tag),r]));
+  const mine=(j.items||[]).filter(it=>String(it.tag||'').trim()&&jbItemKind(it,j)===tab);const ids=new Set(mine.map(it=>it.id));
+  const grp=rows.filter(r=>mpjPn(r.reqNo)===pn);
+  const byItem=new Map(grp.filter(r=>r.itemId&&ids.has(r.itemId)).map(r=>[r.itemId,r]));
+  const free=grp.filter(r=>!r.itemId||!ids.has(r.itemId));/* rows not linked to a meter of this request yet */
+  const byTag=new Map(free.filter(r=>String(r.tag||'').trim()).map(r=>[mdKey(r.tag),r]));
+  const other=(opt.all||[]).filter(r=>r.month&&r.month!==month&&mpjPn(r.reqNo)===pn);
   let order=rows.reduce((a,r)=>Math.max(a,Number(r.order)||0),0);
   let no=grp.reduce((a,r)=>Math.max(a,/^\d+$/.test(String(r.fm||''))?Number(r.fm):0),0);/* Flow meter No. runs on inside the request */
   let anchor=anchorId?rows.find(r=>r.id===anchorId&&!String(r.tag||'').trim()):null;
-  const svc=mpjSvcOf(j.svcType);const done=new Set();let added=0,filled=0;
+  const svc=mpjSvcOf(j.svcType);const done=new Set();const used=new Set();let added=0,filled=0,moved=0;const kept=[];
   const put=async(id,row)=>{await Store.set(ent,id,row);done.add(id);
     if(S.mpKey===key&&S.mpRows){const x=S.mpRows.find(r=>r.id===id);if(x)Object.assign(x,row);else S.mpRows.push(Object.assign({id},row))}};
-  for(const it of mine){const want=mpjRowOf(it,j,tab);const have=byTag.get(mdKey(want.tag));
+  for(const it of mine){const want=mpjRowOf(it,j,tab);const old=prev[it.id];
+    let have=byItem.get(it.id)||null;
+    if(!have){const t=byTag.get(mdKey(want.tag))||(old?byTag.get(mdKey(old)):null);if(t&&!used.has(t.id))have=t}
+    if(have)used.add(have.id);
+    /* not in this month: the meter's row in another month moves here while its day cells are still empty */
+    if(!have&&other.length){const tk=x=>mdKey(x.tag);
+      const o=other.find(r=>r.itemId===it.id)||other.find(r=>(!r.itemId||!ids.has(r.itemId))&&(tk(r)===mdKey(want.tag)||(old&&tk(r)===mdKey(old))));
+      if(o){if(mpHasDays(o)){kept.push(`${want.tag} (${o.month})`);continue}
+        const {id,...d}=Object.assign({},o,Object.fromEntries(Object.entries(want).filter(([,v])=>v)),{month,order:++order,updatedAt:now,updatedBy:S.me||null});
+        await put(id,d);if(S.mpRows&&S.mpKey===tab+'|'+o.month)S.mpRows=S.mpRows.filter(r=>r.id!==id);moved++;continue}}
     if(!have){
       if(anchor){const a=anchor;anchor=null;const fill=Object.fromEntries(Object.entries(want).filter(([f,v])=>v&&!String(a[f]||'').trim()));
         if(tab==='fm'&&!String(a.fm||'').trim())fill.fm=String(++no);
@@ -124,11 +147,13 @@ async function mpjFill(j,tab,month,rows,anchorId){
       const id=newId('mp');const fields=tab==='ins'?MPI_FIELDS:MP_FIELDS;
       const row=Object.assign({month,order:++order},Object.fromEntries(fields.map(f=>[f,''])),want,tab==='fm'?{fm:String(++no)}:{},{days:{},createdAt:now,createdBy:S.me||null});
       await put(id,row);byTag.set(mdKey(want.tag),Object.assign({id},row));added++;continue}
-    const patch={};Object.entries(want).forEach(([f,v])=>{if(!v)return;if(f==='jobNo'||f==='svc'?String(have[f]||'').toUpperCase()!==v.toUpperCase():!String(have[f]||'').trim())patch[f]=v});
+    /* JOB No. / Cal-หน้างาน / the link follow the request; a Tag corrected in the request renames the row (v4.74.2); other cells only when empty */
+    const patch={};Object.entries(want).forEach(([f,v])=>{if(!v)return;
+      if(f==='jobNo'||f==='svc'||f==='itemId'?String(have[f]||'').toUpperCase()!==String(v).toUpperCase():f==='tag'?mdKey(have.tag)!==mdKey(v):!String(have[f]||'').trim())patch[f]=v});
     if(!Object.keys(patch).length)continue;
     const {id,...d}=Object.assign({},have,patch,{updatedAt:now,updatedBy:S.me||null});await put(id,d);filled++}
   if(svc)for(const r of grp){if(done.has(r.id)||r.svc===svc)continue;const {id,...d}=Object.assign({},r,{svc,updatedAt:now,updatedBy:S.me||null});await put(id,d);filled++}
-  return {added,filled};
+  return {added,filled,moved,kept};
 }
 /* ---------- JOB No. linked across the system (user, 1 Dec 2026: "job no. ของทั้ง flow meter และ instrument จาก ใบคำร้องไปไว้ที่ master plan
    พอกรอกให้ link ข้อมูลถึงกันทั้งระบบ"; chose request + Master Plan of every month · plans (Weekly plan calibration / instrument) · Check
@@ -216,18 +241,20 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-mpin-ack]');if(a){a.disabled=true;mpInAck(a.dataset.mpinAck==='all'?mpInList().map(j=>j.id):[a.dataset.mpinAck]);return}
 });
 
-async function jbToMp(j){
+async function jbToMp(j,opt){
   if(!j||j.state==='cancelled'||!can('edit'))return;const pn=mpjPn(j.planNo);if(!PLAN_RE.test(pn))return;
   const items=(j.items||[]).filter(it=>String(it.tag||'').trim());if(!items.length)return;
-  const month=String(j.wantFrom||ymd(new Date())).slice(0,7);const said=[];let fail=0;const got={fm:0,ins:0};let had=false;
+  const month=String(j.wantFrom||ymd(new Date())).slice(0,7);const said=[];let fail=0;const got={fm:0,ins:0};let had=false;const kept=[];
   for(const tab of ['fm','ins']){
     if(!items.some(it=>jbItemKind(it,j)===tab))continue;
     const key=tab+'|'+month;const k='to|'+key+'|'+pn;if(MPJ.busy.has(k))continue;MPJ.busy.add(k);
     try{
       const rows=S.mpKey===key&&S.mpRows?S.mpRows.slice():await Store.where(MP_ENT[tab],'month','==',month);
       if(rows.some(r=>mpjPn(r.reqNo)===pn))had=true;
-      const r=await mpjFill(j,tab,month,rows,null);got[tab]+=r.added;
-      if(r.added||r.filled)said.push(`${tab==='ins'?'Instrument':'Flow Meter'}${r.added?` เพิ่ม ${r.added} เครื่อง`:''}${r.filled?` ${r.added?'· ':''}ปรับ ${r.filled} แถว`:''}`);
+      /* the PN's rows of every month (v4.74.2): a meter already placed in another month is moved / kept there, never doubled */
+      const all=new Map((await Store.where(MP_ENT[tab],'reqNo','==',pn)).map(r=>[r.id,r]));rows.filter(r=>mpjPn(r.reqNo)===pn).forEach(r=>all.set(r.id,r));
+      const r=await mpjFill(j,tab,month,rows,null,{all:[...all.values()],prev:(opt&&opt.prev)||{}});got[tab]+=r.added;kept.push(...r.kept);
+      if(r.added||r.filled||r.moved)said.push(`${tab==='ins'?'Instrument':'Flow Meter'}${r.added?` เพิ่ม ${r.added} เครื่อง`:''}${r.moved?` ย้ายมาเดือนนี้ ${r.moved} แถว`:''}${r.filled?` ${r.added||r.moved?'· ':''}ปรับ ${r.filled} แถว`:''}`);
     }catch(err){fail++;noteWriteError(err)}
     finally{MPJ.busy.delete(k)}
   }
@@ -239,6 +266,7 @@ async function jbToMp(j){
   const [y,m]=month.split('-').map(Number);
   if(fail)toast(`ส่งไป Master Plan ไม่สำเร็จบางส่วน · ลองบันทึกใบรับคำร้องอีกครั้ง`);
   else if(said.length)toast(`ส่ง ${pn} ไป Master Plan เดือน ${TH_MON_FULL[m-1]} แล้ว · ${said.join(' · ')}`);
+  if(kept.length)setTimeout(()=>toast(`${pn}: ${kept.join(', ')} ลงรหัสในช่องวันไว้แล้วในเดือนเดิม · ไม่ได้ย้าย — ปรับที่หน้า Master Plan เองถ้าต้องเลื่อน`),1600);
 }
 /* the Planner changed a PN issued when Sale sent the request (v4.65.0): the rows of that month in both Master Plans that carry the old
    Request No. take the new one (BU1 rows only, by id; nothing deleted) */

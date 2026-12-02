@@ -129,16 +129,19 @@ function csPrefill(form,job,item,task){
   const f=CS_FORMS[form];f.secs.forEach(s=>{[s.table,s.table2].filter(Boolean).forEach(T=>{if(!tb[T.k])tb[T.k]=(T.seed||[]).map(r=>Object.assign({},r))})});
   return {h,tb};
 }
-async function csCreate(form,{jobId,itemId,taskId}={}){
-  if(!canWork())return;const task=taskId?findTask(taskId):null;const job=jbById(jobId||(task&&task.jobId)||'');/* a plan made from a booking brings its meters */const item=job&&itemId?(job.items||[]).find(x=>x.id===itemId):null;
+/* quiet (v4.75.0, Lab "สร้าง QC ทั้งใบ"): no dialog / toast, returns the new id (null when one exists), errors thrown; no = a number given by the caller (a batch numbers itself) */
+async function csCreate(form,{jobId,itemId,taskId,quiet,no}={}){
+  if(!canWork())return null;const task=taskId?findTask(taskId):null;const job=jbById(jobId||(task&&task.jobId)||'');/* a plan made from a booking brings its meters */const item=job&&itemId?(job.items||[]).find(x=>x.id===itemId):null;
   /* one sheet per meter of a booking (Remove-Reinstall: per meter and plan) · Service Report / Remove-Reinstall one per plan · a meter typed by hand
      (QC LAB / Data Flow Meter without a booking meter) may be added again and again: one sheet per meter on the plan */
   const dup=S.checks.find(c=>c.form===form&&(itemId?c.itemId===itemId&&(form!=='rr'||c.taskId===(taskId||'')):(form==='sr'||form==='rr')&&c.taskId===taskId)&&c.state!=='rejected');
-  if(dup){openCs(dup.id);return}
+  if(dup){if(quiet)return null;openCs(dup.id);return null}
   const p=csPrefill(form,job,item,task);const now=new Date().toISOString();const id=newId('cs');
-  const data={form,no:nextCsNo(form),jobId:jobId||(task&&task.jobId)||'',itemId:itemId||'',taskId:taskId||'',planNo:(job&&job.planNo)||(task&&task.planNo)||'',
+  const data={form,no:no||nextCsNo(form),jobId:jobId||(task&&task.jobId)||'',itemId:itemId||'',taskId:taskId||'',planNo:(job&&job.planNo)||(task&&task.planNo)||'',
     title:item?jbItemText(item):task?`${fmtDay(task.date)} · ${typeLabel(task)}`:'',h:p.h,v:{},tb:p.tb,steps:{},sig:{},state:'draft',createdAt:now,createdBy:S.me||null,updatedAt:now,updatedBy:S.me||null};
+  if(quiet){await Store.set('checks',id,data);return id}
   try{await Store.set('checks',id,data);toast(`สร้าง ${data.no} · ${CS_FORMS[form].name} แล้ว`);openCs(id,data)}catch(err){toast(errText(err));noteWriteError(err)}
+  return id;
 }
 
 /* ---------- the sheet (dialog #csDlg) ---------- */

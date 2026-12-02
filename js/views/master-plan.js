@@ -209,6 +209,7 @@ function renderMp(){
           ${ed?`<button type="button" class="btn" data-mp-imp-xlsx="" title="อ่านแผ่นงาน Master Plan ของทีมจากไฟล์ Excel (.xlsx / .xls) เข้าเดือนนี้" aria-label="นำเข้า Excel">${mpIco('imp')}<i>นำเข้า</i></button>`:''}
           <button type="button" class="btn" data-mp-xlsx="" title="ดาวน์โหลดเดือนนี้เป็นไฟล์ Excel (นำเข้ากลับได้)" aria-label="ดาวน์โหลด Excel">${mpIco('xlsx')}<i>Excel</i></button>
           <button type="button" class="btn" data-mp-pdf="" title="พิมพ์ / บันทึกเป็น PDF (A3 แนวนอน)" aria-label="พิมพ์ / PDF">${mpIco('pdf')}<i>PDF</i></button>
+          ${can('del')?`<button type="button" class="btn" data-mp-dupchk="" title="หาแถวที่ซ้ำกับเครื่องเดียวกัน หรือ TAG ไม่ตรงกับใบรับคำร้อง (เดือนและแท็บที่เปิดอยู่)" aria-label="ตรวจแถวซ้ำ"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="11" height="11" rx="2"/><path d="M9 20h9a2 2 0 0 0 2-2V9"/></svg><i>ตรวจแถวซ้ำ</i></button>`:''}
           ${can('del')?`<button type="button" class="btn mp-delbtn" data-mp-delbar="" title="ลบแถวที่ติ๊กเลือก (ในตาราง) · ไม่ได้เลือกแถว = ลบข้อมูลทั้งเดือนของแท็บนี้">${mpIco('del')}<span>ลบข้อมูล</span></button>`:''}
           ${ed?'<button type="button" class="btn primary" data-mp-add=""><span class="plus">+</span> เพิ่มแถว</button>':''}
         </div></div>
@@ -353,6 +354,42 @@ function mpCardOne(g,tab,ed,days,today){
     <footer><button type="button" class="btn sm" data-mp-goto="${esc(g.pn)}">${ed?'แก้ในตาราง':'ดูในตาราง'}</button>${job?`<button type="button" class="btn sm ghost" data-job-open="${esc(job.id)}">ใบรับคำร้อง</button>`:''}</footer>
   </article>`;
 }
+/* ---------- ตรวจแถวซ้ำ (v4.74.2, user chose a check button for rows already doubled): in the open month and tab, per Request No. that has
+   a request — a row whose Tag is no meter of the request (of this kind), or a second row of the same meter (the kept one = has day codes,
+   then a JOB No., then linked). Rows without a Tag are left alone. Ticked by default: rows with no day codes and no JOB No. ---------- */
+function mpDupFind(){
+  const tab=mpTab();const out=[];
+  mpGroups(mpSorted()).filter(g=>g.pn).forEach(g=>{
+    const j=S.jobs.find(x=>x.state!=='cancelled'&&String(x.planNo||'').trim().toUpperCase()===g.pn);if(!j)return;
+    const mine=(j.items||[]).filter(it=>String(it.tag||'').trim()&&jbItemKind(it,j)===tab);const ids=new Set(mine.map(it=>it.id));
+    const byTag=new Map(mine.map(it=>[mdKey(it.tag),it]));
+    const itemOf=r=>r.itemId&&ids.has(r.itemId)?r.itemId:((byTag.get(mdKey(r.tag))||{}).id||'');
+    const score=r=>(mpHasDays(r)?4:0)+(r.jobNo?2:0)+(r.itemId&&ids.has(r.itemId)?1:0);
+    const per=new Map();
+    g.rows.filter(r=>String(r.tag||'').trim()).forEach(r=>{const k=itemOf(r);
+      if(!k){out.push({r,pn:g.label,why:`TAG ไม่ตรงกับเครื่องในใบรับคำร้อง${mine.length?` (ในใบ: ${mine.map(i=>i.tag).join(', ')})`:' (ใบนี้ไม่มีเครื่องชนิดนี้)'}`});return}
+      if(!per.has(k))per.set(k,[]);per.get(k).push(r)});
+    per.forEach(list=>{if(list.length<2)return;const keep=list.slice().sort((a,b)=>score(b)-score(a))[0];
+      list.filter(r=>r!==keep).forEach(r=>out.push({r,pn:g.label,why:`ซ้ำกับอีกแถวของเครื่องเดียวกัน (เก็บแถว ${keep.tag}${mpHasDays(keep)?' ที่มีรหัสวัน':''})`}))});
+  });
+  return out;
+}
+function mpDupCheck(){
+  if(!can('del')||!S.mpRows)return;const list=mpDupFind();const [y,m]=mpMonth().split('-').map(Number);const tn=mpTab()==='ins'?'Instrument':'Flow Meter';
+  if(!list.length){toast(`ไม่พบแถวซ้ำใน Master Plan ${tn} เดือน${TH_MON_FULL[m-1]} ${y+543}`);return}
+  let d=$('#mpDupDlg');if(!d){d=document.createElement('dialog');d.id='mpDupDlg';d.className='confirm-dlg mpd-dlg';d.setAttribute('aria-labelledby','mpDupT');document.body.appendChild(d)}
+  const nd=r=>Object.values(r.days||{}).filter(v=>String(v==null?'':v).trim()).length;
+  d.innerHTML=`<form method="dialog" class="confirm-wrap"><h2 id="mpDupT">ตรวจแถวซ้ำ · ${tn} · ${TH_MON_FULL[m-1]} ${y+543}</h2>
+    <p>แถวที่ TAG ไม่ตรงกับเครื่องในใบรับคำร้อง หรือซ้ำกับอีกแถวของเครื่องเดียวกัน · ติ๊กแถวที่จะลบ (ติ๊กไว้ให้แล้ว = แถวที่ยังไม่มีรหัสในช่องวันและไม่มี JOB No.)</p>
+    <div class="mpd-list">${list.map(x=>`<label class="mpd-row"><input type="checkbox" value="${esc(x.r.id)}"${!mpHasDays(x.r)&&!x.r.jobNo?' checked':''}><span><b class="mono">${esc(x.pn)} · ${esc(x.r.tag)}</b><small>${esc(x.why)}${nd(x.r)?` · มีรหัสในช่องวัน ${nd(x.r)} วัน`:''}${x.r.jobNo?` · JOB No. ${esc(x.r.jobNo)}`:''}</small></span></label>`).join('')}</div>
+    <div class="confirm-act"><button type="button" class="btn" data-mpd="no">ปิด</button><button type="button" class="btn danger" data-mpd="yes">ลบแถวที่เลือก</button></div></form>`;
+  d.onclick=async e=>{const b=e.target.closest('[data-mpd]');if(!b){if(e.target===d)d.close();return}
+    if(b.dataset.mpd==='no'){d.close();return}
+    const ids=[...d.querySelectorAll('.mpd-list input:checked')].map(x=>x.value);if(!ids.length){toast('ยังไม่ได้ติ๊กแถวที่จะลบ');return}
+    d.close();if(await askConfirm(`ลบ ${ids.length} แถวออกจาก Master Plan?`,list.filter(x=>ids.includes(x.r.id)).slice(0,10).map(x=>`${x.pn} · ${x.r.tag}`).join('\n')+'\n\nลบแล้วกู้คืนไม่ได้',`ลบ ${ids.length} แถว`))mpDelMany(ids)};
+  d.showModal();
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-mp-dupchk]'))mpDupCheck()});
 /* "แก้ในตาราง": the sheet opens at that Request No. (flashed) */
 function mpGoRow(pn){
   S.mp.view='sheet';try{localStorage.setItem('bu1wp.mpView','sheet')}catch(e){}render();let n=0;

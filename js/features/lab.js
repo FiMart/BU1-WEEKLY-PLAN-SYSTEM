@@ -64,12 +64,54 @@ async function labMark(itemId,stage,on){
   const r=(S.lab||[]).find(x=>x.id===itemId)||{jobId:m.j.id,itemId,steps:{}};const steps=Object.assign({},r.steps||{});
   if(on)steps[stage]={at:new Date().toISOString(),by:S.me||null};else delete steps[stage];
   const data=Object.assign({},r,{jobId:m.j.id,itemId,steps},meta());delete data.id;
-  try{await Store.set('lab',itemId,data);
+  try{await Store.set('lab',itemId,data);if(typeof LBC!=='undefined')LBC.v=null;
     const s=LAB_STAGES.find(x=>x.id===stage);toast(on?`${labName(m)} · ${s.th} แล้ว`:`${labName(m)} · ยกเลิก ${s.th}`)}
   catch(e){toast(errText(e));noteWriteError(e)}
 }
 
 /* ---------- page ---------- */
+/* ---------- many meters at once (v4.75.0, user 2 Dec 2026: "ถ้า 1 ใบคำร้องมี flow meter หรือ instrument มากกว่า 10 ตัว จะทำยังไงให้ ทีม lab
+   ที่คอยติดตามผล calibration ใช้งานระบบได้สะดวก" → "ทำ 1 + 2 + 3 + 4 + 5 ไปเลย": board by request · the request's meter × stage table ·
+   several meters / the whole request at once + QC for every meter · scan mode · the request shows the lab progress + a ready-to-return notice).
+   Marking a stage also marks the earlier stages not done yet (same time) — "the meter has reached this stage". The lab row may hold
+   result 'pass' | 'fail' (+ resultAt / resultBy): the lab's own Pass / Fail of the meter (same app_settings row bu1wp_lab:<itemId>). */
+async function labPut(m,fn){
+  const r=(S.lab||[]).find(x=>x.id===m.it.id)||{jobId:m.j.id,itemId:m.it.id,steps:{}};
+  const data=Object.assign({},r,{jobId:m.j.id,itemId:m.it.id,steps:Object.assign({},r.steps||{})},meta());delete data.id;fn(data);
+  await Store.set('lab',m.it.id,data);
+  /* shown at once (the live read confirms it) */
+  if(Array.isArray(S.lab)){const x=S.lab.find(y=>y.id===m.it.id);if(x)Object.assign(x,data);else S.lab.push(Object.assign({id:m.it.id},data))}
+  LBC.v=null;
+}
+/* the stages a meter still needs up to and including stage id (none = it is there already) */
+function labUpTo(m,stage){const i=LAB_STAGES.findIndex(s=>s.id===stage);return i<0?[]:LAB_STAGES.slice(0,i+1).filter(s=>!m.st[s.id].at).map(s=>s.id)}
+async function labMarkMany(ms,stage,quiet){
+  if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return 0}
+  const s=LAB_STAGES.find(x=>x.id===stage);let n=0,fail=0;const now=new Date().toISOString();
+  for(const m of ms){const need=labUpTo(m,stage);if(!need.length)continue;
+    try{await labPut(m,d=>{need.forEach(k=>{d.steps[k]={at:now,by:S.me||null}})});n++}catch(e){fail++;noteWriteError(e)}}
+  if(!quiet)toast(fail?`${s.th}: บันทึกได้ ${n} เครื่อง · ไม่สำเร็จ ${fail}`:n?`${s.th} แล้ว ${n} เครื่อง`:`ทุกเครื่องที่เลือกผ่านขั้น ${s.th} แล้ว`);
+  render();return n;
+}
+async function labSetResult(itemId,v){
+  if(!labCan())return;const m=labMetersC().find(x=>x.it.id===itemId);if(!m)return;
+  try{await labPut(m,d=>{d.result=v==='pass'||v==='fail'?v:'';d.resultAt=new Date().toISOString();d.resultBy=S.me||null});toast(`${labName(m)} · ผล ${v?v.toUpperCase():'—'}`);render()}
+  catch(e){toast(errText(e));noteWriteError(e)}
+}
+const labRes=m=>(m.r&&m.r.result)||'';
+/* labMeters() for many callers in one render (the request list, the request road, notices): kept while the data is the same */
+const LBC={v:null,at:0};
+function labMetersC(){
+  if(LBC.v&&LBC.jobs===S.jobs&&LBC.lab===S.lab&&LBC.checks===S.checks&&Date.now()-LBC.at<1500)return LBC.v;
+  LBC.v=labMeters();LBC.jobs=S.jobs;LBC.lab=S.lab;LBC.checks=S.checks;LBC.at=Date.now();return LBC.v}
+/* one request's lab progress: counts per stage, ready = every meter has its report out and one is still to go back */
+function labJobProg(jobId){const ms=labMetersC().filter(m=>m.j.id===jobId);const n=ms.length;
+  const c={};LAB_STAGES.forEach(s=>{c[s.id]=ms.filter(m=>m.st[s.id].at).length});
+  return {ms,n,c,pass:ms.filter(m=>labRes(m)==='pass').length,fail:ms.filter(m=>labRes(m)==='fail').length,
+    late:ms.filter(m=>m.flow&&m.flow[0]==='delay'&&!m.st.rep.at).length,stuck:ms.filter(m=>m.cur>=1&&m.cur<=5&&m.stay>=3).length,
+    ready:n>0&&c.rep===n&&c.ret<n,done:n>0&&c.ret===n};
+}
+
 /* ---------- page (v4.74.0 redesign, page 4 of 4, user 1 Dec 2026: "ปรับ design หน้า check sheet และ lab ใหม่หมดจด"; the language of the new
    ใบรับคำร้อง): one bar per section = the section tabs (segmented, with badges) · counters that filter (board S.lb.k · report S.lb.repf ·
    standards S.lb.std) · tools (search, FM / INS, extra) · a short note line; the board's cards show the six stages as a road ---------- */
@@ -98,10 +140,13 @@ function labBoard(tabs){
   const st=[['','ทั้งหมด',base.length],['wait','รอรับเครื่อง',n('wait')],['in','อยู่ใน Lab',n('in')],['stuck','ค้างขั้นเดิม ≥ 3 วัน',n('stuck'),'',n('stuck')?'alert':''],['late','Report เลยกำหนด',n('late'),'',n('late')?'alert':''],['done','ส่งคืนแล้ว',n('done')]];
   const cols=LAB_STAGES.map(s=>s.col).concat([LAB_DONE_COL]);const done30=Date.now()-30*864e5;
   const inCol=i=>list.filter(m=>m.cur===i&&(i<6||S.lb.show==='all'||k==='done'||new Date(m.st.ret.at).getTime()>=done30)).sort((a,b)=>b.stay-a.stay);
-  const board=`<div class="lb-board">${cols.map((c,i)=>{const l=inCol(i);return `<section class="lb-col${i===6?' done':''}${l.length?'':' is-empty'}" style="--sc:${i===6?'var(--good)':`color-mix(in srgb,var(--accent) ${40+i*10}%,#7c4dce)`}"><header><i>${i<6?i+1:'✓'}</i><b>${esc(c)}</b><span>${l.length}</span></header><div class="lb-cards">${l.map(labCard).join('')||'<p class="lb-empty">—</p>'}</div></section>`}).join('')}</div>`;
+  const by=labBy();
+  const board=by==='req'?labReqGrid(list):`<div class="lb-board">${cols.map((c,i)=>{const l=inCol(i);return `<section class="lb-col${i===6?' done':''}${l.length?'':' is-empty'}" style="--sc:${i===6?'var(--good)':`color-mix(in srgb,var(--accent) ${40+i*10}%,#7c4dce)`}"><header><i>${i<6?i+1:'✓'}</i><b>${esc(c)}</b><span>${l.length}</span></header><div class="lb-cards">${l.map(labCard).join('')||'<p class="lb-empty">—</p>'}</div></section>`}).join('')}</div>`;
   return `<section class="jbl-bar lbr-bar">${tabs}
       <div class="jbl-stats" role="tablist" aria-label="กรองเครื่อง">${st.map(x=>lbSt('data-lb-k',k,x)).join('')}</div>
-      ${labTools(`<label class="lb-all"><input type="checkbox" id="lb-showall"${S.lb.show==='all'?' checked':''}> แสดงส่งคืนแล้วทั้งหมด</label>`)}</section>
+      ${labTools(`<div class="jbl-view" role="group" aria-label="จัดกลุ่ม"><button type="button" data-lb-by="req" aria-pressed="${by==='req'}">รายใบคำร้อง</button><button type="button" data-lb-by="meter" aria-pressed="${by==='meter'}">รายเครื่อง</button></div>
+        ${labCan()?'<button type="button" class="btn" data-lb-scan title="เลือกขั้น แล้วสแกน / พิมพ์ JOB No. ของเครื่องทีละตัว ระบบเลื่อนขั้นให้"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/></svg> โหมดสแกน</button>':''}
+        <label class="lb-all"><input type="checkbox" id="lb-showall"${S.lb.show==='all'?' checked':''}> แสดงส่งคืนแล้วทั้งหมด</label>`)}</section>
     <div class="jbl-meta"><b>${list.length} เครื่อง</b><span>รับเครื่อง → ส่งคืน เฉลี่ย <b>${avg==null?'—':avg.toFixed(1)+' วัน'}</b>${turns.length?` (${turns.length} เครื่องใน 90 วัน)`:''}</span><span>ขั้นมาจาก QC Check Sheet (FLS-F-161) หรือกด ✓ เลื่อนขั้นเอง · ตัวเลขบนการ์ด = วันที่อยู่ในขั้นนี้ · ส่งคืนแล้วแสดง 30 วันล่าสุด</span></div>
     <div id="lbList">${board}</div>`;
 }
@@ -114,10 +159,144 @@ function labCard(m){
   /* the six stages as a road: done (with when / who) · now · todo */
   const road=`<ol class="lbr-road" aria-label="ขั้นในห้อง Lab">${LAB_STAGES.map((s,i)=>{const o=m.st[s.id];const cls=o.at?'done':i===m.cur?'now':'';
     return `<li class="${cls}" title="${esc(s.th+(o.at?` · ${labD(o.at)}${o.by?' · '+String(o.by).split('@')[0]:''}${o.src==='qc'?' (QC Check Sheet)':''}`:i===m.cur?' · ขั้นปัจจุบัน':''))}"><i></i></li>`}).join('')}</ol>`;
-  return `<article class="lb-card${ins?' ins':''}${m.stay>=7&&m.cur<6&&m.cur>0?' crit':''}"><div class="lb-ch"><b class="mono">${esc(labName(m))}</b>${stay}</div>
+  const rs=labRes(m);
+  return `<article class="lb-card${ins?' ins':''}${m.stay>=7&&m.cur<6&&m.cur>0?' crit':''}"><div class="lb-ch"><b class="mono">${esc(labName(m))}</b>${rs?`<span class="lbr-r1 ${rs}">${rs.toUpperCase()}</span>`:''}${stay}</div>
     <div class="lb-cm">${esc([m.it.jobNo?m.it.tag:'',ins?'Instrument':m.it.type,m.it.size?String(m.it.size).replace(/"+$/,'')+'"':'',m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</div>
     <div class="lb-cc"><button type="button" class="lnk" data-job-open="${esc(m.j.id)}">${esc(jbNo(m.j))}</button> · ${esc(m.j.customer||'')}</div>
     ${road}${rep}<div class="lb-ca">${qc}${btn}</div></article>`;
+}
+
+/* ---------- (1) the board by request: one card a request with its meters counted per stage ---------- */
+function labBy(){if(S.lb.by==='req'||S.lb.by==='meter')return S.lb.by;let v='';try{v=localStorage.getItem('bu1wp.lbBy')||''}catch(e){}return v==='meter'?'meter':'req'}
+function labReqGrid(list){
+  const by=new Map();list.forEach(m=>{if(!by.has(m.j.id))by.set(m.j.id,[]);by.get(m.j.id).push(m)});const done30=Date.now()-30*864e5;
+  const cards=[...by.entries()].map(([id,ms])=>({j:ms[0].j,ms,p:labJobProg(id)}))
+    .filter(x=>!x.p.done||S.lb.show==='all'||S.lb.k==='done'||x.p.ms.some(m=>m.st.ret.at&&new Date(m.st.ret.at).getTime()>=done30))
+    .sort((a,b)=>(b.p.late-a.p.late)||(b.p.stuck-a.p.stuck)||(Number(a.p.done)-Number(b.p.done))||String(a.j.wantFrom||'').localeCompare(String(b.j.wantFrom||'')));
+  return cards.length?`<div class="jbl-grid lbr-reqs">${cards.map(x=>labReqCard(x.j,x.p,x.ms)).join('')}</div>`
+    :'<div class="jbl-empty"><b>ไม่มีใบคำร้องในตัวกรองนี้</b><span>ลองเปลี่ยนตัวเลขด้านบน หรือคำค้น</span></div>';
+}
+function labReqCard(j,p,shown){
+  const seg=[0,1,2,3,4,5,6].map(i=>{const k=p.ms.filter(m=>m.cur===i).length;return k?`<i class="c${i}" style="flex:${k}" title="${esc(`${i<6?LAB_STAGES[i].col:LAB_DONE_COL} ${k} เครื่อง`)}"></i>`:''}).join('');
+  const pill=p.done?'<span class="lbr-pill ok">ส่งคืนครบ</span>':p.ready?'<span class="lbr-pill ok">พร้อมส่งคืน</span>':'';
+  const recv=labCan()&&p.c.recv<p.n;
+  return `<article class="jbl-card lbr-req${p.late?' late':''}" data-lb-req="${esc(j.id)}" tabindex="0" role="button" aria-label="${esc(`${jbNo(j)} ${j.customer||''} ${p.n} เครื่อง`)}">
+    <header><b class="jbl-pn mono">${esc(jbNo(j))}</b><span class="mpr-n">${p.n} เครื่อง${shown.length<p.n?` · ตรงตัวกรอง ${shown.length}`:''}</span><span class="grow"></span>${pill}${p.late?`<span class="lbr-pill bad">Report เลยกำหนด ${p.late}</span>`:''}${p.stuck?`<span class="lbr-pill warn">ค้าง ≥ 3 วัน ${p.stuck}</span>`:''}</header>
+    <div class="jbl-cust"><b>${esc(j.customer||'—')}</b><span>${esc([j.location,j.sale?'Sale '+j.sale:'',j.wantFrom?'ลูกค้าต้องการ '+fmtShort(parseD(j.wantFrom)):''].filter(Boolean).join(' · '))||'&nbsp;'}</span></div>
+    <div class="lbr-stack" aria-hidden="true">${seg}</div>
+    <dl class="lbr-cnt">${LAB_STAGES.map(s=>`<div class="${p.c[s.id]===p.n?'all':p.c[s.id]?'some':''}"><dt>${esc(s.th)}</dt><dd><b>${p.c[s.id]}</b>/${p.n}</dd></div>`).join('')}</dl>
+    ${p.pass||p.fail?`<p class="lbr-res">ผล Cal: <b class="ok">PASS ${p.pass}</b>${p.fail?` · <b class="bad">FAIL ${p.fail}</b>`:''}${p.n-p.pass-p.fail?` · รอผล ${p.n-p.pass-p.fail}`:''}</p>`:''}
+    <footer><button type="button" class="btn sm primary" data-lb-req="${esc(j.id)}">เปิดตารางติดตาม</button>${recv?`<button type="button" class="btn sm" data-lb-reqall="${esc(j.id)}|recv">✓ รับเครื่องทั้งใบ (${p.n-p.c.recv})</button>`:''}</footer>
+  </article>`;
+}
+
+/* ---------- (2) + (3) the request's meters × the six stages (dialog #lbReqDlg): tick a cell, tick many rows + one stage, Pass / Fail, QC for all ---------- */
+const LBM={job:'',sel:new Set(),stage:'recv'};
+function labReqOpen(jobId){
+  LBM.job=jobId;LBM.sel=new Set();let d=$('#lbReqDlg');
+  if(!d){d=document.createElement('dialog');d.id='lbReqDlg';d.className='lbm-dlg';d.setAttribute('aria-labelledby','lbmT');document.body.appendChild(d);
+    d.addEventListener('close',()=>{LBM.job=''});d.addEventListener('click',labReqClick);d.addEventListener('change',labReqChange)}
+  labReqDraw();if(!d.open)d.showModal();
+}
+function labReqDraw(){
+  const d=$('#lbReqDlg');if(!d||!LBM.job)return;const j=jbById(LBM.job);if(!j){d.close();return}
+  const p=labJobProg(j.id);const ed=labCan();const sc=d.querySelector('.lbm-scroll');const top=sc?sc.scrollTop:0,left=sc?sc.scrollLeft:0;
+  const ord=new Map((j.items||[]).map((it,i)=>[it.id,i]));const ms=p.ms.slice().sort((a,b)=>(ord.get(a.it.id)||0)-(ord.get(b.it.id)||0));
+  LBM.sel.forEach(id=>{if(!ms.some(m=>m.it.id===id))LBM.sel.delete(id)});const nsel=LBM.sel.size;const noQc=ms.filter(m=>!m.c);
+  const day=at=>esc(fmtShort(new Date(at)));
+  const cell=(m,s)=>{const o=m.st[s.id];
+    if(o.at){const tip=`${s.th} · ${labD(o.at)}${o.by?' · '+String(o.by).split('@')[0]:''}`;
+      return o.src==='man'&&ed?`<button type="button" class="lbm-c done" data-lbm-cell="${esc(m.it.id)}|${s.id}" title="${esc(tip+' · กดเพื่อยกเลิก')}">✓<small>${day(o.at)}</small></button>`
+        :`<span class="lbm-c done${o.src==='qc'?' qc':''}" title="${esc(tip+(o.src==='qc'?' · จาก QC Check Sheet (แก้ที่ใบ QC)':''))}">✓<small>${day(o.at)}</small></span>`}
+    return ed?`<button type="button" class="lbm-c" data-lbm-cell="${esc(m.it.id)}|${s.id}" title="${esc(s.th)} · กดเมื่อทำขั้นนี้เสร็จ (ขั้นก่อนหน้าที่ยังไม่ติ๊กจะติ๊กให้ด้วย)" aria-label="${esc((m.it.tag||'')+' '+s.th)}"></button>`:'<span class="lbm-c"></span>'};
+  const res=m=>{const r=labRes(m);return ed?`<select data-lbm-res="${esc(m.it.id)}" class="${r}" aria-label="ผล Cal ${esc(m.it.tag||'')}"><option value="">—</option><option value="pass"${r==='pass'?' selected':''}>PASS</option><option value="fail"${r==='fail'?' selected':''}>FAIL</option></select>`:`<b class="${r}">${r?r.toUpperCase():'—'}</b>`};
+  d.innerHTML=`<div class="lbm-wrap">
+    <header class="lbm-h"><div><h2 id="lbmT"><span class="mono">${esc(jbNo(j))}</span> · ${esc(j.customer||'')}</h2><p>${p.n} เครื่อง · ${LAB_STAGES.map(s=>`${esc(s.th)} <b>${p.c[s.id]}</b>/${p.n}`).join(' · ')}${p.pass||p.fail?` · PASS ${p.pass} · FAIL ${p.fail}`:''}${p.ready?' · <b class="ok">พร้อมส่งคืน</b>':p.done?' · <b class="ok">ส่งคืนครบ</b>':''}</p></div><button type="button" class="icon-btn" data-lbm-close aria-label="ปิด">✕</button></header>
+    ${ed?`<div class="lbm-tools"><label class="lbm-all"><input type="checkbox" data-lbm-all${nsel&&nsel===ms.length?' checked':''}> เลือกทั้งหมด</label><span class="lbm-n">${nsel?`เลือก ${nsel} เครื่อง`:'ไม่ได้เลือก = ทั้งใบ'}</span>
+      <select id="lbm-stage" aria-label="ขั้นที่จะทำ">${LAB_STAGES.map(s=>`<option value="${s.id}"${s.id===LBM.stage?' selected':''}>${esc(s.th)}</option>`).join('')}</select>
+      <button type="button" class="btn sm primary" data-lbm-do>✓ ทำขั้นนี้ให้${nsel?` ${nsel} เครื่อง`:'ทั้งใบ'}</button>
+      ${noQc.length&&canWork()?`<button type="button" class="btn sm" data-lbm-qc>สร้าง QC Check Sheet ที่ยังไม่มี (${noQc.length})</button>`:''}
+      <span class="grow"></span><button type="button" class="btn sm" data-lb-scan="${esc(j.id)}">โหมดสแกน</button></div>`:''}
+    <div class="lbm-scroll"><table class="lbm-t"><thead><tr>${ed?'<th class="sel"></th>':''}<th class="no">#</th><th class="mt">JOB No. / TAG</th>${LAB_STAGES.map((s,i)=>`<th class="st" title="${esc(s.col)}"><i>${i+1}</i>${esc(s.th)}</th>`).join('')}<th>ผล Cal</th><th>กำหนดส่ง Report</th><th>QC</th></tr></thead>
+    <tbody>${ms.map((m,i)=>`<tr class="${LBM.sel.has(m.it.id)?'sel':''}">${ed?`<td class="sel"><input type="checkbox" data-lbm-sel="${esc(m.it.id)}"${LBM.sel.has(m.it.id)?' checked':''} aria-label="เลือก ${esc(m.it.tag||'')}"></td>`:''}
+      <td class="no">${i+1}</td><td class="mt"><b class="mono${m.it.jobNo?'':' none'}">${esc(m.it.jobNo||'ยังไม่เปิด JOB')}</b><small>${esc([m.it.tag,m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</small></td>
+      ${LAB_STAGES.map(s=>`<td class="st">${cell(m,s)}</td>`).join('')}
+      <td class="res">${res(m)}</td><td class="due">${m.due?`<span>${esc(fmtShort(parseD(m.due)))}</span>${m.flow?flowChip(m.flow):''}`:'—'}</td>
+      <td class="qc">${m.c?`<button type="button" class="lb-qc" data-cs-open="${esc(m.c.id)}">${esc(m.c.no)}</button>`:'—'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="lbm-note">กดช่องของขั้นเมื่อทำเสร็จ (ขั้นก่อนหน้าที่ยังไม่ติ๊กจะติ๊กให้ด้วย) · กด ✓ ที่ติ๊กเองอีกครั้งเพื่อยกเลิก · ✓ สีเทา = มาจาก QC Check Sheet (แก้ที่ใบ QC) · กำหนดส่ง Report = ${labCfg().repDays} วันทำงานหลัง Cal</p></div>`;
+  const s2=d.querySelector('.lbm-scroll');if(s2){s2.scrollTop=top;s2.scrollLeft=left}
+}
+async function labUnmark(m,stage){
+  if(!labCan())return;try{await labPut(m,d=>{delete d.steps[stage]});toast(`${labName(m)} · ยกเลิก ${LAB_STAGES.find(s=>s.id===stage).th}`);render()}catch(e){toast(errText(e));noteWriteError(e)}
+}
+async function labReqClick(e){
+  const t=e.target;const d=$('#lbReqDlg');
+  if(t===d||t.closest('[data-lbm-close]')){d.close();return}
+  const c=t.closest('[data-lbm-cell]');if(c){const [id,s]=c.dataset.lbmCell.split('|');const m=labMetersC().find(x=>x.it.id===id);if(!m)return;c.disabled=true;
+    if(m.st[s].at&&m.st[s].src==='man')await labUnmark(m,s);else await labMarkMany([m],s,true);labReqDraw();return}
+  const go=t.closest('[data-lbm-do]');if(go){const st=($('#lbm-stage')||{}).value||'recv';LBM.stage=st;const p=labJobProg(LBM.job);
+    const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
+    if(!LBM.sel.size&&ms.length>1&&!await askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${ms.length} เครื่อง?`,`${jbNo(jbById(LBM.job))} · ทุกเครื่องที่ยังไม่ถึงขั้นนี้จะถูกติ๊กถึงขั้นนี้ (ขั้นก่อนหน้าที่ยังไม่ติ๊กด้วย)`,'ทำทั้งใบ'))return;
+    go.disabled=true;await labMarkMany(ms,st);LBM.sel=new Set();labReqDraw();return}
+  const qc=t.closest('[data-lbm-qc]');if(qc){await labQcAll(LBM.job,qc);labReqDraw();return}
+}
+function labReqChange(e){const t=e.target;
+  if(t.matches('[data-lbm-all]')){LBM.sel=t.checked?new Set(labJobProg(LBM.job).ms.map(m=>m.it.id)):new Set();labReqDraw();return}
+  if(t.matches('[data-lbm-sel]')){t.checked?LBM.sel.add(t.dataset.lbmSel):LBM.sel.delete(t.dataset.lbmSel);labReqDraw();return}
+  if(t.id==='lbm-stage'){LBM.stage=t.value;return}
+  if(t.matches('[data-lbm-res]'))labSetResult(t.dataset.lbmRes,t.value).then(labReqDraw);
+}
+/* QC LAB Check Sheet (FLS-F-161) for every meter of the request that has none; numbered in one run (nextCsNo reads loaded sheets only) */
+async function labQcAll(jobId,btn){
+  if(!canWork())return;const need=labJobProg(jobId).ms.filter(m=>!m.c);if(!need.length){toast('ทุกเครื่องมี QC Check Sheet แล้ว');return}
+  if(!await askConfirm(`สร้าง QC Check Sheet ${need.length} ใบ?`,need.slice(0,12).map(m=>`${m.it.jobNo||'ยังไม่เปิด JOB'} · ${m.it.tag}`).join('\n')+(need.length>12?`\nและอีก ${need.length-12} เครื่อง`:''),`สร้าง ${need.length} ใบ`))return;
+  if(btn)btn.disabled=true;const d=new Date();const pre=`${CS_FORMS.qc.pre}-${String(d.getFullYear()).slice(-2)}-${pad(d.getMonth()+1)}`;
+  let n=Number(nextCsNo('qc').slice(pre.length))||1;let ok=0,fail=0;
+  for(const m of need){try{const id=await csCreate('qc',{jobId,itemId:m.it.id,quiet:true,no:pre+String(n).padStart(3,'0')});if(id){ok++;n++}}catch(e){fail++;noteWriteError(e)}}
+  LBC.v=null;toast(fail?`สร้าง QC ได้ ${ok} ใบ · ไม่สำเร็จ ${fail}`:`สร้าง QC Check Sheet แล้ว ${ok} ใบ`);render();
+}
+
+/* ---------- (4) scan mode (dialog #lbScanDlg): pick a stage, then scan / type each meter's JOB No. (or its QC sheet's QR, or a TAG) + Enter;
+   a keyboard-style barcode reader works in the box, the camera keeps scanning (qrScan(onText)) ---------- */
+const LBS={stage:'recv',log:[],job:''};
+function labScanOpen(jobId){
+  if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return}
+  LBS.job=jobId||'';LBS.log=[];let d=$('#lbScanDlg');
+  if(!d){d=document.createElement('dialog');d.id='lbScanDlg';d.className='lbs-dlg';d.setAttribute('aria-labelledby','lbsT');document.body.appendChild(d);
+    d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-lbs-close]')){d.close();return}
+      if(e.target.closest('[data-lbs-cam]'))qrScan(t=>labScanText(t));
+      if(e.target.closest('[data-lbs-go]')){const i=$('#lbs-in');if(i){const v=i.value;i.value='';labScanText(v);i.focus()}}});
+    d.addEventListener('change',e=>{if(e.target.id==='lbs-stage'){LBS.stage=e.target.value;const i=$('#lbs-in');if(i)i.focus()}});
+    d.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lbs-in'){e.preventDefault();const v=e.target.value;e.target.value='';labScanText(v)}});
+    d.addEventListener('close',()=>{if(LBM.job)labReqDraw()})}
+  const j=LBS.job?jbById(LBS.job):null;
+  d.innerHTML=`<div class="lbs-wrap"><header><div><h2 id="lbsT">โหมดสแกน${j?` · <span class="mono">${esc(jbNo(j))}</span>`:''}</h2><p>เลือกขั้น แล้วสแกน / พิมพ์ JOB No. ของเครื่องทีละตัว (หรือ QR ของใบ QC · TAG) กด Enter ระบบเลื่อนเครื่องถึงขั้นนั้นให้${j?' · เฉพาะเครื่องของใบนี้':''}</p></div><button type="button" class="icon-btn" data-lbs-close aria-label="ปิด">✕</button></header>
+    <div class="lbs-row"><label class="lbs-st"><span>ขั้น</span><select id="lbs-stage">${LAB_STAGES.map(s=>`<option value="${s.id}"${s.id===LBS.stage?' selected':''}>${esc(s.th)}</option>`).join('')}</select></label>
+      <label class="lbs-in"><span>JOB No. / TAG</span><input id="lbs-in" autocomplete="off" placeholder="JB26-LAB3-0001" aria-label="สแกนหรือพิมพ์ JOB No."></label>
+      <button type="button" class="btn primary" data-lbs-go>บันทึก</button><button type="button" class="btn" data-lbs-cam>📷 ใช้กล้อง</button></div>
+    <ol class="lbs-log" id="lbsLog" aria-live="polite"></ol></div>`;
+  labScanLog();if(!d.open)d.showModal();setTimeout(()=>{const i=$('#lbs-in');if(i)i.focus()},60);
+}
+function labScanLog(){const l=$('#lbsLog');if(!l)return;const n=LBS.log.filter(x=>x.ok).length;
+  l.innerHTML=LBS.log.length?LBS.log.map(x=>`<li class="${x.ok?'ok':x.skip?'skip':'bad'}"><span>${esc(x.msg)}</span><small>${pad(x.at.getHours())}:${pad(x.at.getMinutes())}:${pad(x.at.getSeconds())}</small></li>`).join('')+`<li class="sum">บันทึกแล้ว ${n} เครื่อง</li>`:'<li class="empty">ยังไม่ได้สแกน</li>'}
+/* one scanned / typed code → the meter → its stage; returns the line shown (also under the camera picture) */
+async function labScanText(txt){
+  const s=String(txt||'').trim();if(!s)return '';const all=labMetersC();let m=null,why='';
+  let u=null;try{u=new URL(s)}catch(e){}const up=s.toUpperCase();
+  const csId=u&&u.searchParams.get('cs');const csNo=up.match(/\b(QC|DF|RR|SR)-\d{2}-\d{3,}\b/);
+  if(csId||csNo){const k=String(csId||csNo[0]).toUpperCase();const c=(S.checks||[]).find(x=>x.id===csId||String(x.no||'').toUpperCase()===k);
+    if(c&&c.itemId)m=all.find(x=>x.it.id===c.itemId)||null;if(!m)why='Check Sheet นี้ไม่ได้เป็นของเครื่องที่อยู่ใน Lab'}
+  else{const jn=up.match(/\bJB\d{2}-[A-Z0-9.]+-\d{4,}\b/);
+    if(jn){m=all.find(x=>String(x.it.jobNo||'').toUpperCase()===jn[0])||null;if(!m)why=`ไม่พบ JOB No. ${jn[0]} ในเครื่องที่อยู่ใน Lab`}
+    else{let c=all.filter(x=>mdKey(x.it.tag)===mdKey(s));if(LBS.job&&c.length>1)c=c.filter(x=>x.j.id===LBS.job);
+      if(c.length===1)m=c[0];else why=c.length?`TAG ${s} มี ${c.length} เครื่อง · สแกน JOB No. แทน`:`ไม่พบ ${s}`}}
+  if(m&&LBS.job&&m.j.id!==LBS.job){why=`${labName(m)} เป็นของใบ ${jbNo(m.j)} ไม่ใช่ใบนี้`;m=null}
+  const st=LAB_STAGES.find(x=>x.id===LBS.stage);let msg,ok=false,skip=false;
+  if(!m)msg='✗ '+why;
+  else if(!labUpTo(m,LBS.stage).length){skip=true;msg=`• ${labName(m)} · ${m.it.tag} ผ่านขั้น ${st.th} แล้ว`}
+  else{ok=(await labMarkMany([m],LBS.stage,true))>0;msg=ok?`✓ ${labName(m)} · ${m.it.tag} → ${st.th}`:`✗ ${labName(m)} บันทึกไม่สำเร็จ`}
+  LBS.log.unshift({ok,skip,msg,at:new Date()});LBS.log=LBS.log.slice(0,60);labScanLog();if(LBM.job)labReqDraw();
+  return msg;
 }
 
 /* ---------- report due ---------- */
@@ -238,11 +417,19 @@ function stdViewHtml(t){const l=(t.stdIds||[]);if(!l.length)return '';
 function stdWarnAfterSave(v){const bad=(v.stdIds||[]).map(stdById).filter(s=>s&&stdState(s,v.date)==='bad');if(bad.length)setTimeout(()=>toast(`⚠ เครื่องมือมาตรฐานหมดอายุก่อนวันงาน: ${bad.map(s=>s.code||s.name).join(', ')}`),900)}
 
 /* the menu badge: reports past due + standards out of date (people who work the lab / the Planner) */
-function labBadge(){const b=$('#labBadge');if(!b)return;let n=0;
+function labBadge(){
+  /* an open tracking table follows data read meanwhile (not while one of its selects is in use) */
+  const ld=$('#lbReqDlg');if(ld&&ld.open&&LBM.job&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#lbReqDlg select')))labReqDraw();
+  const b=$('#labBadge');if(!b)return;let n=0;
   if(labCan()||isPlanner()){if(S.jobsReady&&S.checksReady)n+=labMeters().filter(m=>m.flow&&m.flow[0]==='delay'&&!m.st.rep.at).length;n+=(S.std||[]).filter(s=>stdState(s)==='bad').length}
   b.hidden=!n;b.textContent=n>99?'99+':n}
 /* ---------- notices (notify.js calls labNotices from ntfLiveOf) ---------- */
 function labNotices(tasks,add){
+  /* every meter of a request has its report out and some still have to go back (v4.75.0): the Planner, the lab, and the request's Sale / sender */
+  if(S.jobsReady&&S.checksReady){const me=typeof ntfMe==='function'?ntfMe():'';
+    [...new Set(labMetersC().map(m=>m.j.id))].forEach(id=>{const p=labJobProg(id);if(!p.ready)return;const j=jbById(id);if(!j)return;
+      if(!(isPlanner()||S.level==='engineer'||(me&&norm(j.bookedBy||'')===me)||(typeof ntfMySale==='function'&&ntfMySale(j.sale))))return;
+      add('lab','ready:'+id,`พร้อมส่งคืนเครื่อง · ${jbNo(j)}`,`${j.customer||''} · ออก Report ครบ ${p.n} เครื่อง · ส่งคืนแล้ว ${p.c.ret}/${p.n}`,{t:'job',id},{pn:j.planNo||'',cu:j.customer||''})})}
   if(!isPlanner()&&!labCan())return;const ref={t:'view',v:'lab'};const nx=labAddWork(new Date().toISOString(),1);
   if(S.jobsReady&&S.checksReady)labMeters().forEach(m=>{if(!m.due||m.st.rep.at)return;const mm={pn:labName(m),cu:m.j.customer||'',d:m.due};
     if(m.flow[0]==='delay')add('lab','over:'+m.it.id,'Report เลยกำหนดส่ง',`${m.it.tag} · กำหนด ${fmtDay(m.due)} · กดออก Report เมื่อส่งแล้ว`,ref,mm);
@@ -260,6 +447,12 @@ document.addEventListener('click',e=>{const t=e.target;
   const ln=t.closest('[data-lb-line]');if(ln){S.lb.line=ln.dataset.lbLine;render();return}
   const rf=t.closest('[data-lb-repf]');if(rf){S.lb.repf=rf.dataset.lbRepf;render();return}
   const lk=t.closest('[data-lb-k]');if(lk){S.lb.k=lk.dataset.lbK;render();return}/* v4.74.0 board counters */
+  /* v4.75.0: by request / by meter · whole-request stage · the tracking table · scan mode */
+  const lby=t.closest('[data-lb-by]');if(lby){S.lb.by=lby.dataset.lbBy;try{localStorage.setItem('bu1wp.lbBy',S.lb.by)}catch(err){}S.anim='view';render();return}
+  const ra=t.closest('[data-lb-reqall]');if(ra){const [id,st]=ra.dataset.lbReqall.split('|');const p=labJobProg(id);ra.disabled=true;
+    askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${p.n-p.c[st]} เครื่อง?`,`${jbNo(jbById(id))} · ${(jbById(id)||{}).customer||''}`,'ยืนยัน').then(ok=>{if(ok)labMarkMany(p.ms,st);else ra.disabled=false});return}
+  const sc=t.closest('[data-lb-scan]');if(sc){labScanOpen(sc.dataset.lbScan||'');return}
+  const rq=t.closest('[data-lb-req]');if(rq&&!t.closest('#lbReqDlg')){labReqOpen(rq.dataset.lbReq);return}
   const sf=t.closest('[data-lb-stdf]');if(sf){S.lb.std=S.lb.std===sf.dataset.lbStdf?'':sf.dataset.lbStdf;render();return}
   const mk=t.closest('[data-lb-mark]');if(mk){const [id,s]=mk.dataset.lbMark.split('|');labMark(id,s,true);return}
   const um=t.closest('[data-lb-unmark]');if(um){const [id,s]=um.dataset.lbUnmark.split('|');labMark(id,s,false);return}
@@ -280,3 +473,4 @@ document.addEventListener('change',async e=>{const t=e.target;
 /* the search box redraws only the list under it (render() waits while a field of the page is being typed in) */
 document.addEventListener('input',e=>{if(e.target.id!=='lb-q')return;S.lb.q=e.target.value;const tmp=document.createElement('div');tmp.innerHTML=renderLab();const n=tmp.querySelector('#lbList'),o=$('#lbList');if(n&&o)o.replaceWith(n)});
 document.addEventListener('submit',e=>{if(e.target.id==='stdForm'){e.preventDefault();stdSave()}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList&&e.target.classList.contains('lbr-req')){e.preventDefault();labReqOpen(e.target.dataset.lbReq)}});
