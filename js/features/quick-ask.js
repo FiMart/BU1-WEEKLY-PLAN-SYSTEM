@@ -52,7 +52,7 @@ const QA_Q=[
     return {sub:'90 วันล่าสุด',count:r.count,unit:'งาน',items:r.items.map(x=>({code:x.plan_no,top:fmtDay(x.date),rows:[qaR('🏭','ลูกค้า',x.customer),qaR('👤','Lead',x.lead,true),qaR('⏰','เลย Final',x.over_days?`${x.over_days} วัน`:'',true),qaR('❗','ขาด',x.missing,true)]}))}}},
   {id:'req',g:'todo',ic:'📝',l:'ใบรับคำร้องรอ Planner',d:'รอรับงาน / รอ review',async run(){const a=await aaRun('find_requests',{state:'pending'}),b=await aaRun('find_requests',{state:'review'});const l=a.items.concat(b.items);
     return {sub:'ทั้งหมดที่ค้าง',count:l.length,unit:'ใบ',items:l.map(j=>({code:j.request_no,top:j.review||j.state,te:'📌',rows:[qaR('🏭','ลูกค้า',j.customer),qaR('💼','Sale',j.sale,true),qaR('🗓️','ต้องการ',j.want,true),qaR('⏱️','ตอบรับ',j.answer||'')]}))}}},
-  {id:'cs',g:'todo',ic:'✅',l:'Check Sheet รออนุมัติ / ตีกลับ',d:'',async run(){const a=await aaRun('find_check_sheets',{state:'submitted'}),b=await aaRun('find_check_sheets',{state:'rejected'});const l=a.items.concat(b.items);
+  {id:'cs',g:'todo',ic:'✅',l:'Check Sheet ยังไม่เสร็จ / ตีกลับ',d:'',async run(){const a=await aaRun('find_check_sheets',{state:'draft'}),b=await aaRun('find_check_sheets',{state:'rejected'});const l=a.items.concat(b.items);
     return {sub:'ทั้งหมดที่ค้าง',count:l.length,unit:'ใบ',items:l.map(x=>({code:x.no,top:x.state,te:'📌',rows:[qaR('📋','ฟอร์ม',x.form),qaR('🔖','PN',x.plan_no,true),qaR('👤','ส่งโดย',x.sent_by||'',true),qaR('📝','หมายเหตุ',x.reject_reason||x.flow||'')]}))}}},
   {id:'ncr',g:'todo',ic:'⚠️',l:'NCR ที่ยังเปิดอยู่',d:'',async run(){const r=await aaRun('find_ncr',{state:'open'});const od=r.items.filter(n=>n.overdue).length;
     return {sub:od?`เกินกำหนด ${od} ใบ`:'ทั้งหมดที่เปิดอยู่',count:r.count,unit:'ใบ',items:r.items.map(n=>({code:n.ncr_no,top:n.due?`กำหนด ${fmtDay(n.due)}${n.overdue?' · เกินกำหนด':''}`:'ไม่มีกำหนด',te:'⏰',
@@ -68,7 +68,7 @@ function qaParse(s){const t=String(s||'').toLowerCase();let rk='',team='';
   else if(/ga|รอรถ|ขอรถ/.test(t))q='ga';
   else if(/ใคร.*ว่าง|ว่าง.*(ใคร|คน)|คนว่าง|ใครลา|ลาบ้าง|ใครทำงาน|ว่างบ้าง/.test(t))q='free';
   else if(/ncr/.test(t))q='ncr';
-  else if(/check ?sheet|เช็คชีท|อนุมัติ|ตีกลับ/.test(t))q='cs';
+  else if(/check ?sheet|เช็คชีท|อนุมัติ|ตีกลับ|ยังไม่เสร็จ/.test(t))q='cs';
   else if(/คำร้อง|jb-|รอรับงาน/.test(t))q='req';
   else if(/final|เอกสาร.*(onsite|ออนไซต์)/.test(t))q='odoc';
   else if(/เอกสาร/.test(t))q='docs';

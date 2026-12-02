@@ -293,7 +293,7 @@ ${sec(5,'ลูกค้าและประเภทงาน','Customers & Jo
 ${sec(6,'ทรัพยากรและผู้ประสานงาน','Resources & Sales')}<div class="two"><div>${tbl(T.veh)}</div><div>${tbl(T.sale)}</div></div>${T.gaCar.rows.length?tbl(T.gaCar):''}
 ${sec(7,'ประเด็นที่ต้องติดตาม','Issues & Follow-up')}${tbl(Object.assign({},T.ncr,{head:T.ncr.head.filter((x,i)=>![2,7,8].includes(i)),rows:T.ncr.rows.map(r=>r.filter((x,i)=>![2,7,8].includes(i)))}))}${tbl(T.conf)}${tbl(T.follow)}
 ${sec(8,'แผนงานในช่วงนี้','Plans')}${tbl(planList)}
-${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ','ผู้อนุมัติ'])}</div></body></html>`;
+${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ'])}</div></body></html>`;
   await saveFile(dashFile(P)+'.html',html,'ดาวน์โหลดแล้ว เปิดไฟล์แล้วกด "พิมพ์ / บันทึกเป็น PDF" เลือก A4 แนวตั้ง');
 }
 async function dashXlsx(btn){

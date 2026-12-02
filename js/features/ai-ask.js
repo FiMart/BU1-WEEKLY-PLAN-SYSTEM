@@ -233,7 +233,7 @@ function aaPlain(text){
 }
 
 /* ---------- the panel ---------- */
-const AA_EX=['พรุ่งนี้ใครว่างบ้าง (ทีม Lab On-Site)','งานที่เลยวันแล้วยังไม่ปิดสถานะ','สัปดาห์นี้มีงานของลูกค้าไหนบ้าง','Check Sheet ที่รออนุมัติ','NCR ที่ยังเปิดอยู่และเกินกำหนด','เอกสาร Onsite เดือนนี้ที่เลย Final'];
+const AA_EX=['พรุ่งนี้ใครว่างบ้าง (ทีม Lab On-Site)','งานที่เลยวันแล้วยังไม่ปิดสถานะ','สัปดาห์นี้มีงานของลูกค้าไหนบ้าง','Check Sheet ที่ยังไม่เสร็จ','NCR ที่ยังเปิดอยู่และเกินกำหนด','เอกสาร Onsite เดือนนี้ที่เลย Final'];
 /* the chat as exchanges: the question, the tools it used, the last answer */
 function aaExchanges(){const ex=[];let cur=null;
   AA.msgs.forEach(m=>{const c=Array.isArray(m.content)?m.content:[{type:'text',text:String(m.content||'')}];

@@ -166,7 +166,7 @@ table.pk-kv th{width:24%}.pk-kv td.big{min-height:40px;height:44px}
 <div class="pk-sec"><div class="pk-sh"><span>3 · การตรวจติดตาม / ปิด NCR</span></div><table class="pk-kv">
  <tr><th>ผลการตรวจติดตาม</th><td colspan="3" class="big">${esc(n.result||'—')}</td></tr>
  <tr><th>สถานะ</th><td colspan="3">${esc(st.th+(n.closedAt?' · ปิดเมื่อ '+thDate(ymd(new Date(n.closedAt))):''))}</td></tr></table></div>
-${pkSig(['ผู้รายงาน','หัวหน้างาน / ผู้ตรวจสอบ','ผู้อนุมัติปิด NCR'])}
+${pkSig(['ผู้รายงาน','หัวหน้างาน / ผู้ตรวจสอบ'])}
 <div class="pk-ft"><span>${esc(ORG_NAME)}</span><span>พิมพ์จากระบบ ${esc(jbWhen(now))}</span></div></div></body></html>`;
   await saveFile(`${n.ncrNo}.html`,html,'ดาวน์โหลดใบ NCR แล้ว เปิดไฟล์แล้วกด "พิมพ์ / บันทึกเป็น PDF"');
 }

@@ -9,7 +9,7 @@
      state draft|submitted|approved|rejected, submittedAt/By, approvedAt/By, approveNote, rejectedAt/By, rejectReason, createdAt/By, updatedAt/By, history}.
    Workflow: draft → (every required section confirmed, signatures) ส่งตรวจ → approver อนุมัติ / ตีกลับ (reason) → rejected is edited and sent again;
    an approver may reopen an approved sheet (reason). The person who sent it cannot approve it. Status chip Delay / On Process / Timely. */
-S.checks=[];S.checksReady=false;S.csF={tab:'todo',form:'',q:'',view:''};
+S.checks=[];S.checksReady=false;S.csF={tab:'draft',form:'',q:'',view:''};
 const CS_SIGN_GOV=[['excise','Excise'],['wm','W&M'],['custom','Custom']];
 const CS_FORMS={
   qc:{code:'FLS-F-161',pre:'QC',name:'QC LAB',sub:'ขั้นตอนการปฏิบัติงานสอบเทียบใน Lab',per:'item',
@@ -65,11 +65,14 @@ const CS_FORMS={
          Key gov = the same key as before v4.63.2, so a Government signature saved then shows again */
       {id:'sig',t:'ลายเซ็น',sign:[['leader','Flowlab leader'],['customer','Customer'],['gov','Government',[['wm','W&M'],['excise','Excise']]]],need:['leader','customer']}]}
 };
-const CS_STATE={draft:{th:'กำลังทำ',c:'var(--warn)'},submitted:{th:'รออนุมัติ',c:'var(--accent)'},approved:{th:'อนุมัติแล้ว',c:'var(--good)'},rejected:{th:'ตีกลับแก้ไข',c:'var(--crit)'}};
+const CS_STATE={draft:{th:'กำลังทำ',c:'var(--warn)'},submitted:{th:'รออนุมัติ',c:'var(--accent)'},approved:{th:'เสร็จแล้ว',c:'var(--good)'},rejected:{th:'ตีกลับแก้ไข',c:'var(--crit)'}};
 /* Service Report has no approval step (user, 1 Dec 2026: "service report ลบการอนุมัติออก"; chose the whole step + older sheets read as done):
    ยืนยันเสร็จ writes state 'approved' at once (same fields as before, approvedBy = the person who finished it), so every "approved SR" rule
    (after-job document, ติดตามเอกสาร Onsite) keeps working; an older SR still 'submitted' is read as done by csNorm on load (nothing written) */
-function csNoAppr(c){return !!(c&&(CS_FORMS[c.form]||{}).noAppr)}
+/* v4.77.0 (user, 2 Dec 2026: "ลบการแสดงการอนุมัติที่โชว์ในเอกสารออกทั้งหมด"; chose Check Sheet print / PDF + the app's screen): NO form has an
+   approval step any more — every Check Sheet works like the Service Report did since v4.64.0 (ยืนยันเสร็จ = state approved at once, an
+   older "submitted" one reads as done via csNorm, no approver list, no approval box / status row on the print). Stored fields unchanged. */
+function csNoAppr(c){return !!c}
 function csNorm(c){return csNoAppr(c)&&c.state==='submitted'?Object.assign({},c,{state:'approved',approvedAt:c.approvedAt||c.submittedAt||'',approvedBy:c.approvedBy||c.submittedBy||null}):c}
 const CS_DONE={th:'เสร็จแล้ว',c:'var(--good)'};
 const csSt=c=>csNoAppr(c)&&c.state==='approved'?CS_DONE:(CS_STATE[c&&c.state]||CS_STATE.draft);
@@ -172,7 +175,7 @@ function csDraw(){
     ${F.secs.map(s=>csSecHtml(c,s,ed)).join('')}
     ${csApproveHtml(c)}
     ${isoHistoryHtml(c)}<p class="form-err" id="csErr" hidden></p>`;
-  $('#csSave').hidden=!ed;$('#csSubmit').hidden=!ed;$('#csSubmit').textContent=na?'ยืนยันเสร็จ':'ส่งตรวจ';$('#csDel').hidden=!(can('del')||(c.state==='draft'&&c.createdBy&&String(c.createdBy).toLowerCase()===csMe()));
+  $('#csSave').hidden=!ed;$('#csSubmit').hidden=!ed;$('#csSubmit').textContent='ยืนยันเสร็จ';$('#csDel').hidden=!(can('del')||(c.state==='draft'&&c.createdBy&&String(c.createdBy).toLowerCase()===csMe()));
   csPads();
 }
 function csSecHtml(c,s,ed){
@@ -238,7 +241,7 @@ async function csSubmit(){
   const miss=csReqSecs(c.form).filter(s=>s.sign?!csSignOk(c,s):!csSecDone(c,s));
   if(miss.length){csErr(`ยังไม่ครบ: ${miss.map(s=>s.sign?s.t+' (ลายเซ็น)':s.t).join(' · ')}`);return}
   const fail=F.secs.filter(s=>(c.steps||{})[s.id]&&c.steps[s.id].res==='fail');
-  if(fail.length&&!await askConfirm('มีหัวข้อ QC Fail',`มีหัวข้อที่ QC Fail: ${fail.map(s=>s.t).join(' · ')}\nส่งตรวจต่อหรือไม่?`,'ส่งตรวจ'))return;
+  if(fail.length&&!await askConfirm('มีหัวข้อ QC Fail',`มีหัวข้อที่ QC Fail: ${fail.map(s=>s.t).join(' · ')}\nยืนยันเสร็จต่อหรือไม่?`,'ยืนยันเสร็จ'))return;
   const now=new Date().toISOString();
   if(csNoAppr(c))return csSave({state:'approved',submittedAt:now,submittedBy:S.me||null,approvedAt:now,approvedBy:S.me||null,approveNote:'',rejectReason:'',rejectedAt:'',rejectedBy:''},`${c.no} เสร็จแล้ว`);
   await csSave({state:'submitted',submittedAt:now,submittedBy:S.me||null,rejectReason:'',rejectedAt:'',rejectedBy:''},`ส่ง ${c.no} ให้ผู้อนุมัติแล้ว`);
@@ -267,7 +270,7 @@ function csJobHtml(j){
     return `<tr><td class="num">${i+1}</td><td><b class="mono">${esc(it.tag||'—')}</b><span class="sub">${esc([it.type,it.size?it.size+'"':''].filter(Boolean).join(' · '))}</span></td>
       ${['qc','data','rr'].map(f=>`<td>${of(f).map(csChip).join('')}${of(f).some(c=>c.state!=='rejected')&&f!=='rr'?'':csNew(f,`data-cs-job="${esc(j.id)}" data-cs-item="${esc(it.id)}"`)}</td>`).join('')}</tr>`}).join('');
   return `<fieldset class="jb-sec"><legend>Check Sheet ของแต่ละเครื่อง</legend><div class="scroll-x plain"><table class="mini cs-list"><thead><tr><th>#</th><th>TAG</th><th>QC LAB <small>F-161</small></th><th>Data Flow Meter <small>F-122</small></th><th>Remove-Reinstall <small>F-162</small></th></tr></thead><tbody>${rows}</tbody></table></div>
-    <small class="hint">แต่ละใบ: ทำทีละหัวข้อ (ยืนยัน / QC Pass-Fail ลงชื่อและเวลาให้เอง) → ส่งตรวจ → ผู้อนุมัติอนุมัติหรือตีกลับ · Service Report ทำที่แผนรายวัน</small></fieldset>`;
+    <small class="hint">แต่ละใบ: ทำทีละหัวข้อ (ยืนยัน / QC Pass-Fail ลงชื่อและเวลาให้เอง) → ยืนยันเสร็จ · Service Report ทำที่แผนรายวัน</small></fieldset>`;
 }
 function csPlanHtml(t){
   if(!t||isLeave(t))return '';const job=t.jobId?jbById(t.jobId):null;
@@ -290,7 +293,7 @@ function csApprovedFor(t,kind){
 }
 
 /* ---------- page ---------- */
-const CS_TABS=[['mine','รอฉันอนุมัติ'],['todo','รออนุมัติ'],['draft','กำลังทำ'],['rejected','ตีกลับ'],['approved','อนุมัติ / เสร็จแล้ว'],['all','ทั้งหมด']];
+const CS_TABS=[['draft','กำลังทำ'],['rejected','ตีกลับ (เดิม)'],['approved','เสร็จแล้ว'],['all','ทั้งหมด']];/* no approval tabs (v4.77.0); ตีกลับ shows only while an older one exists */
 const csTabOk=(c,tab)=>tab==='all'||(tab==='mine'?c.state==='submitted'&&canApprove(c):tab==='todo'?c.state==='submitted':c.state===tab);
 function csFiltered(skipForm){
   const q=norm(S.csF.q);const tab=S.csF.tab;
@@ -329,8 +332,9 @@ function csFormChips(){const base=csFiltered(true);
   return `<button type="button" class="csr-fc" data-cs-formf="" aria-pressed="${!S.csF.form}">ทุกฟอร์ม <b>${base.length}</b></button>`+Object.entries(CS_FORMS).map(([k,f])=>`<button type="button" class="csr-fc" data-cs-formf="${k}" aria-pressed="${S.csF.form===k}" style="--fc:${CS_FORM_C[k]||'var(--accent)'}" title="${esc(f.name)} (${esc(f.code)})"><i></i>${esc(f.name)} <b>${base.filter(c=>c.form===k).length}</b></button>`).join('')}
 function renderChecks(){
   if(notReady()||(S.mode==='live'&&!S.checksReady))return loading();
-  const n=id=>S.checks.filter(c=>csTabOk(c,id)).length;const mine=n('mine');const view=csView();
-  const tabs=CS_TABS.filter(([id])=>id!=='mine'||mine||S.csF.tab==='mine');
+  const n=id=>S.checks.filter(c=>csTabOk(c,id)).length;const mine=0;const view=csView();
+  if(!CS_TABS.some(([id])=>id===S.csF.tab))S.csF.tab='draft';/* an older tab (รออนุมัติ) */
+  const tabs=CS_TABS.filter(([id])=>id!=='rejected'||n(id)||S.csF.tab==='rejected');
   return `<div class="csr">
     <section class="jbl-bar">
       <div class="jbl-stats" role="tablist" aria-label="สถานะ Check Sheet">${tabs.map(([id,l])=>`<button type="button" role="tab" class="jbl-st csr-st s-${id}${(id==='mine'&&mine)||(id==='rejected'&&n(id))?' alert':''}" data-cs-tab="${id}" aria-selected="${S.csF.tab===id}"><b>${n(id)}</b><span>${l}</span></button>`).join('')}</div>
@@ -341,7 +345,7 @@ function renderChecks(){
         <div class="jbl-view" role="group" aria-label="มุมมอง"><button type="button" data-cs-view="card" aria-pressed="${view==='card'}">การ์ด</button><button type="button" data-cs-view="list" aria-pressed="${view==='list'}">ตาราง</button></div>
         <span class="grow"></span>${canWork()?'<button type="button" class="btn primary" data-cs-newask>+ Check Sheet ใบใหม่</button>':''}</div>
     </section>
-    <div class="jbl-meta"><b id="csCount"></b><span>ทำทีละหัวข้อ → ส่งตรวจ → อนุมัติ (Service Report: ยืนยันเสร็จ) · กดการ์ดเพื่อเปิด</span></div>
+    <div class="jbl-meta"><b id="csCount"></b><span>ทำทีละหัวข้อ → ยืนยันเสร็จ · กดการ์ดเพื่อเปิด</span></div>
     <div id="csRows" class="jbl-grid csr-grid"></div></div>`;
 }
 document.addEventListener('click',e=>{
@@ -352,14 +356,13 @@ document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.tar
 function csBadge(){
   const n=S.checks.filter(c=>c.state==='submitted'&&canApprove(c)).length;['#csBadge','#csBadgeM'].forEach(s=>{const b=$(s);if(b){b.hidden=!n;b.textContent=n}});
 }
-/* ข้อมูลหลัก › ผู้อนุมัติ Check Sheet */
+/* ข้อมูลหลัก › Check Sheet (v4.77.0: no approvers any more — only how many working days a sheet may stay open before it is Delay;
+   a stored S.cfg.csApprovers is left untouched and unused) */
 function csApproverSection(){
-  const dis=can('master')?'':' disabled';const a=(S.cfg||{}).csApprovers||{};
-  const fs=Object.entries(CS_FORMS).filter(([,f])=>!f.noAppr);/* Service Report has no approval step */
-  return {id:'csappr',title:'ผู้อนุมัติ Check Sheet',sub:'แยกตามฟอร์ม',count:fs.filter(([k])=>csApprovers(k).length).length+'/'+fs.length,
-    desc:'อีเมลบัญชีกลางของผู้อนุมัติแต่ละฟอร์ม คั่นด้วย , · ว่าง = ผู้ดูแลระบบและผู้วางแผนอนุมัติได้ · ผู้ส่งตรวจอนุมัติใบของตัวเองไม่ได้ · Service Report ไม่ต้องอนุมัติ (กดยืนยันเสร็จแล้วจบ)',
-    body:`<div class="cs-aset">${fs.map(([k,f])=>`<label><b>${esc(f.name)}</b> <small>${f.code}</small><input data-csappr="${k}" value="${esc(a[k]||'')}" placeholder="เช่น lead.lab@company.co.th, sr.engineer@company.co.th"${dis}></label>`).join('')}
-      <label><b>อนุมัติภายใน (วันทำงาน)</b> <small>เกินแล้วขึ้น Delay</small><input type="number" min="1" max="30" class="w-num" data-csdays value="${Math.max(1,Number(((S.cfg||{}).jobKpi||{}).csDays)||1)}"${dis}></label></div>`};
+  const dis=can('master')?'':' disabled';const d=Math.max(1,Number(((S.cfg||{}).jobKpi||{}).csDays)||1);
+  return {id:'csappr',title:'กำหนดเสร็จ Check Sheet',sub:'ไม่มีขั้นอนุมัติ',count:d+' วัน',
+    desc:'Check Sheet ทุกฟอร์มไม่ต้องอนุมัติ: ทำครบทุกหัวข้อแล้วกด ยืนยันเสร็จ จบในตัว · ใบที่ยังไม่เสร็จหลังวันงาน (วันที่แผน / วันรับเครื่อง / วันที่สร้าง) เกินจำนวนวันทำงานนี้ขึ้น Delay',
+    body:`<div class="cs-aset"><label><b>ต้องเสร็จภายใน (วันทำงาน)</b> <small>เกินแล้วขึ้น Delay</small><input type="number" min="1" max="30" class="w-num" data-csdays value="${d}"${dis}></label></div>`};
 }
 
 /* ---------- + Check Sheet ใบใหม่ on the page (user, 18 Nov 2026): pick the form, the plan (PN), then the booking's meter or a meter typed by hand ---------- */
@@ -434,9 +437,9 @@ function csPrintHtml(c){
   /* QR on the head = a link that opens this sheet (js/features/qr.js); FLS-F-122 is laid out like the paper form */
   const jn=csJobNo(c);const qr=qrBlock(qrLink('cs',c.id),[c.planNo,jn,c.no].filter(Boolean));
   const head=df?`<div class="df-hd"><div class="df-qr">${qr||`<b>${esc(c.planNo||'')}</b><span>${esc(c.no)}</span>`}</div><h1>DATA FLOW METER CHECK SHEET</h1><div class="df-org">${orgLogo(34)}</div></div>`
-    :pkHead({qr,title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')]].concat(jn?[['JOB No.',`<b>${esc(jn)}</b>`]]:[],[['สถานะ',esc(st.th)]])}});
+    :pkHead({qr,title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')]].concat(jn?[['JOB No.',`<b>${esc(jn)}</b>`]]:[])/* no status / approval row (v4.77.0) */}});
   const body=df?csDataBody(c):`<div class="pk-sec"><div class="pk-sh"><span>ข้อมูลทั่วไป</span></div>${kv(F.head)}</div>${F.secs.map(sec).join('')}`;
-  const appr=csNoAppr(c)?''/* Service Report: no approval box */:`<div class="pk-sec"><div class="pk-sh"><span>การอนุมัติ</span><small>${esc(st.th)}</small></div><table class="pk-kv"><tr><th>ส่งตรวจ</th><td>${c.submittedAt?`${csWho(c.submittedBy)} · ${esc(jbWhen(c.submittedAt))}`:'—'}</td><th>${c.state==='approved'?'อนุมัติโดย':'สถานะ'}</th><td>${c.state==='approved'?`<b>${csWho(c.approvedBy)}</b> · ${esc(jbWhen(c.approvedAt))}${c.approveNote?' · '+esc(c.approveNote):''}`:esc(st.th)}</td></tr></table></div>`;
+  const appr='';/* no approval box on any Check Sheet (v4.77.0, user: "ลบการแสดงการอนุมัติที่โชว์ในเอกสารออกทั้งหมด") */
   const html=`<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(c.no)} · ${esc(F.code)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&family=IBM+Plex+Mono:wght@600;700&display=swap">
 <style>@page{size:A4 portrait;margin:11mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{font:${df?10.5:11.5}px/1.45 "IBM Plex Sans Thai",Tahoma,sans-serif;color:#0b1b33;margin:14px;max-width:188mm}

@@ -187,7 +187,7 @@ ${(()=>{const ir=S.line==='fm'?[]:insWeekRows(tasks);if(!ir.length)return '';let
 <h2 class="pb" style="font-size:14px;margin:0 0 6px">สรุปรายคนรายวัน · ${esc(wn)}</h2>
 <table class="sm"><thead><tr><th>พนักงาน</th>${days.map(d=>`<th>${TH_DAY_FULL[d.getDay()]} ${fmtShort(d)}</th>`).join('')}</tr></thead><tbody>${staff.map(s=>`<tr><th>${esc(s.name)}<br><span style="font-weight:400;color:#62738f">${esc(s.role||'')}</span></th>${days.map(d=>{const l=all.filter(t=>t.date===ymd(d)&&isWorking(t)&&(t.staffIds||[]).includes(s.id)).sort(byTime);const r2=daySummary(l);
   return `<td>${r2.free?'<span class="fr">ว่าง</span>':`${r2.jobs?`<b>${r2.jobs} งาน</b> แรก ${esc(r2.first)} · สุดท้าย ${esc(r2.last)}`:''}${r2.leave?` <span class="lv">ลา ${esc(r2.leave)}</span>`:''}<br>${l.filter(t=>!isLeave(t)).map(t=>esc(`${pName(t)} ${typeLabel(t)}${t.planNo?' '+t.planNo:''}`)).join('<br>')}`}</td>`}).join('')}</tr>`).join('')}</tbody></table>
-${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ','ผู้อนุมัติ'])}</div>
+${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ'])}</div>
 <script>/* opened from the app: print once the Thai font is ready (a downloaded copy just shows the button) */
 if(window.opener)window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print()},300)})});</script></body></html>`;
   let w=null;try{w=window.open('','_blank')}catch(e){}

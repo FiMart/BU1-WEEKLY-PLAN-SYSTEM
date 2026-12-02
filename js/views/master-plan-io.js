@@ -260,7 +260,7 @@ h2{font-size:12px;margin:10px 0 4px}.lg .lgh{text-align:left;width:120px;backgro
 <div class="st">${D.stats.map(([v,l])=>`<span><b>${esc(v)}</b>${esc(l)}</span>`).join('')}</div>
 <table class="mp"><thead>${tops}<tr>${th}</tr></thead><tbody>${body}${D.rows.length?foot:''}</tbody></table>
 ${legend}
-${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ','ผู้อนุมัติ'])}</div>
+${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตรวจสอบ'])}</div>
 <script>if(window.opener)window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print()},300)})});</script></body></html>`;
   let w=null;try{w=window.open('','_blank')}catch(e){}
   if(w&&w.document){w.document.open();w.document.write(html);w.document.close();return}

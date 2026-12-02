@@ -44,13 +44,13 @@ const odTypeNeeds=(t,id)=>!(odCfg().off[typeIdOf(t)]||[]).includes(id);
 function odAuto(t,id){
   const pick=l=>l.filter(x=>x&&x.d).sort((a,b)=>a.d.localeCompare(b.d))[0]||null;
   const files=k=>typeof docsOf==='function'?docsOf(t,k).map(f=>({d:odDay(f.at),src:`แนบไฟล์ ${f.name}`})):[];
-  const sheet=k=>{const c=typeof docBySheet==='function'?docBySheet(t,k):null;return c?{d:odDay(c.approvedAt),src:`Check Sheet ${c.no} อนุมัติ`}:null};
+  const sheet=k=>{const c=typeof docBySheet==='function'?docBySheet(t,k):null;return c?{d:odDay(c.approvedAt),src:`Check Sheet ${c.no} เสร็จ`}:null};
   if(id==='prep'){const j=t.jobId&&typeof jbById==='function'?jbById(t.jobId):null;return pick([j&&{d:odDay(j.bookedAt),src:`ใบรับคำร้อง ${j.jobNo||''}`},...files('job')])}
   if(id==='sr')return pick([...files('sr'),sheet('sr')]);
   if(id==='qc')return pick([...files('qc'),sheet('qc')]);
   const own=()=>odFiles(t,id).map(f=>({d:odDay(f.at),src:`แนบไฟล์ ${f.name}`}));
   if(id==='cfg'){const c=(S.checks||[]).filter(c=>c.form==='data'&&c.state==='approved'&&(c.taskId===t.id||(t.jobId&&c.jobId===t.jobId))).sort((a,b)=>String(a.approvedAt).localeCompare(String(b.approvedAt)))[0];
-    return pick([...own(),c&&{d:odDay(c.approvedAt),src:`Check Sheet ${c.no} อนุมัติ`}])}
+    return pick([...own(),c&&{d:odDay(c.approvedAt),src:`Check Sheet ${c.no} เสร็จ`}])}
   if(OD_UP.has(id))return pick(own());
   return null;
 }

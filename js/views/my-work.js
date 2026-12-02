@@ -46,7 +46,7 @@ function renderMy(){
       ${plans.length?`<div class="my-plans">${plans.map(myPlanRow).join('')}</div>`:`<p class="my-ok">ไม่มีแผน${esc(whose)}ใน${S.my.day==='today'?'วันนี้':S.my.day==='tomorrow'?'วันพรุ่งนี้':' 7 วันข้างหน้า'}${!all&&!meStaff?' · เลือก "ฉันคือพนักงาน" ด้านบนเพื่อเห็นแผนที่คุณอยู่ในทีม':''}${nextPlans.length?' · แผนถัดไป:':!all?' · ไม่มีแผนใน 30 วันข้างหน้า':''}</p>${nextPlans.length?`<div class="my-plans">${nextPlans.map(myPlanRow).join('')}</div>`:''}`}</section>
     ${waitJobs.length?`<section class="panel"><h2 class="my-h">ใบรับคำร้องรอ Planner <span class="md-count">${waitJobs.length}</span></h2><div class="my-rows">${waitJobs.map(jobRow).join('')}</div></section>`:''}
     ${myJobs.length?`<section class="panel"><h2 class="my-h">ใบรับคำร้องของฉัน</h2><div class="my-rows">${myJobs.map(jobRow).join('')}</div></section>`:''}
-    ${myCs.length?`<section class="panel"><h2 class="my-h">Check Sheet ของฉันที่ยังไม่อนุมัติ</h2><div class="my-rows">${myCs.map(csRow).join('')}</div></section>`:''}
+    ${myCs.length?`<section class="panel"><h2 class="my-h">Check Sheet ของฉันที่ยังไม่เสร็จ</h2><div class="my-rows">${myCs.map(csRow).join('')}</div></section>`:''}
     <section class="panel"><div class="my-bar"><h2 class="my-h">การแจ้งเตือนล่าสุด</h2><span class="grow"></span><button type="button" class="btn sm" data-action="ntf">เปิดทั้งหมด</button></div>
       ${NTF.list.length?`<div class="my-live">${NTF.list.slice(0,6).map(ntfRow).join('')}</div>`:'<p class="my-ok">ยังไม่มีการแจ้งเตือน · เรื่องใหม่ เช่น GA จัดรถให้แผน ใบรับคำร้องขอรับบริการสอบเทียบ Check Sheet จะขึ้นที่นี่และที่กระดิ่ง</p>'}</section>`;
 }

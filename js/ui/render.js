@@ -7,7 +7,7 @@ const PAGES={
   my:['งานของฉัน','สิ่งที่ต้องทำตอนนี้ แผนงาน ใบรับคำร้องขอรับบริการสอบเทียบ Check Sheet และการแจ้งเตือนของคุณ ตามสิทธิ์ของบัญชีนี้'],
   safety:['Safety Training','บัตรเข้าพื้นที่ของทีม คำขออบรม บันทึกอบรมย้อนหลัง และเอกสาร · ข้อมูลจากระบบ Safety ของบริษัท'],
   jobs:['ใบรับคำร้องขอรับบริการสอบเทียบ','FLS-F-018 · Sale ส่งคำร้อง (ออก PN-YY-NNNN + ส่งเข้า Master Plan ทันที) → Planner รับงาน → ลงแผนรายวัน · ทุกขั้นตอนบันทึกวัน-เวลา และบอกสถานะ Delay / On Process / Timely'],
-  checks:['Check Sheet','QC LAB · Data Flow Meter · Remove-Reinstall · Service Report — ทำทีละหัวข้อ (ลงชื่อและเวลาให้เอง) → ส่งตรวจ → ผู้อนุมัติอนุมัติ / ตีกลับ'],
+  checks:['Check Sheet','QC LAB · Data Flow Meter · Remove-Reinstall · Service Report — ทำทีละหัวข้อ (ลงชื่อและเวลาให้เอง) → ยืนยันเสร็จ'],
   lab:['Lab','บอร์ดเครื่องใน Lab ราย JOB No. · กำหนดส่ง Report / Certificate · ทะเบียนเครื่องมือมาตรฐาน (ISO/IEC 17025)'],
   booking:['Booking Plan','ภาพรวมแผนงานทุกสัปดาห์ในตารางเดียว · กรองด้วย drop down · กดแถวเพื่อเปิดแผน (ส่งคำร้องที่หน้าใบรับคำร้องขอรับบริการสอบเทียบ แก้แผนที่ Weekly Plan)'],
   odoc:['ติดตามเอกสาร Onsite','Status Update เอกสาร Onsite · งานหน้างานจาก Weekly Plan · กำหนดส่ง (Final Date) นับเป็นวันทำงาน จ.–ศ. · Service Report · ส่ง QC · Config Flow com · Draft + Report · Back up · ส่งใบรับงาน'],
