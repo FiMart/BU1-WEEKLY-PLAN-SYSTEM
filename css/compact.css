@@ -1358,3 +1358,52 @@ body.role-ga .aa-fab{display:none!important}
 /* notices lighter (v4.60.0): the bell list draws 50 rows at a time */
 .ntf-more{margin:6px 4px 2px;padding:8px 10px;border:1px dashed var(--line);border-radius:10px;background:transparent;color:var(--accent);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .ntf-more:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+/* สายงาน / ทีม switch, easier to read (v4.80.0): a label before each group, units after the numbers, a summary line of what is filtered */
+#lineBar .line-tabs,#lineBar .line-tabs.slim{align-items:center}
+#lineBar .lf-k{flex:none;align-self:center;font-size:12.5px;font-weight:700;color:var(--muted);margin:0 2px 0 0;letter-spacing:.01em}
+#lineBar .team-tabs{padding-left:14px;border-left:1px solid var(--line)}
+#lineBar .lt-n small,#lineBar .team-tabs .tt b small{font-size:.85em;font-weight:600;opacity:.85}
+.lf-sum{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:0;font-size:12.5px;color:var(--muted)}
+.lf-sum svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.lf-sum b{color:var(--ink-2);font-weight:700}
+.lf-sum small{font-size:11.5px}
+.lf-sum.on{color:var(--ink-2)}.lf-sum.on svg{color:var(--accent);fill:color-mix(in srgb,var(--accent) 18%,transparent)}
+.lf-sum .lnk{font-size:12.5px;font-weight:600}
+@media (max-width:760px){
+  #lineBar .lf-k{display:none}
+  #lineBar .team-tabs{padding-left:0;border-left:0}
+  #lineBar .team-tabs .tt b small{display:none}
+  .lf-sum{font-size:12px}.lf-sum small{display:none}
+  body[data-page="plan"] .lf-sum{display:none}
+}
+/* ---------- v4.81.0 เลือกหลายแผน: tabs (ย้าย / ก๊อป · สถานะ / ช่วงเวลา · ทีม / รถ · สี · ส่งต่อ) + pick a whole day ---------- */
+.pickbar{flex-direction:column;align-items:stretch;gap:8px;width:min(980px,calc(100vw - 32px));max-height:calc(100vh - 120px);overflow:auto}
+.pk-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px}
+.pickbar>.pk-hint{flex-basis:auto}
+.pk-tabs{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:3px;border-radius:12px;background:var(--surface-2,color-mix(in srgb,var(--ink) 5%,var(--surface)))}
+.pk-tab{display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 12px;border:0;border-radius:9px;background:transparent;color:var(--ink-2);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.pk-tab:hover{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.pk-tab.on{background:var(--surface);color:var(--accent);box-shadow:0 1px 4px rgba(13,22,38,.14)}
+.pk-tab:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pk-panel{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px}
+.pk-panel.off{opacity:.55}
+.pk-panel .pk-hint{flex-basis:100%}
+.pk-panel .pk-color{flex-basis:auto;padding-top:0;border-top:0}
+.pk-grp{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 8px;flex-basis:100%}
+.pk-lb{font-size:12.5px;font-weight:700;color:var(--ink-2);min-width:84px;text-align:right}
+.pk-grp select,.pk-grp input[type=text]{min-height:32px;font:inherit;font-size:13px;max-width:100%}
+.pk-grp select{min-width:200px}.pk-grp input[type=text]{flex:1 1 260px;min-width:0}
+.pk-seg{display:inline-flex;gap:4px}
+.pk-seg label{position:relative}
+.pk-seg input{position:absolute;opacity:0;pointer-events:none}
+.pk-seg span{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border:1px solid var(--line);border-radius:9px;font-size:12.5px;font-weight:600;cursor:pointer;background:var(--surface)}
+.pk-seg input:checked+span{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent)}
+.pk-seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+/* the whole day, in the week table's day head and the daily view's head */
+.pk-day{display:inline-flex;align-items:center;justify-content:center;margin-top:4px;padding:2px 8px;border:1px dashed currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pk-day.on{border-style:solid;background:var(--accent);border-color:var(--accent);color:#fff}
+.pk-day:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wp thead th .pk-day{display:flex;margin:4px auto 0}
+.pd-title .pk-day{margin:0 0 0 6px;vertical-align:1px}
+body.has-pickbar .app{padding-bottom:220px}
+@media (max-width:760px){.pickbar{width:calc(100vw - 16px);max-height:calc(100vh - 170px);gap:6px}.pk-lb{min-width:0;text-align:left;flex-basis:100%}.pk-grp select{min-width:0;flex:1 1 100%}.pk-tab{padding:0 9px;font-size:12px}body.has-pickbar .app{padding-bottom:300px}}@media (max-width:760px){.pk-tabs{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none}.pk-tab{flex:none}.pk-panel .pk-hint{display:none}.pickbar>.pk-hint{display:none}}

@@ -142,3 +142,30 @@
 /* phones: tabs scroll sideways, one column */
 @media (max-width:760px){.dz-tabs button{padding:7px 11px 8px;font-size:13px}.dz-acts{margin-left:0}.vz-rk{grid-template-columns:minmax(60px,38%) minmax(0,1fr) auto}.vz-rk-d{display:none}}
 @media print{.dz-tabs,.dz-bar{display:none}}
+
+/* ---- even rows (v4.78.0, user 3 Dec 2026: "ปรับ layout ของ dashboard ให้สัดส่วนแต่ละหัวข้อพอดีกัน"): cards of one row are as tall as the
+   tallest, a short card's content sits in the middle (donuts, short rankings), the column of two cards fills the row, the daily heatmap and
+   the facts use the whole width, Master Plan charts no longer show a vertical scrollbar ---- */
+.dz-body{align-items:stretch}
+.dz-body>.dz-card,.dz-body>.panel{display:flex;flex-direction:column;margin:0}
+.dz-body>.dz-card>header{flex:none}
+.dz-body>.dz-card>.vz-donut,.dz-body>.dz-card>.dz-calrow{flex:1;align-content:center}
+.dz-body>.dz-card>.vz-donut{justify-content:center}
+.dz-body>.dz-card>.hint:only-of-type{flex:1;display:grid;place-items:center;text-align:center}
+.dz-body>.dz-det{display:block}
+.dz-body>.dz-stack{display:flex;flex-direction:column;gap:14px}
+.dz-body>.dz-stack>.dz-card{flex:1;display:flex;flex-direction:column}
+.dz-body>.dz-stack>.dz-card>.vz-donut{flex:1;align-content:center;justify-content:center}
+.dz-body>.dz-tiles,.dz-body>.tiles{align-self:start}
+.dz-body .dz-scroll{flex:1;max-height:none;min-height:0}
+.dz-body>.dz-card>.dz-scroll{max-height:520px}
+.vz-cal{max-width:none}
+.dz-calrow .dz-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-self:center;margin:0}
+.dz-facts span{flex:1 1 130px}
+.dz-body .scroll-x.plain:has(>.pva){overflow-y:hidden}
+.dz-body .pva{padding-top:10px}
+/* Lab Cal per person */
+.dz-lcal{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px 26px;align-items:start}
+@media (max-width:1100px){.dz-lcal{grid-template-columns:minmax(0,1fr)}}
+.dz-lcal table.mini td.none{color:var(--muted);font-style:italic}.dz-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 26px;align-items:start}
+@media (max-width:1100px){.dz-grid3{grid-template-columns:minmax(0,1fr)}}
