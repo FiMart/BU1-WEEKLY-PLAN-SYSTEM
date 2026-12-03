@@ -1072,7 +1072,9 @@ function jbxParse(X,wb){
   for(const name of wb.SheetNames){const aoa=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:''});
     const hr=aoa.slice(0,20).findIndex(r=>r.some(c=>JB_X[3][2].test(jbxStr(c))));if(hr<0)continue;
     const col={};aoa[hr].forEach((c,i)=>{const h=jbxStr(c);if(!h)return;const f=JB_X.find(([k,,re])=>col[k]==null&&re.test(h));if(f)col[f[0]]=i});
-    const rows=aoa.slice(hr+1).filter(r=>r.some(c=>jbxStr(c))).map(r=>jbxItem(k=>col[k]==null?'':r[col[k]]));
+    /* a row counts only when a read column holds something (the template's numbered empty rows are skipped) */
+    const used=new Set(Object.values(col));
+    const rows=aoa.slice(hr+1).filter(r=>r.some((c,i)=>used.has(i)&&jbxStr(c))).map(r=>jbxItem(k=>col[k]==null?'':r[col[k]]));
     return {sheet:name,cols:Object.keys(col),rows};}
   return null;
 }
@@ -1118,14 +1120,117 @@ function jbxApply(){
   $('#jbxDlg').close();$('#jbItems').innerHTML=jbItemsHtml();jbLineSync();
   toast(`นำเข้าจาก Excel แล้ว · เพิ่ม ${add} เครื่อง${over?` · เขียนทับ ${over} เครื่อง`:''}${dropJn?` · ไม่นำ JOB No. ${dropJn} เลขเข้า (เปิด JOB ได้เฉพาะ Planner / Lab)`:''} · กดส่ง / บันทึกเพื่อบันทึก`);
 }
+/* the template's two example meters: shown on the sheet "วิธีกรอก" only, so they never come in with an import */
+const JBX_EX=[{kind:'FM',tag:'FT-101',product:'Flowmeter',type:'Coriolis meter',size:'2"',cls:'150#',output:'4-20 mA',range:'0–40 m³/h',points:'10%, 50%, 100%',acc:'0.5%',interval:'1 ปี',method:'2',accr:'YES',round:'A (Excise)',witness:'Customer, Excise',lab:'LAB3'},
+  {kind:'INS',tag:'PT-201',product:'Instrument',type:'PT',output:'4-20 mA',range:'0–10 bar',points:'0, 25, 50, 75, 100 %',method:'3',lab:'INS7',plant:'HD4',remove:'01/12/2026',cal:'03/12/2026',install:'05/12/2026',bu:'BU1',rs:'ทีมถอด'}];
+/* แม่แบบ = a designed workbook (user, 3 Dec 2026: "ตรงปุ่มแม่แบบ … ให้ทำตารางในไฟล์ ให้ทำ design ดีๆ"; chose one sheet with coloured
+   group bands · dropdowns · the examples on their own sheet "วิธีกรอก"). SheetJS (community) writes no styles, so the template is made
+   with ExcelJS (loaded on the click; the plain SheetJS file is the fallback). Sheet order matters: "UUT" first — jbxParse takes the
+   first sheet with a TAG head in its first 20 rows. Rows 1–3 = logo, title, PN / customer boxes (not read); row 5 = group bands;
+   row 6 = the heads (JB_X names, so the import maps them; notes = how to fill); rows 7… = 50 numbered empty rows (jbxParse skips
+   rows with nothing in a read column). Dropdown lists live on the hidden sheet "Lists". */
+const EXJS_LIB='https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+const JBX_GROUPS=[['ข้อมูลเครื่อง (UUT)','0B6FB8','DCEBF8',['kind','tag','product','type','size','cls','output']],
+  ['ข้อกำหนดการสอบเทียบ','0E8A6A','DDF2EA',['range','points','acc','interval','method','accr','round','witness']],
+  ['เฉพาะ Instrument','B0479A','F5E1EF',['plant','remove','cal','install','bu','rs']],
+  ['Lab · JOB No.','34496B','E4E9F1',['lab','jobNo','refer']]];
+/* shorter heads for the template (each still fits its JB_X regex, so the import maps it) */
+const JBX_HEAD={kind:'ชนิด FM / INS',method:'Method (1–4)',accr:'Accredit ISO/IEC 17025',witness:'Witness',remove:'Remove วันที่ถอด',cal:'Cal วันที่สอบเทียบ',install:'Install วันที่ติดตั้ง',interval:'Calibration interval',acc:'Accuracy (±)'};
+const JBX_W={kind:11,tag:17,product:14,type:19,size:10,cls:9,output:14,range:18,points:22,acc:11,interval:12,method:10,accr:15,round:16,witness:26,plant:12,remove:13,cal:13,install:13,bu:8,rs:16,lab:9,jobNo:21,refer:17};
+/* [ใช้กับ, how to fill] for the head notes and the sheet "วิธีกรอก" */
+const JBX_HELP={kind:['ทั้งคู่','เลือก FM = Flow Meter หรือ INS = Instrument · ว่างไว้ = ระบบดูจาก Plant / วันที่ถอด'],
+  tag:['ทั้งคู่','ต้องกรอกทุกแถว · แถวที่ไม่มี TAG ระบบข้าม · TAG ซ้ำในไฟล์นับครั้งเดียว'],
+  product:['ทั้งคู่','ว่างไว้ = Flowmeter / Instrument ตามชนิด'],type:['ทั้งคู่','FM เลือกจากรายการ · INS เช่น PT, TT, DPT (พิมพ์เองได้)'],
+  size:['Flow Meter','ขนาดท่อ (นิ้ว) เลือกจากรายการ'],cls:['Flow Meter','เช่น 150#, 300#'],output:['ทั้งคู่','เลือกหรือพิมพ์ เช่น 4-20 mA, Pulse, HART'],
+  range:['ทั้งคู่','ช่วงวัด / Set Point พร้อมหน่วย'],points:['ทั้งคู่','จุดสอบเทียบ คั่นด้วย ,'],acc:['ทั้งคู่','เช่น 0.5%'],interval:['ทั้งคู่','เช่น 1 ปี, 6 เดือน'],
+  method:['ทั้งคู่','1–4 · Flow Meter ใช้ 1–2 · Instrument ใช้ 3–4\n'+JB_METHODS.join('\n')],accr:['ทั้งคู่','ISO/IEC 17025 Accredit: YES / NO'],
+  round:['ทั้งคู่','เลือกจากรายการ'],witness:['ทั้งคู่','พิมพ์ได้หลายค่า คั่นด้วย , : Customer, Excise, W&M, Customs, Other'],
+  plant:['Instrument','Plant / พื้นที่ของเครื่อง'],remove:['Instrument','วันที่ถอด (วัน/เดือน/ปี ค.ศ.)'],cal:['Instrument','วันที่สอบเทียบ (วัน/เดือน/ปี ค.ศ.)'],
+  install:['Instrument','วันที่ติดตั้ง (วัน/เดือน/ปี ค.ศ.)'],bu:['Instrument','BU1, BU2, R, I'],rs:['Instrument','วิธีรับ / ส่งเครื่อง เลือกจากรายการ'],
+  lab:['ทั้งคู่','Lab ที่สอบเทียบ LAB1 … INS7'],jobNo:['ทั้งคู่','เว้นว่างได้ · ระบบนำเข้าเฉพาะเมื่อ Planner / Engineer นำเข้า · รูปแบบ JB26-LAB3-0001'],
+  refer:['ทั้งคู่','JOB No. ของการสอบเทียบครั้งก่อน (ถ้ามี)']};
+/* dropdowns: field → [list, strict]; strict = only the list (others warn and allow typing) */
+const jbxLists=()=>({kind:[['FM','INS'],1],type:[CAL_TYPES.filter(x=>x!=='None').concat(JB_INS_TYPES),0],size:[CAL_SIZES,0],output:[JB_OUTPUTS,0],
+  method:[['1','2','3','4'],1],accr:[['YES','NO'],1],round:[CAL_ROUNDS,0],lab:[CAL_LABS.map(jbLabCode),0],bu:[['BU1','BU2','R','I'],0],rs:[JB_INS_RS,0]});
 async function jbxTemplate(btn){
   btn.disabled=true;
-  try{const X=await loadXLSX();const wb=X.utils.book_new();const head=JB_X.map(x=>x[1]);
-    const ex=[{kind:'FM',tag:'FT-101',product:'Flowmeter',type:'Coriolis meter',size:'2',cls:'150#',output:'4-20 mA',range:'0–40 m³/h',points:'10%, 50%, 100%',acc:'0.5%',interval:'1 ปี',method:'2',accr:'YES',round:'A (Excise)',witness:'Customer, Excise',lab:'3'},
-      {kind:'INS',tag:'PT-201',product:'Instrument',type:'PT',output:'4-20 mA',range:'0–10 bar',points:'0, 25, 50, 75, 100 %',method:'3',lab:'Ins.7',plant:'HD4',remove:'2026-12-01',cal:'2026-12-03',install:'2026-12-05',bu:'BU1',rs:'ทีมถอด'}];
-    const ws=X.utils.aoa_to_sheet([head,...ex.map(o=>JB_X.map(([k])=>o[k]||''))]);ws['!cols']=head.map(h=>({wch:Math.max(10,Math.min(34,h.length+2))}));
-    X.utils.book_append_sheet(wb,ws,'UUT');await saveFile('FLS-F-018_UUT_template.xlsx',X.write(wb,{type:'array',bookType:'xlsx'}))}
+  try{let EX=null;try{EX=await loadLib(EXJS_LIB,'ExcelJS')}catch(e){}
+    if(EX)await saveFile('FLS-F-018_UUT_template.xlsx',await jbxBook(EX),'ดาวน์โหลดแม่แบบแล้ว · กรอกแผ่น UUT แล้วกด นำเข้าจาก Excel');
+    else{/* no ExcelJS (offline CDN): the plain heads */
+      const X=await loadXLSX();const wb=X.utils.book_new();const ws=X.utils.aoa_to_sheet([JB_X.map(x=>x[1]),...JBX_EX.map(o=>JB_X.map(([k])=>o[k]||''))]);
+      ws['!cols']=JB_X.map(([k])=>({wch:JBX_W[k]||12}));X.utils.book_append_sheet(wb,ws,'UUT');
+      await saveFile('FLS-F-018_UUT_template.xlsx',X.write(wb,{type:'array',bookType:'xlsx'}))}}
   catch(e){toast('สร้างแม่แบบไม่สำเร็จ')}finally{btn.disabled=false}
+}
+async function jbxBook(EX){
+  const F='Tahoma',N=50,R0=7,HEAD=6;const wb=new EX.Workbook();wb.creator='BU1 LabOps';wb.created=new Date();
+  const fields=JBX_GROUPS.flatMap(g=>g[3]);const nc=fields.length+1;const name=k=>JBX_HEAD[k]||(JB_X.find(x=>x[0]===k)||[])[1]||k;
+  const grpOf=k=>JBX_GROUPS.find(g=>g[3].includes(k));const colL=i=>{let s='';for(let n=i;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
+  const fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+c}});const line=c=>({style:'thin',color:{argb:'FF'+(c||'C9D3E1')}});
+  const box=c=>({top:line(c),left:line(c),bottom:line(c),right:line(c)});const font=(o)=>Object.assign({name:F,size:10,color:{argb:'FF0B1B33'}},o||{});
+  const ws=wb.addWorksheet('UUT',{properties:{tabColor:{argb:'FF0B6FB8'}},views:[{state:'frozen',xSplit:3,ySplit:HEAD,topLeftCell:'D'+R0,showGridLines:false}],
+    pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.3,right:.3,top:.4,bottom:.5,header:.2,footer:.25},printTitlesRow:`${HEAD-1}:${HEAD}`},
+    headerFooter:{oddFooter:'&L&8FLS-F-018 · UUTs List and Calibration Requirements&R&8หน้า &P / &N'}});
+  ws.columns=[{width:5}].concat(fields.map(k=>({width:JBX_W[k]||12})));
+  /* logo (skipped when it cannot be read) */
+  try{const b=await (await fetch(orgLogoUrl())).blob();const url=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)});
+    ws.addImage(wb.addImage({base64:url,extension:'png'}),{tl:{col:.15,row:.2},ext:{width:118,height:59}})}catch(e){}
+  [30,20,24,8,22,40].forEach((h,i)=>ws.getRow(i+1).height=h);
+  const put=(a,v,st)=>{const c=ws.getCell(a);c.value=v;Object.assign(c,st||{});return c};
+  const L=colL(nc);
+  ws.mergeCells(`D1:${colL(nc-4)}1`);put('D1','รายการเครื่องที่ส่งสอบเทียบ · UUTs List and Calibration Requirements',{font:font({size:16,bold:true}),alignment:{vertical:'middle'}});
+  ws.mergeCells(`D2:${colL(nc-4)}2`);put('D2','แนบกับใบรับคำร้องขอรับบริการสอบเทียบ (FLS-F-018) · หนึ่งแถวต่อหนึ่งเครื่อง · ชี้ที่หัวคอลัมน์เพื่อดูวิธีกรอก · ตัวอย่างอยู่ที่แผ่น "วิธีกรอก"',{font:font({size:9,color:{argb:'FF4A5B75'}}),alignment:{vertical:'middle'}});
+  ws.mergeCells(`${colL(nc-2)}1:${L}1`);put(colL(nc-2)+'1','FLS-F-018',{font:font({size:13,bold:true,color:{argb:'FF0B6FB8'}}),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
+  ws.mergeCells(`${colL(nc-2)}2:${L}2`);put(colL(nc-2)+'2','แม่แบบนำเข้า · UUT',{font:font({size:8,color:{argb:'FF4A5B75'}}),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
+  /* row 3: reference boxes (not read by the import) */
+  const ref=[['D3','Request No. (PN)','E3:F3'],['G3','ลูกค้า','H3:K3'],['L3','Sale / ผู้ส่ง','M3:N3'],['O3','วันที่ส่ง','P3:Q3']];
+  ref.forEach(([a,l,r])=>{put(a,l,{font:font({size:9,bold:true,color:{argb:'FF34496B'}}),alignment:{horizontal:'right',vertical:'middle'}});ws.mergeCells(r);
+    const c=ws.getCell(r.split(':')[0]);c.fill=fill('FFF8DC');c.border={bottom:line('8A979C')};c.font=font({bold:true});c.alignment={vertical:'middle'}});
+  ws.getCell('P3').numFmt='dd/mm/yyyy';
+  put('R3','← ไว้อ้างอิง ระบบไม่อ่านแถวนี้',{font:font({size:8,italic:true,color:{argb:'FF8A979C'}}),alignment:{vertical:'middle'}});
+  /* row 5 = group bands, row 6 = heads */
+  ws.mergeCells(`A${HEAD-1}:A${HEAD}`);put('A'+(HEAD-1),'#',{font:font({bold:true,color:{argb:'FFFFFFFF'}}),fill:fill('0B1B33'),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
+  let ci=2;JBX_GROUPS.forEach(([gl,dark,light,ks])=>{const a=colL(ci),b=colL(ci+ks.length-1);ws.mergeCells(`${a}${HEAD-1}:${b}${HEAD-1}`);
+    put(a+(HEAD-1),gl,{font:font({bold:true,size:10.5,color:{argb:'FFFFFFFF'}}),fill:fill(dark),alignment:{horizontal:'center',vertical:'middle'},border:box(dark)});
+    ks.forEach((k,j)=>{const c=ws.getCell(HEAD,ci+j);const [use,how]=JBX_HELP[k]||['',''];
+      c.value=k==='tag'?{richText:[{text:name(k)+' ',font:font({bold:true})},{text:'*',font:font({bold:true,color:{argb:'FFD03B3B'}})}]}:name(k);
+      c.font=font({bold:true,size:9.5});c.fill=fill(light);c.alignment={horizontal:'center',vertical:'middle',wrapText:true};
+      c.border={top:line(dark),left:line('FFFFFF'),right:line('FFFFFF'),bottom:{style:'medium',color:{argb:'FF'+dark}}};
+      c.note={texts:[{font:{bold:true,size:9,name:F},text:name(k)+'\n'},{font:{size:9,name:F},text:`ใช้กับ: ${use}\n${how}`}]}});
+    ci+=ks.length});
+  ws.getCell('A'+HEAD).border=box('0B1B33');
+  /* the hidden list sheet + dropdowns */
+  const lists=jbxLists();const ls=wb.addWorksheet('Lists',{state:'veryHidden'});const ref2={};
+  Object.entries(lists).forEach(([k,[l]],i)=>{const c=colL(i+1);ls.getCell(c+'1').value=k;l.forEach((v,j)=>ls.getCell(c+(j+2)).value=v);ref2[k]=`Lists!$${c}$2:$${c}$${l.length+1}`});
+  /* data rows: numbered, zebra, the Instrument group tinted, dates as dates, codes as text */
+  for(let r=R0;r<R0+N;r++){const z=(r-R0)%2===1;ws.getRow(r).height=20;
+    const n=ws.getCell(r,1);n.value=r-R0+1;n.font=font({size:9,color:{argb:'FF8A979C'}});n.alignment={horizontal:'center',vertical:'middle'};n.fill=fill(z?'EEF2F7':'F5F7FA');n.border=box();
+    fields.forEach((k,j)=>{const c=ws.getCell(r,j+2);const ins=grpOf(k)[0]==='เฉพาะ Instrument';
+      c.font=font(k==='tag'||k==='jobNo'?{bold:k==='tag'}:{});c.fill=fill(ins?(z?'F6EAF2':'FCF6FA'):(z?'F5F8FC':'FFFFFF'));c.border=box();
+      c.alignment={vertical:'middle',horizontal:['kind','size','cls','method','accr','lab','bu'].includes(k)?'center':'left',wrapText:k==='points'||k==='witness'};
+      if(['remove','cal','install'].includes(k)){c.numFmt='dd/mm/yyyy';c.dataValidation={type:'date',operator:'greaterThan',allowBlank:true,formulae:[new Date(2000,0,1)],showErrorMessage:true,errorStyle:'warning',errorTitle:'วันที่',error:'ใส่เป็นวันที่ เช่น 05/12/2026'}}
+      else if(['tag','jobNo','refer','size','cls','method'].includes(k))c.numFmt='@';
+      const v=lists[k];if(v)c.dataValidation={type:'list',allowBlank:true,formulae:[ref2[k]],showErrorMessage:true,errorStyle:v[1]?'stop':'warning',errorTitle:name(k),error:v[1]?`เลือกจากรายการ: ${v[0].join(' / ')}`:'ค่านี้ไม่อยู่ในรายการ · กด ใช่ เพื่อใช้ค่าที่พิมพ์'}})}
+  /* sheet 2: วิธีกรอก + the examples */
+  const hs=wb.addWorksheet('วิธีกรอก',{properties:{tabColor:{argb:'FF0E8A6A'}},views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  hs.columns=[{width:30},{width:22},{width:13},{width:9},{width:58},{width:22},{width:22}];
+  hs.mergeCells('A1:G1');Object.assign(hs.getCell('A1'),{value:'วิธีกรอกแม่แบบรายการเครื่องที่ส่งสอบเทียบ',font:font({size:15,bold:true})});hs.getRow(1).height=28;
+  const steps=['กรอกแผ่น "UUT" หนึ่งแถวต่อหนึ่งเครื่อง · มี 50 แถว เพิ่มแถวต่อท้ายได้ (นำเข้าได้ครั้งละไม่เกิน 200 เครื่อง)',
+    'ทุกแถวต้องมี TAG No. · เลือกชนิด FM หรือ INS · กลุ่มสีชมพู "เฉพาะ Instrument" ไม่ต้องกรอกสำหรับ Flow Meter',
+    'ช่องที่มีปุ่มลูกศรลงเมื่อคลิก เลือกจากรายการได้ · ชี้ที่หัวคอลัมน์เพื่อดูคำอธิบาย',
+    'ห้ามเปลี่ยนชื่อหัวคอลัมน์ (ลบหรือย้ายคอลัมน์ที่ไม่ใช้ได้) · ช่อง Request No. / ลูกค้า ด้านบนไว้อ้างอิง ระบบไม่อ่าน',
+    'ในระบบ: ใบรับคำร้อง › รายการเครื่องที่ส่งสอบเทียบ › นำเข้าจาก Excel › ตรวจในหน้าตัวอย่าง › เพิ่มในใบ › ส่ง / บันทึกใบรับคำร้อง'];
+  steps.forEach((s,i)=>{const r=i+3;hs.mergeCells(`B${r}:G${r}`);Object.assign(hs.getCell('A'+r),{value:`ขั้นที่ ${i+1}`,font:font({bold:true,color:{argb:'FF0E8A6A'}}),alignment:{horizontal:'right',vertical:'middle'}});
+    Object.assign(hs.getCell('B'+r),{value:s,font:font(),alignment:{vertical:'middle',wrapText:true}});hs.getRow(r).height=20});
+  const H=10;['คอลัมน์','กลุ่ม','ใช้กับ','ต้องกรอก','วิธีกรอก / ค่าที่รับได้','ตัวอย่าง Flow Meter','ตัวอย่าง Instrument'].forEach((t,i)=>{const c=hs.getCell(H,i+1);
+    Object.assign(c,{value:t,font:font({bold:true,color:{argb:'FFFFFFFF'}}),fill:fill('0B1B33'),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')})});hs.getRow(H).height=22;
+  fields.forEach((k,i)=>{const r=H+1+i;const g=grpOf(k);const [use,how]=JBX_HELP[k]||['',''];const z=i%2===1;
+    [name(k),g[0],use,k==='tag'?'✓':'',how,(JBX_EX[0][k]||''),(JBX_EX[1][k]||'')].forEach((v,j)=>{const c=hs.getCell(r,j+1);c.value=v;
+      c.font=font(j===0?{bold:true}:j===3?{bold:true,color:{argb:'FFD03B3B'}}:j>=5?{color:{argb:'FF34496B'}}:{});c.border=box();
+      c.fill=fill(j===0?g[2]:z?'F5F8FC':'FFFFFF');c.alignment={vertical:'top',wrapText:true,horizontal:j===3?'center':'left'}});
+    hs.getCell(r,1).border=Object.assign(box(),{left:{style:'thick',color:{argb:'FF'+g[1]}}})});
+  wb.views=[{activeTab:0}];
+  return await wb.xlsx.writeBuffer();
 }
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-jbx-imp]')){const f=$('#jbXlsx');if(f){f.value='';f.click()}return}
