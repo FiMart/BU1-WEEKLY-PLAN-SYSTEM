@@ -70,6 +70,10 @@ const canBook=()=>can('edit');
    Due date of a meter = the earliest of วันที่รับเครื่อง (receiveDate), an Instrument's Remove / Cal date and วันที่ลูกค้าต้องการ.
    Planner: opens any time (before the date = "เปิดก่อนกำหนด"). Engineer: from the due date; before it they ask like Sale. ---------- */
 const jbCanOpen=()=>isPlanner()||S.level==='engineer';
+/* who may accept a request (v4.79.0, user 3 Dec 2026: Planner หรือ Engineer Lab กดรับงาน): the Planner, or a level-engineer account whose staff
+   record (ข้อมูลหลัก › พนักงาน, bound by e-mail or the same name: mrMe / ntfMeStaff) is in ทีม Lab or All Team */
+function jbLabEng(){if(S.level!=='engineer')return false;const id=typeof labMe==='function'?labMe():'';const s=id&&staffById(id);return !!s&&['lab','all'].includes(teamOf(s))}
+const jbCanAccept=()=>isPlanner()||jbLabEng();
 const JB_YMD=/^\d{4}-\d{2}-\d{2}$/;
 function jbItemDue(j,it){const ins=it&&jbItemKind(it,j||{})==='ins';
   return [j&&j.receiveDate,ins?it.remove:'',ins?it.cal:'',j&&j.wantFrom].filter(d=>JB_YMD.test(String(d||''))).sort()[0]||''}
@@ -311,7 +315,7 @@ function openJob(id){
     <nav class="jbf-nav" aria-label="หัวข้อในใบรับคำร้อง">${NAV.map(([id,l],i)=>`<button type="button" data-jbs-go="${id}"><span class="jbf-no">${i+1}</span><span class="jbf-nl">${l}</span><i id="jbn-${id}" aria-hidden="true"></i></button>`).join('')}</nav>
     <div class="jbf-main">
       ${j&&j.state==='cancelled'?`<div class="reason-box cancelled"><b>ยกเลิกเมื่อ ${esc(jbWhen(j.cancelledAt))}${j.cancelledBy?' โดย '+esc(String(j.cancelledBy).split('@')[0]):''}</b><span>${esc(j.cancelReason||'—')}</span></div>`:''}
-      ${j&&jbNeedsReview(j)?jbReviewHtml(j):''}${j&&j.state==='pending'&&isPlanner()?jbAcceptHtml(j):''}
+      ${j&&jbNeedsReview(j)?jbReviewHtml(j):''}${j&&j.state==='pending'&&jbCanAccept()?jbAcceptHtml(j):''}
       ${sec('cust',1,'ลูกค้าและผู้ติดต่อ','ส่วนที่ 1 · สำหรับ Sale · เลขที่คำร้องออกจากปีที่ทำงาน',`<div class="ncr-grid jb-grid">
         ${f('workYear','ปีที่ทำงาน (ค.ศ.) <b class="req">*</b>',`<select id="jb-workYear" name="workYear"${yLock?' disabled title="ล็อกตามเลข PN ที่ออกแล้ว"':dis}>${yrs.map(y=>`<option value="${y}"${String(y)===wy?' selected':''}>${y} (พ.ศ. ${y+543})</option>`).join('')}</select>`)}
         <div class="field"><span class="lbl">เลขที่คำร้อง (PN No.)</span><span class="jb-line" id="jbPnShow">${pnShow}</span></div>
@@ -443,7 +447,7 @@ function jbReviewHtml(j){
     ${isPlanner()?`<div class="v-row"><button type="button" class="btn primary sm" data-job-review="push">รับทราบ + อัปเดตแผนที่ลงไว้</button><button type="button" class="btn sm" data-job-review="ok">รับทราบ (ปรับแผนเอง)</button></div><small class="hint">"อัปเดตแผน" คัดลอก ${JB_SHARED.map(k=>JB_LABEL[k]).join(' · ')} ที่เปลี่ยนไปใส่ทุกแผนของใบรับคำร้องนี้ · วันที่ คน และรายละเอียดรายวันให้ปรับเองในแผน</small>`:'<small class="hint">Planner จะเห็นรายการนี้ในหน้าใบรับคำร้องขอรับบริการสอบเทียบ (ป้าย "รอ review")</small>'}</div>`;
 }
 function jbAcceptHtml(j){
-  return `<div class="jb-accept"><b>Planner รับงาน${j.planNo?'':' · ออก PN No.'}</b><div class="jb-acc-row"><input id="jb-pn" class="mono" maxlength="40" value="${esc(j.planNo||nextPlanNo(j.workYear||j.wantFrom))}" aria-label="PN No." placeholder="PN-YY-NNNN">
+  return `<div class="jb-accept"><b>${isPlanner()?'Planner':'Engineer Lab'} รับงาน${j.planNo?'':' · ออก PN No.'}</b><div class="jb-acc-row"><input id="jb-pn" class="mono" maxlength="40" value="${esc(j.planNo||nextPlanNo(j.workYear||j.wantFrom))}" aria-label="PN No." placeholder="PN-YY-NNNN">
     <input id="jb-accNote" maxlength="300" placeholder="หมายเหตุถึง Sale (ไม่บังคับ) เช่น รับได้วันที่ 20 แทน" aria-label="หมายเหตุถึง Sale"><button type="button" class="btn primary" data-job-accept>รับงาน</button></div>
     <small class="hint">${j.planNo?'PN ออกให้แล้วตอน Sale ส่ง · แก้เลขได้ (แถวใน Master Plan เปลี่ยนตาม)':'ระบบเสนอเลขถัดไปของปีที่ทำงาน แก้ได้'} · การรับงาน = ยืนยันว่ารับทราบแล้ว และบันทึกเวลาตอบรับ</small></div>`;
 }
@@ -643,7 +647,7 @@ async function jbRejectItem(i,btn){
   if(res)toast(`ไม่อนุมัติเปิด JOB ของ ${it.tag} แล้ว`);
 }
 async function acceptJob(){
-  const j=jbEdit&&jbById(jbEdit.id);if(!j||!isPlanner()||j.state!=='pending')return;
+  const j=jbEdit&&jbById(jbEdit.id);if(!j||!jbCanAccept()||j.state!=='pending')return;
   const pn=cleanPlan(($('#jb-pn')||{}).value);
   if(!PLAN_RE.test(pn)){jbErr('PN No. ต้องเป็นรูปแบบ PN-YY-NNNN เช่น PN-26-0015');$('#jb-pn').focus();return}
   const dup=S.jobs.find(o=>o.id!==j.id&&o.planNo===pn&&o.state!=='cancelled');if(dup){jbErr(`PN ${pn} ใช้กับใบรับคำร้องของ ${dup.customer||'ลูกค้าอื่น'} แล้ว`);$('#jb-pn').focus();return}
@@ -653,7 +657,8 @@ async function acceptJob(){
     toast(`รับงาน ${pn} แล้ว · ${FLOW[f[0]].th} (${f[1]})`);openJob(j.id);
     /* the Planner typed another PN: the Master Plan rows sent under the old one follow (mp-jobs.js), then the meters are sent again */
     if(was&&was!==pn&&typeof mpjRenamePn==='function')await mpjRenamePn(was,pn,String(j.wantFrom||ymd(new Date())).slice(0,7));
-    if(typeof jbToMp==='function')jbToMp(Object.assign({},j,{state:'accepted',planNo:pn}))/* meters → Master Plan */}
+    if(typeof jbToMp==='function')jbToMp(Object.assign({},j,{state:'accepted',planNo:pn}))/* meters → Master Plan */
+    jbAccAsk(Object.assign({},j,{state:'accepted',planNo:pn}))/* ลงแผนงานเลยไหม */}
   catch(err){jbErr(errText(err));noteWriteError(err)}
 }
 async function reviewJob(push){
@@ -759,9 +764,10 @@ async function jbDelRun(j,L,btn){
   toast(`ลบ ${jbNo(j)} แล้ว${steps.length?` · พร้อม ${steps.join(' · ')}`:''}${L.keep.length?` · เก็บแผนที่ทำงานแล้ว ${L.keep.length} แผน`:''}`);
 }
 /* + ลงแผนรายวัน: the plan form filled from the booking (user: "แต่ละทีมวางแผนต่อจากข้อมูลต้นทางชุดเดียวกัน") */
-function planFromJob(){
-  const j=jbEdit&&jbById(jbEdit.id);if(!j||!S.canWrite||j.state!=='accepted')return;
-  $('#jbDlg').close();openTask(null,{job:j,date:j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-60))?j.wantFrom:ymd(new Date()),type:j.jobType,customer:j.customer,line:j.line,period:j.period});
+function planFromJob(jj){
+  /* jj = the request just accepted (jbAccAsk), before the live read has the new state */
+  const j=jj||(jbEdit&&jbById(jbEdit.id));if(!j||!S.canWrite||j.state!=='accepted')return;
+  if($('#jbDlg').open)$('#jbDlg').close();openTask(null,{job:j,date:j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-60))?j.wantFrom:ymd(new Date()),type:j.jobType,customer:j.customer,line:j.line,period:j.period});
 }
 /* FLS-F-018 printed from the booking (A4 landscape, the team's own layout) */
 /* the number in file names / titles: PN, else JB, else a draft named by its customer */
@@ -796,6 +802,28 @@ function jbDoneAsk(j){
     <p>${esc(j.customer||'')}${n?` · ${n} เครื่อง`:''} · รับคำร้องเมื่อ ${esc(jbWhen(j.bookedAt))}<br>${j.planNo?`เลขที่คำร้อง <b class="mono">${esc(j.planNo)}</b>${n?' · ส่งเครื่องเข้า Master Plan แล้ว':''} · รอ Planner รับงาน`:'รอ Planner รับงาน'}<br>พิมพ์หรือเก็บไฟล์ PDF ของใบรับคำร้องขอรับบริการสอบเทียบ (FLS-F-018) ใบนี้ได้เลย</p>
     <div class="confirm-act"><button type="button" class="btn" data-jbdone="close">ปิด</button><button type="button" class="btn" data-jbdone="print">พิมพ์</button><button type="button" class="btn primary" data-jbdone="pdf">ดาวน์โหลด PDF</button></div></div>`;
   d.showModal();setTimeout(()=>{const b=d.querySelector('[data-jbdone="pdf"]');if(b)b.focus()},30);
+}
+/* after รับงาน (v4.79.0, user 3 Dec 2026: "ถ้า planer หรือ engineer lab กดรับงานให้เด้ง pop up ขึ้นมาว่า ลงแผนงานเลยไหม"; chose by service type):
+   On-site / Mobile ticked → ลงแผน Weekly Plan Onsite (the plan form filled from the request, planFromJob) · In-house only → หน้า Lab (the request's
+   tracking table) or Master Plan (its rows, mpInGo) · ไว้ทีหลัง keeps the request open */
+function jbAccAsk(j){
+  const site=jbSvcSite(j);if(site&&!S.canWrite)return;
+  let d=$('#jbAccDlg');
+  if(!d){d=document.createElement('dialog');d.id='jbAccDlg';d.className='confirm-dlg';d.setAttribute('aria-labelledby','jbAccT');document.body.appendChild(d);
+    d.addEventListener('click',e=>{const b=e.target.closest('[data-jbacc]');if(!b){if(e.target===d)d.close();return}const k=b.dataset.jbacc;const x=d._job;d.close();
+      if(k==='plan'){planFromJob(x);return}
+      if(k==='lab'||k==='mp'){if($('#jbDlg').open)$('#jbDlg').close();
+        if(k==='lab'){S.lb.tab='board';S.lb.q='';S.lb.k='';goView('lab');setTimeout(()=>{if(typeof labReqOpen==='function'&&labJobProg(x.id).n)labReqOpen(x.id)},350)}
+        else{const kk=jbKinds(x);mpInGo(kk.fm||!kk.ins?'fm':'ins',String(x.wantFrom||ymd(new Date())).slice(0,7),x.planNo)}}})}
+  d._job=j;const k=jbKinds(j);const svc=jbSvcList(j.svcType).map(v=>(JB_SVC.find(x=>x[0]===v)||[])[1]).filter(Boolean).join(' + ');
+  const what=[k.fm?`Flow Meter ${k.fm} เครื่อง`:'',k.ins?`Instrument ${k.ins} เครื่อง`:''].filter(Boolean).join(' · ');
+  d.innerHTML=`<div class="confirm-wrap"><div class="confirm-ico ok" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 12.5 4 4 8-9"/></svg></div>
+    <h2 id="jbAccT">รับงาน <span class="mono">${esc(j.planNo||jbNo(j))}</span> แล้ว · ${site?'ลงแผนงานเลยไหม?':'ไปติดตามงานเลยไหม?'}</h2>
+    <p>${esc(j.customer||'')}${j.location?' · '+esc(j.location):''}<br>${esc(svc||'—')}${what?' · '+esc(what):''}${j.wantFrom?`<br>ลูกค้าต้องการ <b>${esc(fmtDay(j.wantFrom))}</b>`:''}<br>
+      ${site?'เปิดฟอร์มแผนงาน Weekly Plan Onsite ที่กรอกลูกค้า สถานที่ วันที่ และเครื่องจากใบรับคำร้องให้แล้ว · เลือกทีมและรถแล้วกดบันทึก':'งาน In-house · เครื่องส่งเข้า Master Plan แล้ว · ติดตามรับเครื่อง → Cal → ส่งคืน ได้ที่หน้า Lab'}</p>
+    <div class="confirm-act"><button type="button" class="btn" data-jbacc="later">ไว้ทีหลัง</button>${site?'<button type="button" class="btn primary" data-jbacc="plan">ลงแผน Weekly Plan Onsite</button>'
+      :`${k.n?'<button type="button" class="btn" data-jbacc="mp">เปิด Master Plan</button>':''}<button type="button" class="btn primary" data-jbacc="lab">เปิดหน้า Lab</button>`}</div></div>`;
+  d.showModal();setTimeout(()=>{const b=d.querySelector('.confirm-act .primary');if(b)b.focus()},30);
 }
 async function jbPdf(j,all,btn){
   await qrReady();const docs=[jbPdfDoc(j)].concat(all&&j.id?jbSheets(j).map(csPdfDoc):[]);const n=jbFileNo(j);
@@ -929,7 +957,7 @@ function jbPlanBox(t){
 }
 /* in-app notice (user chose "ในระบบอย่างเดียว"): the menu badge = bookings waiting for the Planner (to accept or to review) */
 function jbBadge(){
-  const b=$('#jobBadge');if(!b)return;const n=isPlanner()?S.jobs.filter(j=>j.state==='pending'||jbNeedsReview(j)||(j.state!=='cancelled'&&jbReqN(j)>0)).length:0;b.hidden=!n;b.textContent=n;
+  const b=$('#jobBadge');if(!b)return;const n=isPlanner()?S.jobs.filter(j=>j.state==='pending'||jbNeedsReview(j)||(j.state!=='cancelled'&&jbReqN(j)>0)).length:jbCanAccept()?S.jobs.filter(j=>j.state==='pending').length:0;b.hidden=!n;b.textContent=n;
   const m=$('#jobBadgeM');if(m){m.hidden=!n;m.textContent=n}
 }
 /* ข้อมูลหลัก › KPI ใบรับคำร้องขอรับบริการสอบเทียบ */

@@ -29,7 +29,7 @@ function renderMy(){
   const live=NTF.live;const name=S.account&&S.account.name||(S.me?String(S.me).split('@')[0]:'');
   const me=ntfMe();
   const myJobs=canBook()||isPlanner()?S.jobs.filter(j=>j.state!=='cancelled'&&((me&&norm(j.bookedBy)===me)||ntfMySale(j.sale))).sort((a,b)=>String(b.bookedAt).localeCompare(String(a.bookedAt))).slice(0,8):[];
-  const waitJobs=isPlanner()?S.jobs.filter(j=>j.state==='pending'||jbNeedsReview(j)):[];
+  const waitJobs=isPlanner()?S.jobs.filter(j=>j.state==='pending'||jbNeedsReview(j)):typeof jbCanAccept==='function'&&jbCanAccept()?S.jobs.filter(j=>j.state==='pending'):[];
   const myCs=me?S.checks.filter(c=>c.state!=='approved'&&(norm(c.createdBy)===me||norm(c.submittedBy)===me)).slice(0,8):[];
   const jobRow=j=>{const f=jobFlow(j);return `<button type="button" class="my-row" data-job-open="${esc(j.id)}"><span class="my-pt"><b>${esc(jbNo(j))}</b><span>${esc(j.customer||'—')}${j.sale?' · Sale '+esc(j.sale):''}${j.wantFrom?' · ต้องการ '+esc(fmtDay(j.wantFrom)):''}</span></span>${f?flowChip(f):''}<span class="badge">${esc((JB_STATE[j.state]||{}).th||j.state)}</span></button>`};
   const csRow=c=>`<button type="button" class="my-row" data-cs-open="${esc(c.id)}"><span class="my-pt"><b>${esc(c.no)} · ${esc((CS_FORMS[c.form]||{}).name||'')}</b><span>${esc(c.title||c.planNo||'')}</span></span>${(()=>{const st=csSt(c);const [n,t]=csProgress(c);return `<span class="badge" style="--c:${st.c}"><i></i>${esc(st.th)} ${n}/${t}</span>`})()}</button>`;

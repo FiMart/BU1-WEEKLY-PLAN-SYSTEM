@@ -229,7 +229,7 @@ function renderPlan(){
   h+=`<div class="scroll-x wp-scroll"><table class="wp"><colgroup><col class="c-g">${days.map(()=>'<col>').join('')}</colgroup><thead><tr><th class="corner">${S.pf.by==='cust'?'ลูกค้า':'หัวข้องาน'} \\ วัน</th>`;
   /* the date only: no "n/20" plans a day any more (user, 14 Oct 2026); then "n แผน" without the leave types */
   days.forEach(d=>{const k=ymd(d);const we=isOffDay(d);const hol=holidayOf(k);const a=freeOn(k);const nj=dayJobs(LT,k);
-    h+=`<th class="${we?'wkend':''}${k===today?' is-today':''}${k===S.jumpDay?' is-jump':''}"><b>${EN_DAY[d.getDay()]}</b><span>${fmtShort(d)}${k===today?' · วันนี้':''}</span>${hol?`<span class="hol" title="${esc(hol)}">${esc(hol)}</span>`:''}<span class="dcount${nj?'':' zero'}" title="แผนงานวันนี้ ${nj} แผน (ไม่นับลา · เลื่อน · ยกเลิก · ไม่เสร็จ)">${nj} แผน</span>${a?`<span class="dfree" title="${esc(freeTitle(a))}">${freeText(a)}</span>`:''}</th>`});
+    h+=`<th class="${we?'wkend':''}${k===today?' is-today':''}${k===S.jumpDay?' is-jump':''}"><b>${EN_DAY[d.getDay()]}</b><span>${fmtShort(d)}${k===today?' · วันนี้':''}</span>${hol?`<span class="hol" title="${esc(hol)}">${esc(hol)}</span>`:''}<span class="dcount${nj?'':' zero'}" title="แผนงานวันนี้ ${nj} แผน (ไม่นับลา · เลื่อน · ยกเลิก · ไม่เสร็จ)">${nj} แผน</span>${a?`<span class="dfree" title="${esc(freeTitle(a))}">${freeText(a)}</span>`:''}${S.pickMode?pkDayBtn(k):''/* เลือกหลายแผน: the whole day (js/features/plan-select.js) */}</th>`});
   h+='</tr></thead><tbody>';
   if(!shown.length)h+=`<tr class="no-rows"><td colspan="8">${LT.length?'ไม่มีแผนงานที่ตรงกับตัวกรอง':S.line?`ยังไม่มีแผนงาน ${esc(lineName())} ในสัปดาห์นี้`:'ยังไม่มีแผนในสัปดาห์นี้'}${S.canWrite?' · <button type="button" class="lnk" data-action="add">+ เพิ่มแผนงาน</button>':''}</td></tr>`;
   for(const g of shown){
@@ -368,7 +368,7 @@ function planDayHtml({days,today,conf,shown,avail,showAv}){
   const k=planDay();const idx=days.findIndex(d=>ymd(d)===k);const d=days[idx];const a=freeOn(k);
   const LT=S.tasks.filter(lineMatch);const n=dayJobs(LT,k);
   let h=dayStrip(days,k,xk=>{const xn=dayJobs(LT,xk);return [xn,!xn?'zero':'',`${xn} แผน`]},'pday');
-  h+=pdHead(d,`${n} แผน${a&&!isGA()?` · <span title="${esc(freeTitle(a))}">${freeText(a)}</span>`:''}`,'pday')+'<div class="pd-body" data-swipe="pday">';
+  h+=pdHead(d,`${n} แผน${a&&!isGA()?` · <span title="${esc(freeTitle(a))}">${freeText(a)}</span>`:''}${S.pickMode?' '+pkDayBtn(k):''}`,'pday')+'<div class="pd-body" data-swipe="pday">';
   const groups=shown.map(g=>({g,list:g.tasks.filter(t=>t.date===k).sort(byTime)})).filter(x=>x.list.length);
   if(!groups.length)h+=`<div class="pd-empty">${n?'ไม่มีแผนงานที่ตรงกับตัวกรองในวันนี้':S.line?`ยังไม่มีแผนงาน ${esc(lineName())} ในวันนี้`:'ยังไม่มีแผนในวันนี้'}</div>`;
   let ci=0;

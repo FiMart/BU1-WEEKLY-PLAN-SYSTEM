@@ -110,7 +110,7 @@ function ntfLiveOf(tasks,clashes){
   const L=[];const off=c=>!ntfCatOn(c);const td=ymd(new Date()),tm=ymd(addDays(new Date(),1));
   const add=(cat,id,title,body,ref,m)=>{if(!off(cat))L.push({id:`live:${cat}:${id}`,cat,title,body,ref,live:true,...(m?{m}:{})})};
   if(S.jobsReady)S.jobs.forEach(j=>{const jm={pn:j.planNo||'',cu:j.customer||''};
-    if(isPlanner()&&j.state==='pending'){const f=acceptFlow(j);if(f&&f[0]==='delay')add('job','acc:'+j.id,'ใบรับคำร้องรอรับเกินกำหนด',`Sale ${j.sale||'—'} · รอ Planner รับงานและออก PN`,{t:'job',id:j.id},jm)}
+    if(j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())){const f=acceptFlow(j);if(f&&f[0]==='delay')add('job','acc:'+j.id,'ใบรับคำร้องรอรับเกินกำหนด',`Sale ${j.sale||'—'} · รอ Planner รับงานและออก PN`,{t:'job',id:j.id},jm)}
     /* ไปหน้างาน (On-site / Mobile = Master Plan "ไปหน้างานด้วย", user 29 Nov 2026) with no Weekly Plan plan of its PN yet, wanted within ±14 days */
     if(isPlanner()&&j.state==='accepted'&&j.planNo&&jbSvcSite(j)&&j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-14))&&j.wantFrom<=ymd(addDays(new Date(),14))
       &&!tasks.some(t=>t.status!=='cancelled'&&!isLeave(t)&&(t.jobId===j.id||String(t.planNo||'').toUpperCase()===String(j.planNo).toUpperCase())))
@@ -191,7 +191,7 @@ async function ntfTick(force,soft){
         if(ch.length)add('plan','ed:'+t.id,`แผนงานถูกแก้ ${ch.join(', ')}`,t.updatedBy?'โดย '+ntfWho(t.updatedBy):'',ref,m)}}
     /* ใบรับคำร้องขอรับบริการสอบเทียบ */
     if(look&&snap.j&&S.jobsReady)for(const j of S.jobs){const p=snap.j[j.id];const ref={t:'job',id:j.id};const mineJ=(!!ntfMe()&&norm(j.bookedBy)===ntfMe())||ntfMySale(j.sale);const jm={pn:j.planNo||'',cu:j.customer||'',d:j.wantFrom||''};
-      if(!p){if(j.state==='pending'&&isPlanner()&&ntfByOther(j.bookedBy))add('job','new:'+j.id,'ใบรับคำร้องใหม่ · รอรับงาน',`Sale ${j.sale||'—'}${j.wantFrom?' · ต้องการ '+fmtDay(j.wantFrom):''}`,ref,jm);continue}
+      if(!p){if(j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())&&ntfByOther(j.bookedBy))add('job','new:'+j.id,'ใบรับคำร้องใหม่ · รอรับงาน',`Sale ${j.sale||'—'}${j.wantFrom?' · ต้องการ '+fmtDay(j.wantFrom):''}`,ref,jm);continue}
       if(p.s!=='accepted'&&j.state==='accepted'&&mineJ&&ntfByOther(j.acceptedBy))add('job','acc:'+j.id,`Planner รับงานแล้ว · ออก ${j.planNo||'PN'}`,j.acceptedBy?'โดย '+ntfWho(j.acceptedBy):'',ref,jm);
       if(!p.r&&jbNeedsReview(j)&&isPlanner()&&ntfByOther(j.review&&j.review.by))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN',`${j.planNo?j.planNo+' · ':''}โดย ${ntfWho(j.review&&j.review.by)}`,ref,jm);
       if(p.s!=='cancelled'&&j.state==='cancelled'&&(isPlanner()||mineJ)&&ntfByOther(j.cancelledBy))add('job','can:'+j.id,'ใบรับคำร้องถูกยกเลิก',j.cancelReason?'เหตุผล: '+j.cancelReason:'',ref,jm);
@@ -332,7 +332,7 @@ function ntfActs(x){const r=x.ref||{};const id=String(x.id);const A=[];
     if(x.cat==='clash'){A.push(['week','ดูวันนั้น']);A.push(['open','เปิดแผน'])}
     else{A.push(['open',x.cat==='follow'&&/:late:/.test(id)?'ปิดสถานะงาน':x.cat==='gareq'?'เปิดคำขอรถ':x.cat==='follow'&&/:doc:/.test(id)?'แนบเอกสาร':'เปิดแผน']);
       if(x.cat==='odoc')A.push(['odoc','ติดตามเอกสาร']);else if(x.cat==='gareq'&&typeof GA_FLEET_URL!=='undefined')A.push(['gaf','GA Fleet']);else if(r.date)A.push(['week','ดูในสัปดาห์'])}}
-  else if(r.t==='job'){const j=typeof jbById==='function'?jbById(r.id):null;A.push(['open',j&&j.state==='pending'&&isPlanner()?'เปิดรับงาน':j&&isPlanner()&&jbNeedsReview(j)?'เปิด review':'เปิดใบรับคำร้อง'])}
+  else if(r.t==='job'){const j=typeof jbById==='function'?jbById(r.id):null;A.push(['open',j&&j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())?'เปิดรับงาน':j&&isPlanner()&&jbNeedsReview(j)?'เปิด review':'เปิดใบรับคำร้อง'])}
   else if(r.t==='check'){const c=typeof csById==='function'?csById(r.id):null;A.push(['open',c&&c.state==='submitted'&&canApprove(c)?'เปิดอนุมัติ':c&&c.state==='rejected'?'เปิดแก้ไข':'เปิด Check Sheet'])}
   else if(r.t==='ncr')A.push(['open','เปิด NCR']);
   else if(r.t==='view'&&!A.length)A.push(['open',r.v==='mrep'?'ดูรายงานเช้า':'เปิดหน้า']);

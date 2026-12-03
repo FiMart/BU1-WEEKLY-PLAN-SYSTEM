@@ -214,27 +214,36 @@ const LINE_ALL={id:'',name:'ทั้งหมด',short:'ทั้งหมด'
    v4.54.0 (user, 27 Nov 2026): the lines toggle, several can be on at once (aria-pressed); ทั้งหมด clears them */
 function lineTabs(counts,note){
   const sel=lineSel();
-  return `<div class="line-tabs${counts?'':' slim'}" role="group" aria-label="สายงาน · เลือกได้หลายสาย">${[LINE_ALL].concat(LINES).map(l=>{const c=counts&&counts[l.id];const on=l.id?sel.includes(l.id):!sel.length;
-    return `<button type="button" class="lt lt-${l.id||'all'}${on?' on':''}" data-line-tab="${l.id}" aria-pressed="${on}" style="--lc:${l.color}">
+  return `<div class="line-tabs${counts?'':' slim'}" role="group" aria-label="สายงาน · เลือกได้หลายสาย"><span class="lf-k" title="กดเลือกได้หลายสาย · ทั้งหมด = ล้าง">สายงาน</span>${[LINE_ALL].concat(LINES).map(l=>{const c=counts&&counts[l.id];const on=l.id?sel.includes(l.id):!sel.length;
+    return `<button type="button" class="lt lt-${l.id||'all'}${on?' on':''}" data-line-tab="${l.id}" aria-pressed="${on}" style="--lc:${l.color}"${c?` title="${esc(l.name)} · ${c.n} แผนในสัปดาห์นี้${l.id?' (นับแผนที่ไม่ระบุสาย / On-Site ด้วย)':''}"`:''}>
       <span class="lt-wm" aria-hidden="true">${l.icon}</span><span class="lt-ico">${l.icon}</span>
       <span class="lt-body"><span class="lt-name"><span class="full">${esc(l.name)}</span><span class="short">${esc(l.short)}</span>${l.id?`<span class="lt-chip">${l.tag}</span>`:''}</span><span class="lt-desc">${esc(l.desc)}</span>
         ${c?`<span class="lt-meta"><span><b>${c.n}</b> แผน</span><span>เสร็จ <b>${c.done}</b></span>${l.id!=='ins'&&c.meters?`<span>${CAL_ICON}<b>${c.meters}</b> เครื่อง</span>`:''}${l.id!=='fm'&&c.ins?`<span>${INS_ICON}<b>${c.ins}</b> รายการ</span>`:''}</span>
         <span class="lt-bar" title="เสร็จ ${c.done} จาก ${c.n} แผน"><i style="width:${c.n?Math.round(c.done/c.n*100):0}%"></i></span>`:''}</span>
-      ${c?`<b class="lt-n">${c.n}</b>`:''}</button>`}).join('')}</div>${note?`<p class="lt-note">${note}</p>`:''}`;
+      ${c?`<b class="lt-n">${c.n}<small> แผน</small></b>`:''}</button>`}).join('')}</div>${note?`<p class="lt-note">${note}</p>`:''}`;
 }
 /* ทีม switch (user, 8 Oct 2026): ทุกทีม · Lab On-Site · Lab, with the number of active people in each */
 function teamTabs(){
   const n=id=>S.staff.filter(s=>s.active!==false&&(!id||inTeamId(s,id))).length;/* All Team people count in both */
-  return `<div class="team-tabs" role="tablist" aria-label="ทีม"><span class="tt-k">ทีม</span>${[{id:'',name:'ทุกทีม',color:'var(--accent)'}].concat(WORK_TEAMS).map(t=>{const on=S.team===t.id;
-    return `<button type="button" role="tab" class="tt${on?' on':''}" data-team-tab="${t.id}" aria-selected="${on}" style="--tc:${t.color}"><i aria-hidden="true"></i>${esc(t.name)}<b>${n(t.id)}</b></button>`}).join('')}</div>`;
+  return `<div class="team-tabs" role="tablist" aria-label="ทีม"><span class="tt-k lf-k">ทีม</span>${[{id:'',name:'ทุกทีม',color:'var(--accent)'}].concat(WORK_TEAMS).map(t=>{const on=S.team===t.id;
+    return `<button type="button" role="tab" class="tt${on?' on':''}" data-team-tab="${t.id}" aria-selected="${on}" style="--tc:${t.color}" title="${esc(t.name)} · คนในทีม ${n(t.id)} คน${t.id?' (All Team นับในทั้งสองทีม)':''}"><i aria-hidden="true"></i>${esc(t.name)}<b>${n(t.id)}<small> คน</small></b></button>`}).join('')}</div>`;
 }
 /* the สายงาน switch sits above the filters on Weekly Plan (with the week's counts), Dashboard and Booking; the ทีม switch with it
    (and alone on สรุปรายคน) */
+/* v4.80.0 (user, 3 Dec 2026: "แก้ไขตรงในส่วนนี้ของทุกหน้าให้เข้าใจง่ายหน่อย"; chose labels + units + a summary line): what the two switches
+   filter now, in words, with ล้างตัวกรอง when one is on */
+function lineFilterSum(){
+  const sel=lineSel();const ppl=S.view==='people';const tm=S.team?(WORK_TEAMS.find(t=>t.id===S.team)||{name:S.team}).name:'';
+  const ln=ppl?'':sel.length?`เฉพาะสาย <b>${esc(sel.map(id=>(LINE[id]||{name:id}).name).join(' + '))}</b> <small>(แผนที่ไม่ระบุสาย / On-Site แสดงด้วย)</small>`:'ทุกสายงาน';
+  const te=tm?(ppl?`เฉพาะคนทีม <b>${esc(tm)}</b>`:`เฉพาะแผนที่มีคนทีม <b>${esc(tm)}</b>`):(ppl?'ทุกทีม':'ทุกทีม');
+  const on=sel.length||S.team;
+  return `<p class="lf-sum${on?' on':''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/></svg><span>กำลังดู: ${[ln,te].filter(Boolean).join(' · ')}</span>${on?'<button type="button" class="lnk" data-lf-clear>ล้างตัวกรอง ✕</button>':''}</p>`;
+}
 let lineBarHtml='';
 function renderLineBar(){
   const el=$('#lineBar');const show=['plan','dash','booking','people'].includes(S.view)&&S.mode!=='connecting';el.hidden=!show;
-  const html=!show?'':S.view==='people'?teamTabs():(S.view==='plan'?(notReady()?lineTabs(null):lineTabs(lineCounts(S.tasks.filter(t=>isWorking(t)&&teamMatch(t))))):
-    lineTabs(null,S.view==='dash'&&S.line?'คนที่ว่างและการจัดชนยังนับรวมทุกสาย เพราะใช้ทีมเดียวกัน':''))+teamTabs();
+  const html=!show?'':S.view==='people'?teamTabs()+lineFilterSum():(S.view==='plan'?(notReady()?lineTabs(null):lineTabs(lineCounts(S.tasks.filter(t=>isWorking(t)&&teamMatch(t))))):
+    lineTabs(null,S.view==='dash'&&S.line?'คนที่ว่างและการจัดชนยังนับรวมทุกสาย เพราะใช้ทีมเดียวกัน':''))+teamTabs()+lineFilterSum();
   if(html!==lineBarHtml){el.innerHTML=html;lineBarHtml=html}
 }
 /* on a card: a tag for every ticked line (FM · INS · OS); none when the one open tab is the plan's only line; "ไม่ระบุสาย" on a line

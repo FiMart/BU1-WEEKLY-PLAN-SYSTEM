@@ -12,11 +12,14 @@ async function saveFile(filename,data,msg){
   try{await downloads.save({filename,data});toast(msg||'ส่งไฟล์ให้ดาวน์โหลดแล้ว')}
   catch(e){const c=e&&e.code;if(c==='declined')return;toast(c==='rate_limited'?'มีหน้าต่างดาวน์โหลดเปิดอยู่ รอสักครู่แล้วลองใหม่':'ดาวน์โหลดไม่สำเร็จในมุมมองนี้')}
 }
-async function exportXlsx(btn){
+/* only = the plans picked in เลือกหลายแผน (js/features/plan-select.js, v4.81.0): the file holds those plans only */
+const pickTitle=only=>only?` · เฉพาะแผนที่เลือก ${only.length} แผน`:'';
+const pickFile=only=>only?`_เลือก-${only.length}-แผน`:'';
+async function exportXlsx(btn,only){
   btn.disabled=true;const old=btn.textContent;btn.textContent='กำลังสร้างไฟล์…';
   try{
-    const X=await loadXLSX();const wb=X.utils.book_new();const days=weekDays();const all=shownTasks().slice().sort(byTime);const tasks=all.filter(lineMatch);
-    const title=[`BU1 Lab · Weekly Plan${lineTitle()} ${weekName(S.week)} (${fmtShort(S.week)} – ${fmtShort(addDays(S.week,6))} ${be(addDays(S.week,6))})`];
+    const X=await loadXLSX();const wb=X.utils.book_new();const days=weekDays();const all=(only||shownTasks()).slice().sort(byTime);const tasks=all.filter(lineMatch);
+    const title=[`BU1 Lab · Weekly Plan${lineTitle()}${pickTitle(only)} ${weekName(S.week)} (${fmtShort(S.week)} – ${fmtShort(addDays(S.week,6))} ${be(addDays(S.week,6))})`];
     const head=['วันที่','วัน','สายงาน','หัวข้องาน','Plan No.','Sale','Customer','Location','ช่วงเวลา','Time','Detail','Request','หมายเหตุ','Transport','Contact','Team Service','ทีม','สถานะ','สรุปงาน','คนเข้างานจริง','ถึงหน้างาน','เลิกงาน','ชั่วโมง','จัดชน'];
     /* ทีม of the plan's people: "Lab On-Site, Lab" when both */
     const planTeams=t=>TEAMS.filter(tm=>(t.staffIds||[]).some(id=>teamOf(S.staff.find(s=>s.id===id))===tm.id)).map(tm=>tm.name).join(', ');
@@ -43,7 +46,7 @@ async function exportXlsx(btn){
       const cr2=ir.flatMap(insCertCells);
       if(cr2.length){const ws5=X.utils.aoa_to_sheet([['Certificates · Weekly plan instrument'],isoXlsxRow('plan'),[span],INS_CERT_HEAD,...cr2]);ws5['!cols']=[20,6,18,16,18,30,24,10,14,24].map(w=>({wch:w}));X.utils.book_append_sheet(wb,ws5,'Certificates')}}
     const buf=X.write(wb,{type:'array',bookType:'xlsx'});
-    await saveFile(fileWeek()+'.xlsx',buf);
+    await saveFile(fileWeek()+pickFile(only)+'.xlsx',buf);
   }catch(e){toast('สร้างไฟล์ Excel ไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่')}
   finally{btn.disabled=false;btn.textContent=old}
 }
@@ -117,8 +120,9 @@ const LOGO_MARK='<svg width="40" height="40" viewBox="0 0 48 48" role="img" aria
 /* Print / PDF: the Weekly Plan of the open week as the board shows it — rows = หัวข้องาน (or ลูกค้า, as on screen; ลา last),
    columns = days — on A3 landscape; page 2 = สรุปรายคนรายวัน with signature lines. Opens a print window at once
    (the page prints itself when its fonts are ready); if the browser blocks the window, the same page is downloaded instead. */
-async function exportReport(){
-  const days=weekDays();const all=shownTasks();const tasks=all.filter(lineMatch);const conf=allConflicts();const wn=weekName(S.week);const last=days[days.length-1];
+async function exportReport(only){
+  if(only&&!Array.isArray(only))only=null;
+  const days=weekDays();const all=only||shownTasks();const tasks=all.filter(lineMatch);const conf=allConflicts();const wn=weekName(S.week);const last=days[days.length-1];
   const staff=visibleStaff(all.filter(isWorking));const now=new Date();const today=ymd(now);/* page 2: every line (one shared team) */
   const groups=planGroups(tasks);
   const work=tasks.filter(t=>isWorking(t)&&!isLeave(t));const cnt=s=>work.filter(t=>(t.status||'planned')===s).length;
@@ -171,7 +175,7 @@ table.wp{border-collapse:collapse;width:100%;table-layout:fixed}
 .sig{display:flex;gap:40px;margin-top:30px}.sig div{flex:1;text-align:center}.sig span{display:block;border-top:1px solid #0b1b33;margin:30px 16px 4px}
 @media print{.bar{display:none}body{margin:0}}${isoPageCss('plan')}</style>${sheetHead('a3l',7)}</head><body>
 <div class="bar">${printBackHtml()}<button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>ตั้งค่า: กระดาษ A3 · แนวนอน (Landscape) · ติ๊ก Background graphics</span></div>
-<div class="sheet">${pkHead({org:'BU1 Lab · Weekly Planning'+esc(lineTitle()),title:esc(`${fmtShort(S.week)} – ${fmtShort(last)} ${be(last)}`),sub:esc(`${work.length} แผนงาน`),box:{label:'WEEKLY PLAN',no:esc(`W${isoWeek(S.week)}`),rows:[['สัปดาห์',esc(wn)],['พิมพ์เมื่อ',`${fmtShort(now)} ${be(now)} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`]]}})}${isoHeadHtml('plan')}
+<div class="sheet">${pkHead({org:'BU1 Lab · Weekly Planning'+esc(lineTitle()+pickTitle(only)),title:esc(`${fmtShort(S.week)} – ${fmtShort(last)} ${be(last)}`),sub:esc(`${work.length} แผนงาน`),box:{label:'WEEKLY PLAN',no:esc(`W${isoWeek(S.week)}`),rows:[['สัปดาห์',esc(wn)],['พิมพ์เมื่อ',`${fmtShort(now)} ${be(now)} ${pad(now.getHours())}:${pad(now.getMinutes())} น.`]]}})}${isoHeadHtml('plan')}
 <div class="lg">${legend}</div>
 <table class="wp"><colgroup><col class="g">${days.map(()=>'<col>').join('')}</colgroup><thead><tr><th class="corner">${S.pf.by==='cust'?'ลูกค้า':'หัวข้องาน'} \\ วัน</th>${head}</tr></thead><tbody>${body}</tbody></table>
 ${(()=>{const cr=S.line==='ins'?[]:calWeekRows(tasks);if(!cr.length)return '';
@@ -192,5 +196,5 @@ ${pkSig(['ผู้จัดทำ','หัวหน้า Lab / ผู้ตร
 if(window.opener)window.addEventListener('load',function(){(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){setTimeout(function(){window.print()},300)})});</script></body></html>`;
   let w=null;try{w=window.open('','_blank')}catch(e){}
   if(w&&w.document){w.document.open();w.document.write(html);w.document.close();return}
-  await saveFile(fileWeek()+'_A3.html',html,'ดาวน์โหลดแล้ว เปิดไฟล์แล้วกด "พิมพ์ / บันทึกเป็น PDF" เลือก A3 แนวนอน');
+  await saveFile(fileWeek()+pickFile(only)+'_A3.html',html,'ดาวน์โหลดแล้ว เปิดไฟล์แล้วกด "พิมพ์ / บันทึกเป็น PDF" เลือก A3 แนวนอน');
 }

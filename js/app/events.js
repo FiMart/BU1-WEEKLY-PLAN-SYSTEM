@@ -18,6 +18,7 @@ document.addEventListener('click',e=>{
   /* สายงาน tabs toggle (v4.54.0, user 27 Nov 2026: "ติ๊กได้หลายอัน"): a line on / off, ทั้งหมด clears */
   const ln=t.closest('[data-line-tab]');if(ln){const id=ln.dataset.lineTab;const cur=lineSel();const nx=!id?[]:cur.includes(id)?cur.filter(x=>x!==id):cur.concat(id);
     const v=lineList(nx.join(',')).join(',');if(S.line!==v){S.line=v;S.pf.groups=[];remember('bu1wp.line',v);S.anim='view';render()}return}
+  if(t.closest('[data-lf-clear]')){S.line='';S.team='';S.pf.groups=[];remember('bu1wp.line','');remember('bu1wp.team','');S.anim='view';render();return}
   const tm=t.closest('[data-team-tab]');if(tm){const v=tm.dataset.teamTab;if(S.team!==v){S.team=v;S.pf.groups=[];remember('bu1wp.team',v);S.anim='view';render()}return}
   const gc=t.closest('[data-gchip]');if(gc){const k=gc.dataset.gchip;S.pf.groups=!k?[]:S.pf.groups.includes(k)?S.pf.groups.filter(x=>x!==k):S.pf.groups.concat(k);S.anim='view';render();return}
   const gw=t.closest('[data-goweek]');if(gw){S.week=mondayOf(parseD(gw.dataset.goweek));S.view='plan';rememberView('plan');S.anim='view';subscribeWeek();window.scrollTo(0,0);return}

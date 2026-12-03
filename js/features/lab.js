@@ -62,8 +62,9 @@ async function labMark(itemId,stage,on){
   if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return}
   const m=labMeters().find(x=>x.it.id===itemId);if(!m)return;
   const r=(S.lab||[]).find(x=>x.id===itemId)||{jobId:m.j.id,itemId,steps:{}};const steps=Object.assign({},r.steps||{});
-  if(on)steps[stage]={at:new Date().toISOString(),by:S.me||null};else delete steps[stage];
+  const now=new Date().toISOString();if(on)steps[stage]={at:now,by:S.me||null};else delete steps[stage];
   const data=Object.assign({},r,{jobId:m.j.id,itemId,steps},meta());delete data.id;
+  if(on&&stage==='cal'&&!(data.calWho&&staffById(data.calWho))){const w=labMe();if(w){data.calWho=w;data.calWhoAt=now;data.calWhoBy=S.me||null}}
   try{await Store.set('lab',itemId,data);if(typeof LBC!=='undefined')LBC.v=null;
     const s=LAB_STAGES.find(x=>x.id===stage);toast(on?`${labName(m)} · ${s.th} แล้ว`:`${labName(m)} · ยกเลิก ${s.th}`)}
   catch(e){toast(errText(e));noteWriteError(e)}
@@ -85,11 +86,13 @@ async function labPut(m,fn){
 }
 /* the stages a meter still needs up to and including stage id (none = it is there already) */
 function labUpTo(m,stage){const i=LAB_STAGES.findIndex(s=>s.id===stage);return i<0?[]:LAB_STAGES.slice(0,i+1).filter(s=>!m.st[s.id].at).map(s=>s.id)}
-async function labMarkMany(ms,stage,quiet){
+async function labMarkMany(ms,stage,quiet,who){
   if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return 0}
-  const s=LAB_STAGES.find(x=>x.id===stage);let n=0,fail=0;const now=new Date().toISOString();
+  const s=LAB_STAGES.find(x=>x.id===stage);let n=0,fail=0;const now=new Date().toISOString();const w=who||labMe();
   for(const m of ms){const need=labUpTo(m,stage);if(!need.length)continue;
-    try{await labPut(m,d=>{need.forEach(k=>{d.steps[k]={at:now,by:S.me||null}})});n++}catch(e){fail++;noteWriteError(e)}}
+    try{await labPut(m,d=>{need.forEach(k=>{d.steps[k]={at:now,by:S.me||null}});
+      /* Cal done now: the person responsible, when none was given before */
+      if(need.includes('cal')&&!(d.calWho&&staffById(d.calWho))&&w){d.calWho=w;d.calWhoAt=now;d.calWhoBy=S.me||null}});n++}catch(e){fail++;noteWriteError(e)}}
   if(!quiet)toast(fail?`${s.th}: บันทึกได้ ${n} เครื่อง · ไม่สำเร็จ ${fail}`:n?`${s.th} แล้ว ${n} เครื่อง`:`ทุกเครื่องที่เลือกผ่านขั้น ${s.th} แล้ว`);
   render();return n;
 }
@@ -99,6 +102,42 @@ async function labSetResult(itemId,v){
   catch(e){toast(errText(e));noteWriteError(e)}
 }
 const labRes=m=>(m.r&&m.r.result)||'';
+/* ---------- ผู้รับผิดชอบ Cal (v4.78.0, user 3 Dec 2026: "การ tracking ของอุปกรณ์หน้า Lab ให้เพิ่มชื่อของการ action calibration ไปด้วยว่าใคร
+   รับผิดชอบเพื่อเก็บข้อมูลใน dashboard"): the lab row (own entity bu1wp_lab) holds calWho = staff id (+ calWhoAt / calWhoBy). Picked per meter
+   in the request's table (or for many at once), and filled when Cal is marked and none is set yet: the person picked in the table's tools,
+   else the signed-in person's staff record. Older meters: the account that marked Cal, when it is bound to a staff record (S.cfg.staffAcct). ---------- */
+const labMe=()=>{try{return (typeof mrMe==='function'&&mrMe())||(typeof ntfMeStaff==='function'&&ntfMeStaff())||''}catch(e){return ''}};
+function labWho(m){const r=m.r||{};if(r.calWho&&staffById(r.calWho))return r.calWho;
+  const by=String((m.st&&m.st.cal&&m.st.cal.by)||'').trim().toLowerCase();if(!by||typeof mrAcct!=='function')return '';
+  const A=mrAcct();return Object.keys(A).find(id=>String(A[id]||'').trim().toLowerCase()===by&&staffById(id))||''}
+const labWhoName=m=>{const id=labWho(m);return id?staffName(id):''};
+/* <option>s of the staff, ทีม Lab first; cur stays listed even when inactive */
+function labWhoOpts(cur,none){
+  const l=S.staff.filter(s=>s.active!==false||s.id===cur);const T=[['lab','ทีม Lab'],['all','All Team'],['onsite','ทีม Lab On-Site'],['','ยังไม่ตั้งทีม']];
+  const g=T.map(([k,n])=>{const x=l.filter(s=>(teamOf(s)||'')===k);return x.length?`<optgroup label="${esc(n)}">${x.map(s=>`<option value="${esc(s.id)}"${s.id===cur?' selected':''}>${esc(s.name)}</option>`).join('')}</optgroup>`:''}).join('');
+  return `<option value="">${esc(none||'— ยังไม่ระบุ —')}</option>${g}`}
+async function labSetWho(ms,who){
+  if(!labCan()){toast('บัญชีนี้แก้ผู้รับผิดชอบไม่ได้');return 0}
+  const now=new Date().toISOString();let n=0,fail=0;
+  for(const m of ms){if(((m.r||{}).calWho||'')===who)continue;
+    try{await labPut(m,d=>{if(who){d.calWho=who;d.calWhoAt=now;d.calWhoBy=S.me||null}else{delete d.calWho;delete d.calWhoAt;delete d.calWhoBy}});n++}catch(e){fail++;noteWriteError(e)}}
+  toast(fail?`ผู้รับผิดชอบ Cal: บันทึกได้ ${n} เครื่อง · ไม่สำเร็จ ${fail}`:n?`ผู้รับผิดชอบ Cal: ${who?staffName(who):'ไม่ระบุ'} · ${n} เครื่อง`:'ไม่มีอะไรเปลี่ยน');
+  render();return n}
+/* the Dashboard: meters whose Cal was done in from…to, per person responsible (S.line fm / ins narrows by meter kind) */
+function labCalStats(from,to){
+  const kind=S.line==='fm'||S.line==='ins'?S.line:'';const all=labMetersC().filter(m=>!kind||jbItemKind(m.it,m.j)===kind);
+  const by=new Map();const row=id=>{if(!by.has(id))by.set(id,{id,name:id?staffName(id):'ยังไม่ระบุผู้รับผิดชอบ',n:0,fm:0,ins:0,pass:0,fail:0,days:[],rep:0,repOn:0,wait:0});return by.get(id)};
+  const done=all.filter(m=>{if(!m.st.cal.at)return false;const d=ymd(new Date(m.st.cal.at));return d>=from&&d<=to});
+  done.forEach(m=>{const x=row(labWho(m));x.n++;jbItemKind(m.it,m.j)==='ins'?x.ins++:x.fm++;const r=labRes(m);if(r==='pass')x.pass++;else if(r==='fail')x.fail++;
+    if(m.st.recv.at)x.days.push(labDays(m.st.recv.at,m.st.cal.at));if(m.flow&&m.flow[0]!=='process'){x.rep++;if(m.flow[0]==='timely')x.repOn++}});
+  /* still to calibrate now (in the lab, Cal not done) and already given to someone */
+  all.filter(m=>!m.st.cal.at&&m.st.recv.at&&m.cur<6&&(m.r||{}).calWho&&staffById(m.r.calWho)).forEach(m=>{row(m.r.calWho).wait++});
+  const rows=[...by.values()].map(x=>Object.assign(x,{avg:x.days.length?x.days.reduce((a,b)=>a+b,0)/x.days.length:null,on:x.rep?Math.round(x.repOn/x.rep*100):null}))
+    .sort((a,b)=>(!a.id-!b.id)||(b.n-a.n)||(b.wait-a.wait)||a.name.localeCompare(b.name,'th'));
+  return {rows,n:done.length,who:rows.filter(x=>x.id&&x.n).length,none:(by.get('')||{n:0}).n,wait:rows.reduce((a,x)=>a+x.wait,0)};
+}
+function labCalSheet(L){return {sheet:'Lab Cal ตามผู้รับผิดชอบ',title:'งาน Cal ใน Lab ตามผู้รับผิดชอบ',head:['ผู้รับผิดชอบ Cal','Cal แล้ว (เครื่อง)','Flow Meter','Instrument','PASS','FAIL','รอผล','รับเครื่อง → Cal เฉลี่ย (วัน)','Report ทันกำหนด (%)','มอบหมายแล้ว รอ Cal'],num:[1,2,3,4,5,6,7,8,9],
+  rows:L.rows.map(x=>[x.name,x.n,x.fm,x.ins,x.pass,x.fail,x.n-x.pass-x.fail,x.avg==null?'–':Math.round(x.avg*10)/10,x.on==null?'–':x.on,x.wait])}}
 /* labMeters() for many callers in one render (the request list, the request road, notices): kept while the data is the same */
 const LBC={v:null,at:0};
 function labMetersC(){
@@ -158,12 +197,13 @@ function labCard(m){
   const btn=labCan()?`${nx?`<button type="button" class="btn sm primary" data-lb-mark="${esc(m.it.id)}|${nx.id}">✓ ${esc(nx.th)}</button>`:''}${pv&&m.st[pv.id].src==='man'?`<button type="button" class="btn sm" data-lb-unmark="${esc(m.it.id)}|${pv.id}" title="ยกเลิกขั้น ${esc(pv.th)} ที่กดไว้">↶</button>`:''}`:'';
   /* the six stages as a road: done (with when / who) · now · todo */
   const road=`<ol class="lbr-road" aria-label="ขั้นในห้อง Lab">${LAB_STAGES.map((s,i)=>{const o=m.st[s.id];const cls=o.at?'done':i===m.cur?'now':'';
-    return `<li class="${cls}" title="${esc(s.th+(o.at?` · ${labD(o.at)}${o.by?' · '+String(o.by).split('@')[0]:''}${o.src==='qc'?' (QC Check Sheet)':''}`:i===m.cur?' · ขั้นปัจจุบัน':''))}"><i></i></li>`}).join('')}</ol>`;
-  const rs=labRes(m);
+    return `<li class="${cls}" title="${esc(s.th+(o.at?` · ${labD(o.at)}${o.by?' · '+String(o.by).split('@')[0]:''}${o.src==='qc'?' (QC Check Sheet)':''}`:i===m.cur?' · ขั้นปัจจุบัน':'')+(s.id==='cal'&&labWho(m)?` · ผู้รับผิดชอบ ${labWhoName(m)}`:''))}"><i></i></li>`}).join('')}</ol>`;
+  const rs=labRes(m);const who=labWhoName(m);
+  const whoL=who||m.cur===2?`<div class="lbr-who${who?'':' none'}" title="ผู้รับผิดชอบ Cal · แก้ได้ที่ตารางติดตามของใบคำร้อง"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>Cal: ${esc(who||'ยังไม่ระบุผู้รับผิดชอบ')}</div>`:'';
   return `<article class="lb-card${ins?' ins':''}${m.stay>=7&&m.cur<6&&m.cur>0?' crit':''}"><div class="lb-ch"><b class="mono">${esc(labName(m))}</b>${rs?`<span class="lbr-r1 ${rs}">${rs.toUpperCase()}</span>`:''}${stay}</div>
     <div class="lb-cm">${esc([m.it.jobNo?m.it.tag:'',ins?'Instrument':m.it.type,m.it.size?String(m.it.size).replace(/"+$/,'')+'"':'',m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</div>
     <div class="lb-cc"><button type="button" class="lnk" data-job-open="${esc(m.j.id)}">${esc(jbNo(m.j))}</button> · ${esc(m.j.customer||'')}</div>
-    ${road}${rep}<div class="lb-ca">${qc}${btn}${m.it.jobNo?`<button type="button" class="lb-qc add lbr-lbl" data-jnl-job="${esc(m.j.id)}" data-jnl-item="${esc(m.it.id)}" title="พิมพ์ป้าย QR JOB No. ของเครื่องนี้" aria-label="พิมพ์ป้าย QR ${esc(m.it.jobNo)}">🏷</button>`:''}</div></article>`;
+    ${whoL}${road}${rep}<div class="lb-ca">${qc}${btn}${m.it.jobNo?`<button type="button" class="lb-qc add lbr-lbl" data-jnl-job="${esc(m.j.id)}" data-jnl-item="${esc(m.it.id)}" title="พิมพ์ป้าย QR JOB No. ของเครื่องนี้" aria-label="พิมพ์ป้าย QR ${esc(m.it.jobNo)}">🏷</button>`:''}</div></article>`;
 }
 
 /* ---------- (1) the board by request: one card a request with its meters counted per stage ---------- */
@@ -186,14 +226,16 @@ function labReqCard(j,p,shown){
     <div class="lbr-stack" aria-hidden="true">${seg}</div>
     <dl class="lbr-cnt">${LAB_STAGES.map(s=>`<div class="${p.c[s.id]===p.n?'all':p.c[s.id]?'some':''}"><dt>${esc(s.th)}</dt><dd><b>${p.c[s.id]}</b>/${p.n}</dd></div>`).join('')}</dl>
     ${p.pass||p.fail?`<p class="lbr-res">ผล Cal: <b class="ok">PASS ${p.pass}</b>${p.fail?` · <b class="bad">FAIL ${p.fail}</b>`:''}${p.n-p.pass-p.fail?` · รอผล ${p.n-p.pass-p.fail}`:''}</p>`:''}
+    ${(()=>{const w=new Map();p.ms.forEach(m=>{const k=labWhoName(m);if(k)w.set(k,(w.get(k)||0)+1)});const none=p.ms.filter(m=>!labWho(m)).length;
+      return w.size?`<p class="lbr-res lbr-whos">ผู้รับผิดชอบ Cal: ${[...w].map(([k,n])=>`<b>${esc(k)}</b>${p.n>1?` ${n}`:''}`).join(' · ')}${none?` · ยังไม่ระบุ ${none}`:''}</p>`:''})()}
     <footer><button type="button" class="btn sm primary" data-lb-req="${esc(j.id)}">เปิดตารางติดตาม</button>${recv?`<button type="button" class="btn sm" data-lb-reqall="${esc(j.id)}|recv">✓ รับเครื่องทั้งใบ (${p.n-p.c.recv})</button>`:''}</footer>
   </article>`;
 }
 
 /* ---------- (2) + (3) the request's meters × the six stages (dialog #lbReqDlg): tick a cell, tick many rows + one stage, Pass / Fail, QC for all ---------- */
-const LBM={job:'',sel:new Set(),stage:'recv'};
+const LBM={job:'',sel:new Set(),stage:'recv',who:''};
 function labReqOpen(jobId){
-  LBM.job=jobId;LBM.sel=new Set();let d=$('#lbReqDlg');
+  LBM.job=jobId;LBM.sel=new Set();LBM.who=labMe();let d=$('#lbReqDlg');
   if(!d){d=document.createElement('dialog');d.id='lbReqDlg';d.className='lbm-dlg';d.setAttribute('aria-labelledby','lbmT');document.body.appendChild(d);
     d.addEventListener('close',()=>{LBM.job=''});d.addEventListener('click',labReqClick);d.addEventListener('change',labReqChange)}
   labReqDraw();if(!d.open)d.showModal();
@@ -209,6 +251,7 @@ function labReqDraw(){
       return o.src==='man'&&ed?`<button type="button" class="lbm-c done" data-lbm-cell="${esc(m.it.id)}|${s.id}" title="${esc(tip+' · กดเพื่อยกเลิก')}">✓<small>${day(o.at)}</small></button>`
         :`<span class="lbm-c done${o.src==='qc'?' qc':''}" title="${esc(tip+(o.src==='qc'?' · จาก QC Check Sheet (แก้ที่ใบ QC)':''))}">✓<small>${day(o.at)}</small></span>`}
     return ed?`<button type="button" class="lbm-c" data-lbm-cell="${esc(m.it.id)}|${s.id}" title="${esc(s.th)} · กดเมื่อทำขั้นนี้เสร็จ (ขั้นก่อนหน้าที่ยังไม่ติ๊กจะติ๊กให้ด้วย)" aria-label="${esc((m.it.tag||'')+' '+s.th)}"></button>`:'<span class="lbm-c"></span>'};
+  const whoC=m=>{const id=labWho(m);return ed?`<select data-lbm-who="${esc(m.it.id)}" class="lbm-who${id?'':' none'}" aria-label="ผู้รับผิดชอบ Cal ${esc(m.it.tag||'')}">${labWhoOpts(id)}</select>`:`<span class="lbm-whot${id?'':' none'}">${esc(id?staffName(id):'—')}</span>`};
   const res=m=>{const r=labRes(m);return ed?`<select data-lbm-res="${esc(m.it.id)}" class="${r}" aria-label="ผล Cal ${esc(m.it.tag||'')}"><option value="">—</option><option value="pass"${r==='pass'?' selected':''}>PASS</option><option value="fail"${r==='fail'?' selected':''}>FAIL</option></select>`:`<b class="${r}">${r?r.toUpperCase():'—'}</b>`};
   d.innerHTML=`<div class="lbm-wrap">
     <header class="lbm-h"><div><h2 id="lbmT"><span class="mono">${esc(jbNo(j))}</span> · ${esc(j.customer||'')}</h2><p>${p.n} เครื่อง · ${LAB_STAGES.map(s=>`${esc(s.th)} <b>${p.c[s.id]}</b>/${p.n}`).join(' · ')}${p.pass||p.fail?` · PASS ${p.pass} · FAIL ${p.fail}`:''}${p.ready?' · <b class="ok">พร้อมส่งคืน</b>':p.done?' · <b class="ok">ส่งคืนครบ</b>':''}</p></div><button type="button" class="icon-btn" data-lbm-close aria-label="ปิด">✕</button></header>
@@ -216,13 +259,15 @@ function labReqDraw(){
       <select id="lbm-stage" aria-label="ขั้นที่จะทำ">${LAB_STAGES.map(s=>`<option value="${s.id}"${s.id===LBM.stage?' selected':''}>${esc(s.th)}</option>`).join('')}</select>
       <button type="button" class="btn sm primary" data-lbm-do>✓ ทำขั้นนี้ให้${nsel?` ${nsel} เครื่อง`:'ทั้งใบ'}</button>
       ${noQc.length&&canWork()?`<button type="button" class="btn sm" data-lbm-qc>สร้าง QC Check Sheet ที่ยังไม่มี (${noQc.length})</button>`:''}
-      <span class="grow"></span><button type="button" class="btn sm" data-lbm-lbl>🏷 พิมพ์ป้าย QR${nsel?` (${nsel})`:' ทั้งใบ'}</button><button type="button" class="btn sm" data-lb-scan="${esc(j.id)}">โหมดสแกน</button></div>`
+      <span class="grow"></span><button type="button" class="btn sm" data-lbm-lbl>🏷 พิมพ์ป้าย QR${nsel?` (${nsel})`:' ทั้งใบ'}</button><button type="button" class="btn sm" data-lb-scan="${esc(j.id)}">โหมดสแกน</button></div>
+      <div class="lbm-tools lbm-whob"><label for="lbm-who">ผู้รับผิดชอบ Cal</label><select id="lbm-who" aria-describedby="lbmWhoH">${labWhoOpts(LBM.who,'— ตามคนที่กด —')}</select>
+        <button type="button" class="btn sm" data-lbm-whodo${LBM.who?'':' disabled'}>กำหนดให้${nsel?` ${nsel} เครื่อง`:'ทั้งใบ'}</button><span class="hint" id="lbmWhoH">ใช้ตอนกด Cal ด้วย (เครื่องที่ยังไม่มีผู้รับผิดชอบ)</span></div>`
       :`<div class="lbm-tools"><span class="grow"></span><button type="button" class="btn sm" data-lbm-lbl>🏷 พิมพ์ป้าย QR ทั้งใบ</button></div>`}
-    <div class="lbm-scroll"><table class="lbm-t"><thead><tr>${ed?'<th class="sel"></th>':''}<th class="no">#</th><th class="mt">JOB No. / TAG</th>${LAB_STAGES.map((s,i)=>`<th class="st" title="${esc(s.col)}"><i>${i+1}</i>${esc(s.th)}</th>`).join('')}<th>ผล Cal</th><th>กำหนดส่ง Report</th><th>QC</th></tr></thead>
+    <div class="lbm-scroll"><table class="lbm-t"><thead><tr>${ed?'<th class="sel"></th>':''}<th class="no">#</th><th class="mt">JOB No. / TAG</th>${LAB_STAGES.map((s,i)=>`<th class="st" title="${esc(s.col)}"><i>${i+1}</i>${esc(s.th)}</th>`).join('')}<th class="who">ผู้รับผิดชอบ Cal</th><th>ผล Cal</th><th>กำหนดส่ง Report</th><th>QC</th></tr></thead>
     <tbody>${ms.map((m,i)=>`<tr class="${LBM.sel.has(m.it.id)?'sel':''}">${ed?`<td class="sel"><input type="checkbox" data-lbm-sel="${esc(m.it.id)}"${LBM.sel.has(m.it.id)?' checked':''} aria-label="เลือก ${esc(m.it.tag||'')}"></td>`:''}
       <td class="no">${i+1}</td><td class="mt"><b class="mono${m.it.jobNo?'':' none'}">${esc(m.it.jobNo||'ยังไม่เปิด JOB')}</b><small>${esc([m.it.tag,m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</small></td>
       ${LAB_STAGES.map(s=>`<td class="st">${cell(m,s)}</td>`).join('')}
-      <td class="res">${res(m)}</td><td class="due">${m.due?`<span>${esc(fmtShort(parseD(m.due)))}</span>${m.flow?flowChip(m.flow):''}`:'—'}</td>
+      <td class="who">${whoC(m)}</td><td class="res">${res(m)}</td><td class="due">${m.due?`<span>${esc(fmtShort(parseD(m.due)))}</span>${m.flow?flowChip(m.flow):''}`:'—'}</td>
       <td class="qc">${m.c?`<button type="button" class="lb-qc" data-cs-open="${esc(m.c.id)}">${esc(m.c.no)}</button>`:'—'}</td></tr>`).join('')}</tbody></table></div>
     <p class="lbm-note">กดช่องของขั้นเมื่อทำเสร็จ (ขั้นก่อนหน้าที่ยังไม่ติ๊กจะติ๊กให้ด้วย) · กด ✓ ที่ติ๊กเองอีกครั้งเพื่อยกเลิก · ✓ สีเทา = มาจาก QC Check Sheet (แก้ที่ใบ QC) · กำหนดส่ง Report = ${labCfg().repDays} วันทำงานหลัง Cal</p></div>`;
   const s2=d.querySelector('.lbm-scroll');if(s2){s2.scrollTop=top;s2.scrollLeft=left}
@@ -234,11 +279,14 @@ async function labReqClick(e){
   const t=e.target;const d=$('#lbReqDlg');
   if(t===d||t.closest('[data-lbm-close]')){d.close();return}
   const c=t.closest('[data-lbm-cell]');if(c){const [id,s]=c.dataset.lbmCell.split('|');const m=labMetersC().find(x=>x.it.id===id);if(!m)return;c.disabled=true;
-    if(m.st[s].at&&m.st[s].src==='man')await labUnmark(m,s);else await labMarkMany([m],s,true);labReqDraw();return}
+    if(m.st[s].at&&m.st[s].src==='man')await labUnmark(m,s);else await labMarkMany([m],s,true,LBM.who);labReqDraw();return}
   const go=t.closest('[data-lbm-do]');if(go){const st=($('#lbm-stage')||{}).value||'recv';LBM.stage=st;const p=labJobProg(LBM.job);
     const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
     if(!LBM.sel.size&&ms.length>1&&!await askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${ms.length} เครื่อง?`,`${jbNo(jbById(LBM.job))} · ทุกเครื่องที่ยังไม่ถึงขั้นนี้จะถูกติ๊กถึงขั้นนี้ (ขั้นก่อนหน้าที่ยังไม่ติ๊กด้วย)`,'ทำทั้งใบ'))return;
-    go.disabled=true;await labMarkMany(ms,st);LBM.sel=new Set();labReqDraw();return}
+    go.disabled=true;await labMarkMany(ms,st,false,LBM.who);LBM.sel=new Set();labReqDraw();return}
+  const wd=t.closest('[data-lbm-whodo]');if(wd){const w=LBM.who;if(!w)return;const p=labJobProg(LBM.job);const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
+    if(!LBM.sel.size&&ms.length>1&&!await askConfirm(`ผู้รับผิดชอบ Cal ทั้งใบ ${ms.length} เครื่อง?`,`ตั้ง ${staffName(w)} เป็นผู้รับผิดชอบ Cal ของทุกเครื่องในใบนี้ (แทนที่ชื่อเดิม)`,'กำหนดทั้งใบ'))return;
+    wd.disabled=true;await labSetWho(ms,w);labReqDraw();return}
   const qc=t.closest('[data-lbm-qc]');if(qc){await labQcAll(LBM.job,qc);labReqDraw();return}
   /* ป้าย QR JOB No. (v4.75.1): the ticked meters, else the whole request */
   if(t.closest('[data-lbm-lbl]')&&typeof jnLabels==='function'){const j=jbById(LBM.job);const p=labJobProg(LBM.job);const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
@@ -248,6 +296,8 @@ function labReqChange(e){const t=e.target;
   if(t.matches('[data-lbm-all]')){LBM.sel=t.checked?new Set(labJobProg(LBM.job).ms.map(m=>m.it.id)):new Set();labReqDraw();return}
   if(t.matches('[data-lbm-sel]')){t.checked?LBM.sel.add(t.dataset.lbmSel):LBM.sel.delete(t.dataset.lbmSel);labReqDraw();return}
   if(t.id==='lbm-stage'){LBM.stage=t.value;return}
+  if(t.id==='lbm-who'){LBM.who=t.value;const b=$('#lbReqDlg [data-lbm-whodo]');if(b)b.disabled=!t.value;return}
+  if(t.matches('[data-lbm-who]')){const m=labMetersC().find(x=>x.it.id===t.dataset.lbmWho);if(m)labSetWho([m],t.value).then(labReqDraw);return}
   if(t.matches('[data-lbm-res]'))labSetResult(t.dataset.lbmRes,t.value).then(labReqDraw);
 }
 /* QC LAB Check Sheet (FLS-F-161) for every meter of the request that has none; numbered in one run (nextCsNo reads loaded sheets only) */
