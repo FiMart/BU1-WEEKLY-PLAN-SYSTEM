@@ -61,6 +61,7 @@ const labMatch=m=>{const q=norm(S.lb.q);const ln=S.lb.line;
 async function labMark(itemId,stage,on){
   if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return}
   const m=labMeters().find(x=>x.it.id===itemId);if(!m)return;
+  if(on&&stage==='recv'){await labMarkMany([m],'recv');return}/* v4.84.0: receiving needs its photos */
   const r=(S.lab||[]).find(x=>x.id===itemId)||{jobId:m.j.id,itemId,steps:{}};const steps=Object.assign({},r.steps||{});
   const now=new Date().toISOString();if(on)steps[stage]={at:now,by:S.me||null};else delete steps[stage];
   const data=Object.assign({},r,{jobId:m.j.id,itemId,steps},meta());delete data.id;
@@ -86,11 +87,16 @@ async function labPut(m,fn){
 }
 /* the stages a meter still needs up to and including stage id (none = it is there already) */
 function labUpTo(m,stage){const i=LAB_STAGES.findIndex(s=>s.id===stage);return i<0?[]:LAB_STAGES.slice(0,i+1).filter(s=>!m.st[s.id].at).map(s=>s.id)}
-async function labMarkMany(ms,stage,quiet,who){
+async function labMarkMany(ms,stage,quiet,who,ph){
   if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return 0}
+  /* v4.84.0: a meter that gets "รับเครื่อง" now must have receiving photos — one set for every meter received together (ph = photo ids
+     already taken, e.g. the scan round's; else asked here). Cancelled = nothing is marked. */
+  if(ph===undefined){const np=labNeedPh(ms,stage);if(np.length){ph=await labPhAsk(np);if(!ph){if(!quiet)toast('ยังไม่ได้บันทึกรับเครื่อง · ต้องมีรูปรับเครื่องอย่างน้อย 1 รูป');return 0}}}
   const s=LAB_STAGES.find(x=>x.id===stage);let n=0,fail=0;const now=new Date().toISOString();const w=who||labMe();
   for(const m of ms){const need=labUpTo(m,stage);if(!need.length)continue;
+    if(need.includes('recv')&&!labPhOf(m.it.id).length&&!(ph&&ph.length)){fail++;continue}
     try{await labPut(m,d=>{need.forEach(k=>{d.steps[k]={at:now,by:S.me||null}});
+      if(need.includes('recv')&&ph&&ph.length){d.recvPh=[...new Set(asArr(d.recvPh).concat(ph))];d.recvPhAt=now;d.recvPhBy=S.me||null}
       /* Cal done now: the person responsible, when none was given before */
       if(need.includes('cal')&&!(d.calWho&&staffById(d.calWho))&&w){d.calWho=w;d.calWhoAt=now;d.calWhoBy=S.me||null}});n++}catch(e){fail++;noteWriteError(e)}}
   if(!quiet)toast(fail?`${s.th}: บันทึกได้ ${n} เครื่อง · ไม่สำเร็จ ${fail}`:n?`${s.th} แล้ว ${n} เครื่อง`:`ทุกเครื่องที่เลือกผ่านขั้น ${s.th} แล้ว`);
@@ -102,6 +108,142 @@ async function labSetResult(itemId,v){
   catch(e){toast(errText(e));noteWriteError(e)}
 }
 const labRes=m=>(m.r&&m.r.result)||'';
+/* ---------- รูปรับเครื่อง (v4.84.0, user 3 Dec 2026: "หน้า lab เวลารับเครื่องให้เพิ่มระบบการถ่ายหรืออัปโหลดรูปว่ารับเครื่องมาเรียบร้อยแล้ว";
+   chose required · one set of photos shared by the meters received together · shown on the Lab card, the request's tracking table, the
+   request form and the ISO history). Photos = the plan photos' store (photos/<id> ↔ app_settings bu1wp_photo:<id>, shrunk JPEG ≤ 230 kB,
+   + src 'lab', jobId); the lab row (own entity bu1wp_lab:<itemId>) lists them in recvPh [ids] + recvPhAt / recvPhBy. Only a hand
+   "รับเครื่อง" in the Lab page asks; a stage that comes from the QC Check Sheet does not. ---------- */
+const LB_PH_MAX=8;
+const labRow=itemId=>(S.lab||[]).find(x=>x.id===itemId)||null;
+const labPhOf=itemId=>asArr((labRow(itemId)||{}).recvPh);
+const labNeedPh=(ms,stage)=>ms.filter(m=>labUpTo(m,stage).includes('recv')&&!labPhOf(m.it.id).length);
+const LPH={items:[],res:null,ms:[],note:'',busy:false};
+function labPhAsk(ms,note){
+  return new Promise(res=>{if(LPH.res)LPH.res(null);LPH.res=res;LPH.items=[];LPH.ms=ms;LPH.note=note||'';LPH.busy=false;
+    let d=$('#lbPhDlg');
+    if(!d){d=document.createElement('dialog');d.id='lbPhDlg';d.className='lph-dlg';d.setAttribute('aria-labelledby','lphT');document.body.appendChild(d);
+      /* no 'close' listener: it fires later, after a next labPhAsk may already be waiting — cancel / Esc / save resolve themselves */
+      d.addEventListener('cancel',e=>{if(LPH.busy){e.preventDefault();return}const r=LPH.res;LPH.res=null;if(r)r(null)});/* Esc */
+      d.addEventListener('click',e=>{const t=e.target;if(LPH.busy)return;
+        if(t===d||t.closest('[data-lph-cancel]')){const r=LPH.res;LPH.res=null;LPH.items=[];d.close();if(r)r(null);return}
+        const x=t.closest('[data-lph-x]');if(x){LPH.items.splice(Number(x.dataset.lphX),1);labPhDraw();return}
+        if(t.closest('[data-lph-ok]'))labPhSave()});
+      d.addEventListener('change',e=>{if(e.target.matches('[data-lph-in]')){labPhFiles(e.target.files);e.target.value=''}});
+      d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('drag')});d.addEventListener('dragleave',()=>d.classList.remove('drag'));
+      d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('drag');if(e.dataTransfer)labPhFiles(e.dataTransfer.files)});
+      d.addEventListener('paste',e=>{const f=[...((e.clipboardData&&e.clipboardData.files)||[])];if(f.length){e.preventDefault();labPhFiles(f)}})}
+    labPhDraw();if(!d.open)d.showModal();
+  });
+}
+async function labPhFiles(files){
+  const imgs=[...(files||[])].filter(f=>f&&(/^image\//.test(f.type||'')||/\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(f.name||'')));
+  if(!imgs.length){toast('เลือกไฟล์รูปภาพ (JPG หรือ PNG)');return}
+  const room=LB_PH_MAX-LPH.items.length;if(room<=0){toast(`แนบได้สูงสุด ${LB_PH_MAX} รูป`);return}
+  LPH.busy=true;labPhDraw();let bad=0;
+  for(const f of imgs.slice(0,room)){try{const r=await compressImage(f);LPH.items.push({id:newId('lph'),data:r.data,w:r.w,h:r.h,name:String(f.name||'photo').slice(0,80)})}catch(e){bad++}}
+  LPH.busy=false;labPhDraw();
+  if(bad)toast(`เปิดรูปไม่ได้ ${bad} ไฟล์ ใช้ไฟล์ JPG หรือ PNG (รูป HEIC จาก iPhone ให้แชร์เป็น JPG ก่อน)`);else if(imgs.length>room)toast(`แนบได้สูงสุด ${LB_PH_MAX} รูป`);
+}
+function labPhDraw(){
+  const d=$('#lbPhDlg');if(!d)return;const ms=LPH.ms;const n=ms.length;const k=LPH.items.length;const add=LPH.note==='add';
+  const names=ms.slice(0,8).map(m=>`<li><b class="mono">${esc(labName(m))}</b>${m.it.jobNo?` <small>${esc(m.it.tag||'')}</small>`:''}</li>`).join('')+(n>8?`<li class="more">และอีก ${n-8} เครื่อง</li>`:'');
+  d.innerHTML=`<div class="lph-wrap"><header><div><h2 id="lphT">📷 ${add?'เพิ่มรูปรับเครื่อง':'ถ่ายรูปรับเครื่อง'}</h2>
+      <p>${add?'เพิ่มรูปให้เครื่องนี้':`ต้องมีรูปอย่างน้อย 1 รูปก่อนบันทึก "รับเครื่อง"${n>1?` · รูปชุดนี้ใช้ร่วมกันทั้ง ${n} เครื่องที่รับพร้อมกัน`:''}`}${LPH.note&&!add?' · '+esc(LPH.note):''}</p></div>
+      <button type="button" class="icon-btn" data-lph-cancel aria-label="ปิด"${LPH.busy?' disabled':''}>✕</button></header>
+    <ul class="lph-ms">${names}</ul>
+    <div class="lph-btns"><label class="btn primary lph-pick">${CAM_ICON} ถ่ายรูป<input type="file" accept="image/*" capture="environment" class="sr-only" data-lph-in${LPH.busy||k>=LB_PH_MAX?' disabled':''}></label>
+      <label class="btn lph-pick">🖼 เลือกรูป / อัปโหลด<input type="file" accept="image/*" multiple class="sr-only" data-lph-in${LPH.busy||k>=LB_PH_MAX?' disabled':''}></label>
+      <span class="hint">หรือลากรูปมาวาง / วางจากคลิปบอร์ด · สูงสุด ${LB_PH_MAX} รูป</span></div>
+    <div class="lph-grid">${k?LPH.items.map((p,i)=>`<figure><img src="${p.data}" alt="รูปรับเครื่องที่ ${i+1}"><button type="button" class="ph-x" data-lph-x="${i}" aria-label="เอารูปที่ ${i+1} ออก"${LPH.busy?' disabled':''}>×</button></figure>`).join('')
+      :`<p class="lph-empty">${LPH.busy?'กำลังย่อรูป…':'ยังไม่มีรูป · ถ่ายให้เห็นตัวเครื่อง TAG / ป้ายชื่อ และสภาพเครื่องตอนรับ'}</p>`}</div>
+    <footer class="confirm-act"><button type="button" class="btn" data-lph-cancel${LPH.busy?' disabled':''}>ยกเลิก</button>
+      <button type="button" class="btn primary" data-lph-ok${!k||LPH.busy?' disabled':''}>${LPH.busy&&k?'กำลังบันทึก…':add?`บันทึกรูป (${k})`:`ยืนยันรับเครื่อง ${n} เครื่อง${k?` · ${k} รูป`:''}`}</button></footer></div>`;
+}
+async function labPhSave(){
+  if(!LPH.items.length||LPH.busy)return;LPH.busy=true;labPhDraw();const now=new Date().toISOString();const jobId=(LPH.ms[0]&&LPH.ms[0].j.id)||'';const ids=[];
+  try{for(const p of LPH.items){await Store.set('photos',p.id,{data:p.data,w:p.w,h:p.h,name:p.name,createdAt:now,by:S.me||null,src:'lab',jobId});photoCache.set(p.id,p.data);ids.push(p.id)}}
+  catch(e){LPH.busy=false;labPhDraw();toast('บันทึกรูปไม่สำเร็จ: '+errText(e));noteWriteError(e);if(ids.length)labPhDrop(ids,new Set());return}
+  const r=LPH.res;LPH.res=null;LPH.busy=false;const d=$('#lbPhDlg');if(d)d.close();if(r)r(ids);
+}
+/* photo docs no lab row refers to any more (skip = lab row ids being deleted) are removed */
+async function labPhDrop(ids,skip){
+  const used=new Set();(S.lab||[]).forEach(r=>{if(!(skip&&skip.has(r.id)))asArr(r.recvPh).forEach(x=>used.add(x))});
+  for(const id of ids){if(used.has(id))continue;try{await Store.del('photos',id);photoCache.delete(id)}catch(e){}}
+}
+/* more photos for one meter already received (also meters received before v4.84.0) */
+async function labPhAdd(itemId){
+  if(!labCan())return;const m=labMetersC().find(x=>x.it.id===itemId);if(!m)return;
+  if(labPhOf(itemId).length>=LB_PH_MAX){toast(`เครื่องนี้มีรูปครบ ${LB_PH_MAX} รูปแล้ว · ลบรูปเดิมก่อน`);return}
+  const ids=await labPhAsk([m],'add');if(!ids)return;const now=new Date().toISOString();
+  try{await labPut(m,d=>{d.recvPh=[...new Set(asArr(d.recvPh).concat(ids))];d.recvPhAt=now;d.recvPhBy=S.me||null});toast(`${labName(m)} · เพิ่มรูปรับเครื่อง ${ids.length} รูป`);labPhRedraw()}
+  catch(e){toast(errText(e));noteWriteError(e)}
+}
+async function labPhDel(itemId,id){
+  if(!labCan())return;const m=labMetersC().find(x=>x.it.id===itemId);if(!m)return;const left=labPhOf(itemId).filter(x=>x!==id);
+  if(!left.length){toast('ต้องเหลือรูปรับเครื่องอย่างน้อย 1 รูป · เพิ่มรูปใหม่ก่อนแล้วค่อยลบรูปนี้');return}
+  if(!await askConfirm('ลบรูปนี้ออกจากเครื่องนี้?',`${labName(m)} · เหลือ ${left.length} รูป`,'ลบรูป'))return;
+  try{await labPut(m,d=>{d.recvPh=asArr(d.recvPh).filter(x=>x!==id)});await labPhDrop([id]);toast('ลบรูปแล้ว');LPV.i=Math.min(LPV.i,left.length-1);labPhRedraw()}
+  catch(e){toast(errText(e));noteWriteError(e)}
+}
+function labPhRedraw(){if($('#lbPhView')&&$('#lbPhView').open)labPhViewDraw();if(typeof LBM!=='undefined'&&LBM.job)labReqDraw();if(S.view==='lab')render();
+  if(typeof jbItemsRedraw==='function'&&$('#jbDlg')&&$('#jbDlg').open){try{jbItemsRedraw()}catch(e){}}}
+/* thumbnails: <img data-lbph="id"> filled from the cache, else read once (several images of one photo share the read) */
+const LPH_GET=new Map();let lphT=0;
+function labPhFillSoon(){clearTimeout(lphT);lphT=setTimeout(labPhFill,40)}
+function labPhFill(){
+  document.querySelectorAll('img[data-lbph]:not([src])').forEach(img=>{const id=img.dataset.lbph;const c=photoCache.get(id);if(c){img.src=c;return}
+    if(!LPH_GET.has(id))LPH_GET.set(id,Store.get('photos',id).then(d=>{const v=d&&d.data||'';if(v)photoCache.set(id,v);return v}).catch(()=>''));
+    LPH_GET.get(id).then(v=>{document.querySelectorAll(`img[data-lbph="${CSS.escape(id)}"]:not([src])`).forEach(x=>{if(v)x.src=v;else{x.alt='ไม่พบรูป';x.classList.add('miss');x.removeAttribute('data-lbph')}});if(!v)LPH_GET.delete(id)})});
+}
+const labPhImg=(id,alt)=>{const c=photoCache.get(id);return `<img data-lbph="${esc(id)}"${c?` src="${c}"`:''} alt="${esc(alt||'รูปรับเครื่อง')}" loading="lazy">`};
+/* the strip on a Lab card / in the request form: up to `max` thumbnails + "+n", each opens the viewer */
+function labPhStrip(itemId,max,addBtn){
+  const ids=labPhOf(itemId);labPhFillSoon();
+  const th=ids.slice(0,max).map((id,i)=>`<button type="button" class="lph-t" data-lph-view="${esc(itemId)}|${i}" aria-label="ดูรูปรับเครื่องที่ ${i+1}">${labPhImg(id)}${i===max-1&&ids.length>max?`<b>+${ids.length-max}</b>`:''}</button>`).join('');
+  const add=addBtn&&labCan()&&ids.length<LB_PH_MAX?`<button type="button" class="lph-add" data-lph-add="${esc(itemId)}" title="ถ่าย / อัปโหลดรูปรับเครื่องเพิ่ม" aria-label="เพิ่มรูปรับเครื่อง">${ids.length?'+':'📷 เพิ่มรูป'}</button>`:'';
+  return ids.length?`<div class="lph-strip" title="รูปรับเครื่อง ${ids.length} รูป">${th}${add}</div>`:`<div class="lph-strip none"><span>ยังไม่มีรูปรับเครื่อง</span>${add}</div>`;
+}
+/* the request form's meter row (jobs.js): photos once the meter is received */
+function labPhJobHtml(itemId){
+  const r=labRow(itemId);const ids=asArr(r&&r.recvPh);const rv=r&&r.steps&&r.steps.recv;if(!ids.length&&!(rv&&rv.at))return '';
+  return `<div class="lph-job w2"><span>รูปรับเครื่อง (Lab)${rv&&rv.at?` · รับเมื่อ ${esc(labD(rv.at))}${rv.by?' โดย '+esc(String(rv.by).split('@')[0]):''}`:''}</span>${labPhStrip(itemId,LB_PH_MAX,false)}</div>`;
+}
+const labPhCount=itemId=>labPhOf(itemId).length;
+/* the request's tracking table: 📷 n under the รับเครื่อง tick (opens the photos), "📷 +" when received without photos */
+function labPhMini(m,ed){const n=labPhCount(m.it.id);if(!m.st.recv.at)return '';
+  return n?`<button type="button" class="lph-mini" data-lph-view="${esc(m.it.id)}|0" title="รูปรับเครื่อง ${n} รูป">📷 ${n}</button>`
+    :ed?`<button type="button" class="lph-mini none" data-lph-add="${esc(m.it.id)}" title="ยังไม่มีรูปรับเครื่อง · ถ่าย / อัปโหลด">📷 +</button>`:'<span class="lph-mini none" title="ยังไม่มีรูปรับเครื่อง">📷 0</span>'}
+/* the viewer (#lbPhView): big photo, ‹ ›, download, add / delete (Lab rights), the meter's ISO history */
+const LPV={item:'',i:0};
+function labPhView(itemId,i){
+  LPV.item=itemId;LPV.i=Number(i)||0;let d=$('#lbPhView');
+  if(!d){d=document.createElement('dialog');d.id='lbPhView';d.className='lpv-dlg';d.setAttribute('aria-labelledby','lpvT');document.body.appendChild(d);
+    d.addEventListener('click',e=>{const t=e.target;if(t===d||t.closest('[data-lpv-close]')){d.close();return}
+      const mv=t.closest('[data-lpv-mv]');if(mv){const n=labPhOf(LPV.item).length;LPV.i=(LPV.i+Number(mv.dataset.lpvMv)+n)%n;labPhViewDraw();return}
+      const th=t.closest('[data-lpv-i]');if(th){LPV.i=Number(th.dataset.lpvI);labPhViewDraw();return}
+      if(t.closest('[data-lpv-del]')){const id=labPhOf(LPV.item)[LPV.i];if(id)labPhDel(LPV.item,id)}});
+    d.addEventListener('keydown',e=>{if(e.target.closest('input,select,textarea'))return;const n=labPhOf(LPV.item).length;if(!n)return;
+      if(e.key==='ArrowRight'){LPV.i=(LPV.i+1)%n;labPhViewDraw()}else if(e.key==='ArrowLeft'){LPV.i=(LPV.i-1+n)%n;labPhViewDraw()}})}
+  labPhViewDraw();if(!d.open)d.showModal();
+}
+function labPhViewDraw(){
+  const d=$('#lbPhView');if(!d)return;const ids=labPhOf(LPV.item);const r=labRow(LPV.item)||{};const m=labMetersC().find(x=>x.it.id===LPV.item);
+  if(LPV.i>=ids.length)LPV.i=Math.max(0,ids.length-1);const id=ids[LPV.i];const rv=(r.steps||{}).recv;const ed=labCan();const name=m?labName(m):LPV.item;
+  labPhFillSoon();
+  d.innerHTML=`<div class="lpv-wrap"><header><div><h2 id="lpvT">รูปรับเครื่อง · <span class="mono">${esc(name)}</span></h2>
+      <p>${esc([m&&m.it.jobNo?m.it.tag:'',m?jbNo(m.j)+' · '+(m.j.customer||''):'',rv&&rv.at?`รับเครื่อง ${labD(rv.at)}${rv.by?' โดย '+String(rv.by).split('@')[0]:''}`:'ยังไม่บันทึกรับเครื่อง'].filter(Boolean).join(' · '))}</p></div>
+      <button type="button" class="icon-btn" data-lpv-close aria-label="ปิด">✕</button></header>
+    ${id?`<div class="lpv-big">${ids.length>1?'<button type="button" class="lpv-nav" data-lpv-mv="-1" aria-label="รูปก่อนหน้า">‹</button>':''}<figure>${labPhImg(id,`รูปรับเครื่องที่ ${LPV.i+1}`)}<figcaption>${LPV.i+1} / ${ids.length}</figcaption></figure>${ids.length>1?'<button type="button" class="lpv-nav" data-lpv-mv="1" aria-label="รูปถัดไป">›</button>':''}</div>
+      ${ids.length>1?`<div class="lpv-ths">${ids.map((x,i)=>`<button type="button" class="${i===LPV.i?'on':''}" data-lpv-i="${i}" aria-label="รูปที่ ${i+1}">${labPhImg(x)}</button>`).join('')}</div>`:''}`
+      :'<p class="lph-empty">ยังไม่มีรูปรับเครื่อง</p>'}
+    <footer class="confirm-act">${id?`<a class="btn" id="lpvDl" download="รับเครื่อง_${esc(String(name).replace(/[^\w.-]+/g,'-'))}_${LPV.i+1}.jpg">ดาวน์โหลด</a>`:''}
+      ${ed&&ids.length<LB_PH_MAX?`<button type="button" class="btn" data-lph-add="${esc(LPV.item)}">📷 เพิ่มรูป</button>`:''}${ed&&ids.length>1?'<button type="button" class="btn danger" data-lpv-del>ลบรูปนี้</button>':''}<span class="grow"></span><button type="button" class="btn primary" data-lpv-close>ปิด</button></footer>
+    ${typeof isoHistoryHtml==='function'?isoHistoryHtml(r):''}</div>`;
+  const dl=$('#lpvDl');if(dl&&id){const set=v=>{if(v)dl.href=v};const c=photoCache.get(id);if(c)set(c);else Store.get('photos',id).then(x=>set(x&&x.data)).catch(()=>{})}
+}
+document.addEventListener('click',e=>{const t=e.target;
+  const v=t.closest('[data-lph-view]');if(v){e.preventDefault();const [id,i]=v.dataset.lphView.split('|');labPhView(id,i);return}
+  const a=t.closest('[data-lph-add]');if(a){e.preventDefault();labPhAdd(a.dataset.lphAdd)}});
 /* ---------- ผู้รับผิดชอบ Cal (v4.78.0, user 3 Dec 2026: "การ tracking ของอุปกรณ์หน้า Lab ให้เพิ่มชื่อของการ action calibration ไปด้วยว่าใคร
    รับผิดชอบเพื่อเก็บข้อมูลใน dashboard"): the lab row (own entity bu1wp_lab) holds calWho = staff id (+ calWhoAt / calWhoBy). Picked per meter
    in the request's table (or for many at once), and filled when Cal is marked and none is set yet: the person picked in the table's tools,
@@ -203,7 +345,7 @@ function labCard(m){
   return `<article class="lb-card${ins?' ins':''}${m.stay>=7&&m.cur<6&&m.cur>0?' crit':''}"><div class="lb-ch"><b class="mono">${esc(labName(m))}</b>${rs?`<span class="lbr-r1 ${rs}">${rs.toUpperCase()}</span>`:''}${stay}</div>
     <div class="lb-cm">${esc([m.it.jobNo?m.it.tag:'',ins?'Instrument':m.it.type,m.it.size?String(m.it.size).replace(/"+$/,'')+'"':'',m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</div>
     <div class="lb-cc"><button type="button" class="lnk" data-job-open="${esc(m.j.id)}">${esc(jbNo(m.j))}</button> · ${esc(m.j.customer||'')}</div>
-    ${whoL}${road}${rep}<div class="lb-ca">${qc}${btn}${m.it.jobNo?`<button type="button" class="lb-qc add lbr-lbl" data-jnl-job="${esc(m.j.id)}" data-jnl-item="${esc(m.it.id)}" title="พิมพ์ป้าย QR JOB No. ของเครื่องนี้" aria-label="พิมพ์ป้าย QR ${esc(m.it.jobNo)}">🏷</button>`:''}</div></article>`;
+    ${whoL}${m.st.recv.at?labPhStrip(m.it.id,3,true):''}${road}${rep}<div class="lb-ca">${qc}${btn}${m.it.jobNo?`<button type="button" class="lb-qc add lbr-lbl" data-jnl-job="${esc(m.j.id)}" data-jnl-item="${esc(m.it.id)}" title="พิมพ์ป้าย QR JOB No. ของเครื่องนี้" aria-label="พิมพ์ป้าย QR ${esc(m.it.jobNo)}">🏷</button>`:''}</div></article>`;
 }
 
 /* ---------- (1) the board by request: one card a request with its meters counted per stage ---------- */
@@ -266,7 +408,7 @@ function labReqDraw(){
     <div class="lbm-scroll"><table class="lbm-t"><thead><tr>${ed?'<th class="sel"></th>':''}<th class="no">#</th><th class="mt">JOB No. / TAG</th>${LAB_STAGES.map((s,i)=>`<th class="st" title="${esc(s.col)}"><i>${i+1}</i>${esc(s.th)}</th>`).join('')}<th class="who">ผู้รับผิดชอบ Cal</th><th>ผล Cal</th><th>กำหนดส่ง Report</th><th>QC</th></tr></thead>
     <tbody>${ms.map((m,i)=>`<tr class="${LBM.sel.has(m.it.id)?'sel':''}">${ed?`<td class="sel"><input type="checkbox" data-lbm-sel="${esc(m.it.id)}"${LBM.sel.has(m.it.id)?' checked':''} aria-label="เลือก ${esc(m.it.tag||'')}"></td>`:''}
       <td class="no">${i+1}</td><td class="mt"><b class="mono${m.it.jobNo?'':' none'}">${esc(m.it.jobNo||'ยังไม่เปิด JOB')}</b><small>${esc([m.it.tag,m.it.lab?jbLabCode(m.it.lab):''].filter(Boolean).join(' · '))}</small></td>
-      ${LAB_STAGES.map(s=>`<td class="st">${cell(m,s)}</td>`).join('')}
+      ${LAB_STAGES.map(s=>`<td class="st">${cell(m,s)}${s.id==='recv'?labPhMini(m,ed):''}</td>`).join('')}
       <td class="who">${whoC(m)}</td><td class="res">${res(m)}</td><td class="due">${m.due?`<span>${esc(fmtShort(parseD(m.due)))}</span>${m.flow?flowChip(m.flow):''}`:'—'}</td>
       <td class="qc">${m.c?`<button type="button" class="lb-qc" data-cs-open="${esc(m.c.id)}">${esc(m.c.no)}</button>`:'—'}</td></tr>`).join('')}</tbody></table></div>
     <p class="lbm-note">กดช่องของขั้นเมื่อทำเสร็จ (ขั้นก่อนหน้าที่ยังไม่ติ๊กจะติ๊กให้ด้วย) · กด ✓ ที่ติ๊กเองอีกครั้งเพื่อยกเลิก · ✓ สีเทา = มาจาก QC Check Sheet (แก้ที่ใบ QC) · กำหนดส่ง Report = ${labCfg().repDays} วันทำงานหลัง Cal</p></div>`;
@@ -282,7 +424,7 @@ async function labReqClick(e){
     if(m.st[s].at&&m.st[s].src==='man')await labUnmark(m,s);else await labMarkMany([m],s,true,LBM.who);labReqDraw();return}
   const go=t.closest('[data-lbm-do]');if(go){const st=($('#lbm-stage')||{}).value||'recv';LBM.stage=st;const p=labJobProg(LBM.job);
     const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
-    if(!LBM.sel.size&&ms.length>1&&!await askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${ms.length} เครื่อง?`,`${jbNo(jbById(LBM.job))} · ทุกเครื่องที่ยังไม่ถึงขั้นนี้จะถูกติ๊กถึงขั้นนี้ (ขั้นก่อนหน้าที่ยังไม่ติ๊กด้วย)`,'ทำทั้งใบ'))return;
+    if(!LBM.sel.size&&ms.length>1&&!labNeedPh(ms,st).length&&!await askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${ms.length} เครื่อง?`,`${jbNo(jbById(LBM.job))} · ทุกเครื่องที่ยังไม่ถึงขั้นนี้จะถูกติ๊กถึงขั้นนี้ (ขั้นก่อนหน้าที่ยังไม่ติ๊กด้วย)`,'ทำทั้งใบ'))return;
     go.disabled=true;await labMarkMany(ms,st,false,LBM.who);LBM.sel=new Set();labReqDraw();return}
   const wd=t.closest('[data-lbm-whodo]');if(wd){const w=LBM.who;if(!w)return;const p=labJobProg(LBM.job);const ms=LBM.sel.size?p.ms.filter(m=>LBM.sel.has(m.it.id)):p.ms;
     if(!LBM.sel.size&&ms.length>1&&!await askConfirm(`ผู้รับผิดชอบ Cal ทั้งใบ ${ms.length} เครื่อง?`,`ตั้ง ${staffName(w)} เป็นผู้รับผิดชอบ Cal ของทุกเครื่องในใบนี้ (แทนที่ชื่อเดิม)`,'กำหนดทั้งใบ'))return;
@@ -315,12 +457,13 @@ async function labQcAll(jobId,btn){
 const LBS={stage:'recv',log:[],job:''};
 function labScanOpen(jobId){
   if(!labCan()){toast('บัญชีนี้เลื่อนขั้นเครื่องไม่ได้');return}
-  LBS.job=jobId||'';LBS.log=[];let d=$('#lbScanDlg');
+  LBS.job=jobId||'';LBS.log=[];LBS.ph=null;LBS.phP=null;let d=$('#lbScanDlg');
   if(!d){d=document.createElement('dialog');d.id='lbScanDlg';d.className='lbs-dlg';d.setAttribute('aria-labelledby','lbsT');document.body.appendChild(d);
     d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-lbs-close]')){d.close();return}
       if(e.target.closest('[data-lbs-cam]'))qrScan(t=>labScanText(t));
+      if(e.target.closest('[data-lbs-newph]')){LBS.ph=null;labScanLog();return}
       if(e.target.closest('[data-lbs-go]')){const i=$('#lbs-in');if(i){const v=i.value;i.value='';labScanText(v);i.focus()}}});
-    d.addEventListener('change',e=>{if(e.target.id==='lbs-stage'){LBS.stage=e.target.value;const i=$('#lbs-in');if(i)i.focus()}});
+    d.addEventListener('change',e=>{if(e.target.id==='lbs-stage'){LBS.stage=e.target.value;labScanLog();const i=$('#lbs-in');if(i)i.focus()}});
     d.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lbs-in'){e.preventDefault();const v=e.target.value;e.target.value='';labScanText(v)}});
     d.addEventListener('close',()=>{if(LBM.job)labReqDraw()})}
   const j=LBS.job?jbById(LBS.job):null;
@@ -328,10 +471,12 @@ function labScanOpen(jobId){
     <div class="lbs-row"><label class="lbs-st"><span>ขั้น</span><select id="lbs-stage">${LAB_STAGES.map(s=>`<option value="${s.id}"${s.id===LBS.stage?' selected':''}>${esc(s.th)}</option>`).join('')}</select></label>
       <label class="lbs-in"><span>JOB No. / TAG</span><input id="lbs-in" autocomplete="off" placeholder="JB26-LAB3-0001" aria-label="สแกนหรือพิมพ์ JOB No."></label>
       <button type="button" class="btn primary" data-lbs-go>บันทึก</button><button type="button" class="btn" data-lbs-cam>📷 ใช้กล้อง</button></div>
+    <p class="lbs-ph" id="lbsPh"></p>
     <ol class="lbs-log" id="lbsLog" aria-live="polite"></ol></div>`;
   labScanLog();if(!d.open)d.showModal();setTimeout(()=>{const i=$('#lbs-in');if(i)i.focus()},60);
 }
 function labScanLog(){const l=$('#lbsLog');if(!l)return;const n=LBS.log.filter(x=>x.ok).length;
+  const ph=$('#lbsPh');if(ph){const k=LBS.ph&&LBS.ph.length;ph.innerHTML=k?`📷 รูปรับเครื่องรอบนี้ ${k} รูป (ใช้กับทุกเครื่องที่สแกนรับต่อจากนี้) <button type="button" class="lnk" data-lbs-newph>ถ่ายชุดใหม่</button>`:'📷 ขั้นรับเครื่อง: เครื่องแรกที่สแกนจะให้ถ่าย / อัปโหลดรูป แล้วใช้รูปชุดนั้นกับทุกเครื่องในรอบนี้';ph.hidden=LBS.stage!=='recv'&&!k}
   l.innerHTML=LBS.log.length?LBS.log.map(x=>`<li class="${x.ok?'ok':x.skip?'skip':'bad'}"><span>${esc(x.msg)}</span><small>${pad(x.at.getHours())}:${pad(x.at.getMinutes())}:${pad(x.at.getSeconds())}</small></li>`).join('')+`<li class="sum">บันทึกแล้ว ${n} เครื่อง</li>`:'<li class="empty">ยังไม่ได้สแกน</li>'}
 /* one scanned / typed code → the meter → its stage; returns the line shown (also under the camera picture) */
 async function labScanText(txt){
@@ -348,7 +493,11 @@ async function labScanText(txt){
   const st=LAB_STAGES.find(x=>x.id===LBS.stage);let msg,ok=false,skip=false;
   if(!m)msg='✗ '+why;
   else if(!labUpTo(m,LBS.stage).length){skip=true;msg=`• ${labName(m)} · ${m.it.tag} ผ่านขั้น ${st.th} แล้ว`}
-  else{ok=(await labMarkMany([m],LBS.stage,true))>0;msg=ok?`✓ ${labName(m)} · ${m.it.tag} → ${st.th}`:`✗ ${labName(m)} บันทึกไม่สำเร็จ`}
+  else{
+    /* v4.84.0: receiving in scan mode = one set of photos for the round, asked at the first meter that needs it */
+    let ph;if(labNeedPh([m],LBS.stage).length){if(!(LBS.ph&&LBS.ph.length)){if(!LBS.phP)LBS.phP=labPhAsk([m],'รูปชุดนี้ใช้กับทุกเครื่องที่สแกนรับในรอบนี้');LBS.ph=await LBS.phP;LBS.phP=null}ph=LBS.ph||null}
+    if(ph===null){msg=`✗ ${labName(m)} · ยังไม่มีรูปรับเครื่อง (ไม่ได้บันทึก)`}
+    else{ok=(await labMarkMany([m],LBS.stage,true,undefined,ph))>0;msg=ok?`✓ ${labName(m)} · ${m.it.tag} → ${st.th}${ph&&ph.length?` · 📷 ${ph.length}`:''}`:`✗ ${labName(m)} บันทึกไม่สำเร็จ`}}
   LBS.log.unshift({ok,skip,msg,at:new Date()});LBS.log=LBS.log.slice(0,60);labScanLog();if(LBM.job)labReqDraw();
   return msg;
 }
@@ -504,6 +653,8 @@ document.addEventListener('click',e=>{const t=e.target;
   /* v4.75.0: by request / by meter · whole-request stage · the tracking table · scan mode */
   const lby=t.closest('[data-lb-by]');if(lby){S.lb.by=lby.dataset.lbBy;try{localStorage.setItem('bu1wp.lbBy',S.lb.by)}catch(err){}S.anim='view';render();return}
   const ra=t.closest('[data-lb-reqall]');if(ra){const [id,st]=ra.dataset.lbReqall.split('|');const p=labJobProg(id);ra.disabled=true;
+    /* v4.84.0: the receiving-photo dialog lists the meters and is the confirmation */
+    if(labNeedPh(p.ms,st).length){labMarkMany(p.ms,st).then(n=>{if(!n)ra.disabled=false});return}
     askConfirm(`${LAB_STAGES.find(s=>s.id===st).th} ทั้งใบ ${p.n-p.c[st]} เครื่อง?`,`${jbNo(jbById(id))} · ${(jbById(id)||{}).customer||''}`,'ยืนยัน').then(ok=>{if(ok)labMarkMany(p.ms,st);else ra.disabled=false});return}
   const sc=t.closest('[data-lb-scan]');if(sc){labScanOpen(sc.dataset.lbScan||'');return}
   const rq=t.closest('[data-lb-req]');if(rq&&!t.closest('#lbReqDlg')){labReqOpen(rq.dataset.lbReq);return}

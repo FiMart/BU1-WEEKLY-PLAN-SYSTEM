@@ -425,8 +425,8 @@ function jbItemsHtml(){
       <td data-l="${ins?'Plant':'Size (inch)'}">${ins?inp(i,'plant',` maxlength="60" list="jb-dl-plant" placeholder="Plant" aria-label="Plant เครื่องที่ ${no}"`):sel(i,'size',o(CAL_SIZES.map(s=>s.replace(/"$/,'')).concat(it.size&&!CAL_SIZES.some(s=>s.replace(/"$/,'')===it.size)?[it.size]:[]).map(s=>[s,s+'"']),it.size,'—'),'Size เครื่องที่ '+no)}</td>
       <td data-l="${ins?'Range / Set Point':'Flow range'}">${inp(i,'range',` maxlength="80" placeholder="${ins?'0–10 bar':'0–40 m³/h'}" aria-label="Range เครื่องที่ ${no}"`)}</td>
       <td class="lj" data-l="Lab · JOB No.">${jbLjHtml(i,it,ed,sel,o,inp)}</td>
-      <td class="act"><button type="button" class="jbi-mb" data-jbit-more="${esc(it.id)}" aria-expanded="${op}" title="ช่องอื่นของเครื่องนี้">${op?'▾':'▸'} เพิ่มเติม${nf?` <small>${nf}</small>`:''}</button>${ed&&L.length>1?`<button type="button" class="ph-x2" data-jbit-del="${i}" aria-label="ลบเครื่องที่ ${no}">×</button>`:''}</td></tr>
-      ${op?`<tr class="jbi-more ${kd}"><td colspan="8"><div class="jbi-grid">${more(i,it,ins)}</div></td></tr>`:''}`}).join('');
+      <td class="act"><button type="button" class="jbi-mb" data-jbit-more="${esc(it.id)}" aria-expanded="${op}" title="ช่องอื่นของเครื่องนี้">${op?'▾':'▸'} เพิ่มเติม${nf?` <small>${nf}</small>`:''}${typeof labPhCount==='function'&&labPhCount(it.id)?` <small class="jbi-ph" title="รูปรับเครื่องจาก Lab">📷${labPhCount(it.id)}</small>`:''}</button>${ed&&L.length>1?`<button type="button" class="ph-x2" data-jbit-del="${i}" aria-label="ลบเครื่องที่ ${no}">×</button>`:''}</td></tr>
+      ${op?`<tr class="jbi-more ${kd}"><td colspan="8"><div class="jbi-grid">${more(i,it,ins)}${typeof labPhJobHtml==='function'?labPhJobHtml(it.id):''}</div></td></tr>`:''}`}).join('');
   return `<div class="jbi-wrap"><table class="jbi-t"><thead><tr><th>#</th><th title="FM = Flow Meter · INS = Instrument">ชนิด</th><th>TAG No. <b class="req">*</b></th><th>Type</th><th>Size / Plant</th><th>Range</th><th title="เลือก Lab แล้ว Planner / Engineer กด เปิด JOB เมื่อถึงกำหนด · ก่อนกำหนด Sale กด ขอเปิดก่อนกำหนด ให้ Planner อนุมัติ">Lab · JOB No.</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
     +`<datalist id="jb-dl-instype">${JB_INS_TYPES.map(x=>`<option value="${esc(x)}">`).join('')}</datalist><datalist id="jb-dl-bu">${['-','BU1','BU2','R','I'].map(x=>`<option value="${x}">`).join('')}</datalist>
       <datalist id="jb-dl-plant">${[...new Set(S.jobs.flatMap(j=>(j.items||[]).map(it=>String(it.plant||'').trim())).filter(Boolean))].slice(0,200).map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
@@ -706,7 +706,8 @@ async function jbDelScan(j){
   const mp=[];const seen=new Set();const addMp=(ent,r)=>{const k=ent+'|'+r.id;if(!r||!r.id||seen.has(k))return;seen.add(k);mp.push({ent,r})};
   for(const ent of ['mpfm','mpins']){
     if(pn){const rs=await Store.where(ent,'reqNo','==',j.planNo);rs.forEach(r=>addMp(ent,r))}
-    if(S.mpRows&&S.mpKey&&MP_ENT[S.mpKey.split('|')[0]]===ent)S.mpRows.forEach(r=>{if((pn&&mpjPn(r.reqNo)===pn)||ids.has(r.itemId))addMp(ent,r)})}
+    /* v4.83.0: the open month holds both stores (old Instrument rows carry _ent 'mpins') */
+    if(S.mpRows&&S.mpKey)S.mpRows.forEach(r=>{if(mpRowEnt(r)===ent&&((pn&&mpjPn(r.reqNo)===pn)||ids.has(r.itemId)))addMp(ent,r)})}
   return {plans,keep,checks,keepCs,lab,mp};
 }
 async function deleteJob(){
@@ -748,7 +749,8 @@ function jbDelAsk(j,L){
 async function jbDelRun(j,L,btn){
   const d=$('#jbDelDlg');if(!isPlanner())return;d._busy=true;btn.disabled=true;const steps=[];let fail=null;
   const go=async(lbl,list,fn)=>{if(fail)return;let k=0;for(const x of list){btn.textContent=`กำลังลบ${lbl} ${k+1}/${list.length}…`;try{await fn(x);k++}catch(err){fail=err;break}}if(k)steps.push(`${lbl} ${k}`)};
-  await go('ขั้นงาน Lab',L.lab,r=>Store.del('lab',r.id));
+  /* v4.84.0: the receiving photos of those meters go with them (a photo shared with a meter of another request stays) */
+  await go('ขั้นงาน Lab',L.lab,async r=>{const ph=asArr(r.recvPh);await Store.del('lab',r.id);if(ph.length&&typeof labPhDrop==='function')await labPhDrop(ph,new Set(L.lab.map(x=>x.id)))});
   if(L.lab.length){if(Array.isArray(S.lab)){const g=new Set(L.lab.map(r=>r.id));S.lab=S.lab.filter(r=>!g.has(r.id))}if(typeof LBC!=='undefined')LBC.v=null}
   await go('Check Sheet',L.checks,c=>Store.del('checks',c.id));
   await go('Master Plan',L.mp,({ent,r})=>Store.del(ent,r.id));

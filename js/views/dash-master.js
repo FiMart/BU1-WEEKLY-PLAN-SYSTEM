@@ -20,12 +20,14 @@ function mpRangeRows(ent,from,to){
       .finally(()=>{e.stale=(e.gen||0)!==g;e.loading=false;if(changed||e.stale)render()})}
   return e.data;
 }
+/* v4.83.0: one Master Plan = mpfm (both kinds) + the older Instrument rows still in mpins (marked like the page does); null while loading */
+function mpRangeAll(from,to){const a=mpRangeRows('mpfm',from,to),b=mpRangeRows('mpins',from,to);return a&&b?mpMerge(a,b):null}
 /* a Master Plan write: only its cached ranges are read again */
 function mpInvalidate(){RC.forEach((e,k)=>{if(k.startsWith('mp|')){e.stale=true;e.gen=(e.gen||0)+1}})}
 
 function dashMp(P,buckets,calR){
-  const fmRows=mpRangeRows('mpfm',P.from,P.to),insRows=mpRangeRows('mpins',P.from,P.to);
-  if(!fmRows||!insRows)return null;
+  const allRows=mpRangeAll(P.from,P.to);if(!allRows)return null;/* v4.83.0: one sheet, split by the row's kind */
+  const fmRows=allRows.filter(r=>mpKind(r)==='fm'),insRows=allRows.filter(r=>mpKind(r)==='ins');
   const inR=k=>k>=P.from&&k<=P.to;
   const cells=r=>Object.entries(r.days||{}).map(([n,v])=>({k:`${r.month}-${pad(Number(n))}`,v:String(v||'').trim()})).filter(c=>c.v&&inR(c.k));
   const monthIn=m=>`${m}-01`<=P.to&&ymd(new Date(Number(m.slice(0,4)),Number(m.slice(5,7)),0))>=P.from;
@@ -43,7 +45,7 @@ function dashMp(P,buckets,calR){
   const fmBy={type:countBy(fm,x=>x.r.type),size:countBy(fm,x=>x.r.size),sale:countBy(fm,x=>x.r.sale),cust:countBy(fm,x=>x.r.cust)};
 
   /* ---- Instrument ---- */
-  const ins=insRows.map(r=>({r,c:cells(r).map(e=>({k:e.k,n:mpNum(e.v)}))})).filter(x=>x.c.length||(!Object.keys(x.r.days||{}).length&&monthIn(x.r.month)));
+  const ins=insRows.map(r=>({r,c:cells(r).map(e=>({k:e.k,n:mpInsCal(e.v),v:e.v}))})).filter(x=>x.c.length||(!Object.keys(x.r.days||{}).length&&monthIn(x.r.month)));
   const insBook=ins.reduce((a,x)=>a+mpNum(x.r.booking),0),insCal=ins.reduce((a,x)=>a+x.c.reduce((b,e)=>b+e.n,0),0);
   const insDone=ins.filter(x=>/complete/i.test(x.r.remark||'')).length;
   const calOf=x=>x.c.reduce((b,e)=>b+e.n,0);
@@ -87,7 +89,7 @@ function dashMpHtml(D,{tile,num,sec}){
   let h=sec(2,'แผนเทียบผล · Master Plan','Plan vs Actual');
   if(!M)return h+`<section class="panel span-12"><p class="hint mp-wait"><span class="sk-spin" aria-hidden="true"></span> กำลังโหลด Master Plan ของช่วงนี้…</p></section>`;
   const toB=(l,unit,tot)=>l.slice(0,8).map(([k,n])=>({label:k,n,extra:tot?pct(n,tot)+'%':''}));
-  const open=`<button type="button" class="lnk" data-go="${S.line==='ins'?'mplanins':'mplan'}">เปิด Master Plan</button>`;
+  const open=`<button type="button" class="lnk" data-go="mplan">เปิด Master Plan</button>`;
   h+=`<div class="tiles">
     ${showFm?tile(0,'Flow Meter แผนเทียบผล','FM Plan vs Actual',M.fmRate==null?'–':num(M.fmRate),M.fmRate==null?'':'%',`สอบเทียบแล้ว ${M.fmAct} จากแผน ${M.fmPlan} ครั้ง (C ${M.c} · W ${M.w})`,M.fmRate!=null&&M.fmRate<80?'warnt':'',M.fmRate):''}
     ${showFm?tile(1,'Cal &amp; Witness','W ใน Master Plan',num(M.w),'ครั้ง',`มิเตอร์ที่มีแผนสอบเทียบ ${M.fmCalMeters} ตัว`):''}

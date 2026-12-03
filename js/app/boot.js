@@ -34,7 +34,7 @@ function startLocal(){
     .forEach((r,i)=>{if(ymd(addDays(w,2)).slice(0,7)!==m)return;L.mpfm.set('m'+i,Object.assign({month:m,order:i+1,fc:'',co:'',remark:'',sample:true},{size:'',fm:'',ins:''},r))})}
   {const m=ymd(w).slice(0,7),n=k=>parseD(D(k)).getDate();/* Master Plan Instrument sample row */
    if(ymd(addDays(w,2)).slice(0,7)===m)L.mpins.set('n0',{month:m,order:1,reqNo:'R-S1-2608061',lab:'1',cust:'ลูกค้าตัวอย่าง 2',plant:'HD4',tag:'ตามเอกสารแนบ',type:'PT,TT,TE',
-     range:'Point Cal ตามเอกสารแนบ',remove:insDM(D(0)),cal:insDM(D(1)),install:insDM(D(2)),bu:'-',rs:'ลูกค้าส่งเอง',sale:'Rungnapa',contact:'K.Suphamit',booking:'13',days:{[n(1)]:'8',[n(2)]:'6'},remark:'',sample:true})}
+     range:'Point Cal ตามเอกสารแนบ',remove:insDM(D(0)),cal:insDM(D(1)),install:insDM(D(2)),bu:'-',rs:'ลูกค้าส่งเอง',sale:'Rungnapa',contact:'K.Suphamit',booking:'13',days:{[n(1)]:'R/C',[n(2)]:'C/S'},remark:'',sample:true})}
   {/* ใบรับคำร้องขอรับบริการสอบเทียบ samples: one done (PN-26-09001 → the two plans above), one waiting too long (Delay), one just booked */
    const ago=(days,h)=>{const d=new Date();d.setDate(d.getDate()-days);d.setHours(h,15,0,0);return d.toISOString()};
    L.jobs.set('j1',{jobNo:'JB-26-09001',state:'accepted',svcType:'inhouse',customer:'ลูกค้าตัวอย่าง',address:'99 ถ.ตัวอย่าง อ.เมือง จ.ชลบุรี',email:'somchai@example.com',certSame:true,location:'ชลบุรี',contact:'K.Somchai',contactTel:'08x-xxx-1111',sale:'Sale ตัวอย่าง',jobType:'disconnect',line:'fm',

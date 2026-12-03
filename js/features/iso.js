@@ -38,7 +38,7 @@ function isoPageCss(k){const d=isoDoc(k);const left=[d.code,d.rev?'Rev. '+d.rev:
 const isoXlsxRow=k=>[`${isoLine(k)} · ส่งออกโดย ${isoWho()} · ${isoStamp()}`];
 
 /* ---------- 1) audit trail ---------- */
-const ISO_COLLS=new Set(['tasks','ncr','jobs','checks','std']);/* std = ทะเบียนเครื่องมือมาตรฐาน (js/features/lab.js) */
+const ISO_COLLS=new Set(['tasks','ncr','jobs','checks','std','lab']);/* lab = a meter's Lab row (stages, รูปรับเครื่อง, ผู้รับผิดชอบ Cal, ผล) since v4.84.0 *//* std = ทะเบียนเครื่องมือมาตรฐาน (js/features/lab.js) */
 const ISO_SKIP=new Set(['id','dept_id','updatedAt','updatedBy','createdAt','createdBy','history','sample','src','gaCar','gaMore','gaCancel','gaRequestedAt','start','end','type','fileIds','tag','groupId','jobTypeName','closedAt','closedBy','doneBy','doneAt','bookedBy','acceptedBy','cancelledBy','reviewedBy','review','dirty','submittedBy','approvedBy','rejectedBy','mpIn','mpAck']);/* mpIn / mpAck = ใบรับคำร้องเข้ามาใหม่ in Master Plan (mp-jobs.js) */
 const ISO_FIELD={date:'วันที่',period:'ช่วงเวลา',jobType:'หัวข้องาน',jobTypeOther:'หัวข้องาน (อื่นๆ)',line:'สายงาน',planNo:'Plan No.',color:'สีของแผน',sale:'Sale',customer:'Customer',location:'Location',areaId:'พื้นที่ (Safety)',
   timeNote:'Time',detail:'Detail',request:'Request',remark:'หมายเหตุ',transport:'รถแผนก',gaPlate:'ทะเบียนรถ GA',needGA:'ขอรถ GA',selfDrive:'ขอรถไปเอง',gaGo:'เวลารถออก / รับรถ',gaBack:'เวลากลับ / คืนรถ',gaPattern:'รูปแบบรถ GA',gaUrgent:'งานด่วน (รถ GA)',gaCargo:'ของต้องขน',gaNote:'หมายเหตุถึง GA',carReason:'เหตุผลขอรถไปเอง',carNote:'รายละเอียด (รถ)',
@@ -128,7 +128,20 @@ function isoOld(c,id){
   if(c==='checks'){const n=(S.checks||[]).find(x=>x.id===id);if(n)return n;const l=L.checks.get(id);return l?Object.assign({id},l):null}
   if(c==='jobs'){const n=(S.jobs||[]).find(x=>x.id===id);if(n)return n;const l=L.jobs.get(id);return l?Object.assign({id},l):null}
   if(c==='std'){const n=(S.std||[]).find(x=>x.id===id);if(n)return n;const l=L.std.get(id);return l?Object.assign({id},l):null}
+  if(c==='lab'){const n=(S.lab||[]).find(x=>x.id===id);if(n)return n;const l=L.lab.get(id);return l?Object.assign({id},l):null}
   return null;
+}
+/* the Lab row of a meter (v4.84.0): one line a stage ticked / cleared, the receiving photos as a count, Cal person, Pass / Fail */
+const labIsoName=r=>{const j=typeof jbById==='function'&&r?jbById(r.jobId):null;const it=j?(j.items||[]).find(x=>x.id===r.itemId):null;return ['Lab',it?(it.jobNo||it.tag):r&&r.itemId,j?(j.planNo||j.jobNo):'',j?j.customer:''].filter(Boolean).join(' · ')};
+const LAB_ISO_SKIP=new Set(['jobId','itemId','calWhoAt','calWhoBy','resultAt','resultBy','recvPhAt','recvPhBy','movedAt','movedBy']);
+function labIsoLines(k,a,b){
+  const who=x=>x?String(x).split('@')[0]:'';const at=o=>{if(!o||!o.at)return '—';const d=new Date(o.at);return isNaN(d)?'—':`${thDate(ymd(d))} ${pad(d.getHours())}:${pad(d.getMinutes())}${o.by?' · '+who(o.by):''}`};
+  if(k==='steps'){const A=a||{},B=b||{};const st=typeof LAB_STAGES!=='undefined'?LAB_STAGES:[];
+    return st.filter(s=>isoKey(A[s.id])!==isoKey(B[s.id])).map(s=>[`ขั้น Lab · ${s.th}`,at(A[s.id]),at(B[s.id])])}
+  if(k==='recvPh'){const x=asArr(a).length,y=asArr(b).length;return [['รูปรับเครื่อง',x?`${x} รูป`:'—',y?`${y} รูป`:'—']]}
+  if(k==='calWho')return [['ผู้รับผิดชอบ Cal',a?staffName(a):'—',b?staffName(b):'—']];
+  if(k==='result'){const r=v=>v==='pass'?'PASS':v==='fail'?'FAIL':'—';return [['ผล Cal (Lab)',r(a),r(b)]]}
+  return [[k,isoText(k,a,b),isoText(k,b,a)]];
 }
 /* called by Store.set (partial=false) and Store.update (partial=true) before the write: returns the data with history added */
 function isoAudit(c,id,d,partial){
@@ -137,22 +150,25 @@ function isoAudit(c,id,d,partial){
   const keys=partial?Object.keys(d):[...new Set(Object.keys(d).concat(old?Object.keys(old):[]))];
   const ch=[];
   if(old)for(const k of keys){if(ISO_SKIP.has(k)||k.startsWith('_'))continue;const a=old[k],b=k in d?d[k]:(partial?a:undefined);
+    if(c==='lab'){if(!LAB_ISO_SKIP.has(k)&&isoKey(a)!==isoKey(b))ch.push(...labIsoLines(k,a,b));continue}
     if(isoKey(a)===isoKey(b))continue;
     if(ISO_LISTS.has(k)&&(isoObjList(a)||isoObjList(b))){ch.push(...isoListDiff(isoFieldName(k),a,b,0));continue}/* no line = only empty ↔ missing fields: nothing a person would see */
     ch.push([isoFieldName(k),isoText(k,a,b),isoText(k,b,a)])}
+  if(c==='lab'&&!old)Object.keys(d).forEach(k=>{if(!ISO_SKIP.has(k)&&!LAB_ISO_SKIP.has(k)&&!k.startsWith('_'))ch.push(...labIsoLines(k,undefined,d[k]))});
   if(ch.length>ISO_CH_MAX){const n=ch.length-(ISO_CH_MAX-1);ch.length=ISO_CH_MAX-1;ch.push(['…',`และอีก ${n} รายการ`,''])}
   const hist=asArr(old&&old.history);
   if(old&&!ch.length)return partial||'history' in d?d:Object.assign({},d,{history:hist});/* nothing a person would see changed */
-  const entry={at:new Date().toISOString(),by:isoWho(),a:old?'edit':'create',ch:old?ch:[]};
+  const entry={at:new Date().toISOString(),by:isoWho(),a:old?'edit':'create',ch:old||c==='lab'?ch:[]};
   return Object.assign({},d,{history:hist.concat(entry).slice(-ISO_HISTORY_MAX)});
 }
-const isoLabel=(c,r)=>!r?'':c==='ncr'?[r.ncrNo,r.planNo,r.customer].filter(Boolean).join(' · '):c==='jobs'?[r.jobNo,r.planNo,r.customer].filter(Boolean).join(' · '):c==='checks'?[r.no,r.planNo,r.title].filter(Boolean).join(' · '):c==='std'?['เครื่องมือมาตรฐาน',r.code,r.name].filter(Boolean).join(' · '):[r.planNo,typeof typeLabel==='function'?typeLabel(r):'',r.customer,r.date?fmtDay(r.date):''].filter(Boolean).join(' · ');
+const isoLabel=(c,r)=>!r?'':c==='ncr'?[r.ncrNo,r.planNo,r.customer].filter(Boolean).join(' · '):c==='jobs'?[r.jobNo,r.planNo,r.customer].filter(Boolean).join(' · '):c==='checks'?[r.no,r.planNo,r.title].filter(Boolean).join(' · '):c==='std'?['เครื่องมือมาตรฐาน',r.code,r.name].filter(Boolean).join(' · '):c==='lab'?labIsoName(r):[r.planNo,typeof typeLabel==='function'?typeLabel(r):'',r.customer,r.date?fmtDay(r.date):''].filter(Boolean).join(' · ');
 /* called by Store.del before a plan / NCR is deleted: the deletion and the record's last state stay in the audit log */
 async function isoDeleteLog(c,id){
   if(!ISO_COLLS.has(c))return;const old=isoOld(c,id);if(!old||old.sample)return;
   const snap=c==='ncr'?{ncrNo:old.ncrNo,date:old.date,planNo:old.planNo,customer:old.customer,issue:old.issue,state:old.state}
     :c==='checks'?{no:old.no,form:old.form,planNo:old.planNo||'',title:old.title||'',state:old.state,submittedAt:old.submittedAt||'',approvedAt:old.approvedAt||'',approvedBy:old.approvedBy||''}
     :c==='std'?{code:old.code||'',name:old.name||'',sn:old.sn||'',certNo:old.certNo||'',calDate:old.calDate||'',due:old.due||''}
+    :c==='lab'?{jobId:old.jobId||'',itemId:old.itemId||'',steps:Object.keys(old.steps||{}).join(', '),recvPh:asArr(old.recvPh).length,result:old.result||''}
     :c==='jobs'?{jobNo:old.jobNo,planNo:old.planNo||'',customer:old.customer||'',location:old.location||'',sale:old.sale||'',wantFrom:old.wantFrom||'',state:old.state,bookedAt:old.bookedAt,acceptedAt:old.acceptedAt||''}
     :{date:old.date,planNo:old.planNo||'',jobType:typeof typeLabel==='function'?typeLabel(old):old.jobType,customer:old.customer||'',location:old.location||'',status:old.status||'',team:asArr(old.staffIds).map(staffName).join(', '),reports:asArr(old.reports).length};
   await Store.set('audit',newId('a'),{at:new Date().toISOString(),by:isoWho(),coll:c,recId:String(id),a:'delete',label:isoLabel(c,old),snap,history:asArr(old.history).slice(-30)});
@@ -177,7 +193,7 @@ function isoSection(){
     return `<tr><td><b>${esc(r.name)}</b><span class="sub">${esc(r.where)}</span></td><td>${f('code',d.code,' maxlength="40" placeholder="เช่น FM-LAB-01" class="mono"')}</td><td>${f('rev',d.rev,' maxlength="10" placeholder="00" class="w-rev"')}</td>
       <td>${f('eff',d.eff,' type="date"')}</td><td>${f('keep',d.keep,' type="number" min="1" max="50" class="w-num"')}</td><td>${f('owner',d.owner,' maxlength="60"')}</td></tr>`}).join('');
   const del=isoDel==null?'<p class="hint">กำลังโหลด…</p>':isoDel.length?`<div class="scroll-x plain"><table class="mini"><thead><tr><th>เมื่อ</th><th>โดย</th><th>Record ที่ลบ</th></tr></thead><tbody>${isoDel.slice(0,30).map(a=>{const d=new Date(a.at);
-    return `<tr><td class="num">${esc(isNaN(d)?'':thDate(ymd(d))+' '+pad(d.getHours())+':'+pad(d.getMinutes()))}</td><td>${esc(String(a.by||'').split('@')[0])}</td><td>${esc(a.coll==='ncr'?'NCR':a.coll==='jobs'?'ใบรับคำร้องขอรับบริการสอบเทียบ':a.coll==='checks'?'Check Sheet':a.coll==='std'?'เครื่องมือมาตรฐาน':'แผนงาน')} · ${esc(a.label||a.recId)}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">ยังไม่มีการลบแผนงานหรือ NCR</p>';
+    return `<tr><td class="num">${esc(isNaN(d)?'':thDate(ymd(d))+' '+pad(d.getHours())+':'+pad(d.getMinutes()))}</td><td>${esc(String(a.by||'').split('@')[0])}</td><td>${esc(a.coll==='ncr'?'NCR':a.coll==='jobs'?'ใบรับคำร้องขอรับบริการสอบเทียบ':a.coll==='checks'?'Check Sheet':a.coll==='std'?'เครื่องมือมาตรฐาน':a.coll==='lab'?'Lab':'แผนงาน')} · ${esc(a.label||a.recId)}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">ยังไม่มีการลบแผนงานหรือ NCR</p>';
   const years=Array.from({length:6},(_,i)=>y-i);
   return {id:'iso',title:'ISO 9001 · Record',sub:'เลขที่เอกสาร · ระยะเวลาจัดเก็บ',count:ISO_RECS.length,
     desc:'ทะเบียน Record ตาม ISO 9001 (ข้อ 7.5 เอกสารที่เป็นลายลักษณ์อักษร) · เลขที่เอกสาร Rev. และวันที่มีผล พิมพ์บนหัวรายงานทุกฉบับ (Print / PDF / Excel) พร้อมเลขหน้า · ทุกแผนงานและ NCR เก็บประวัติการแก้ไขว่าใครแก้อะไรเมื่อไร และบันทึกการลบไว้',
@@ -224,9 +240,10 @@ async function isoArchive(btn){
     const hist=[];plans.forEach(t=>asArr(t.history).forEach(e=>{const base=['แผนงาน',[t.planNo,typeLabel(t),t.date].filter(Boolean).join(' · '),when(e.at),who(e.by),e.a==='create'?'สร้าง':'แก้ไข'];
       if((e.ch||[]).length)e.ch.forEach(([f,a,b])=>hist.push(base.concat([f,a,b])));else hist.push(base.concat(['','','']))}));
     ncr.forEach(n=>asArr(n.history).forEach(e=>{const base=['NCR',n.ncrNo||'',when(e.at),who(e.by),e.a==='create'?'สร้าง':'แก้ไข'];if((e.ch||[]).length)e.ch.forEach(([f,a,b])=>hist.push(base.concat([f,a,b])));else hist.push(base.concat(['','','']))}));
+    (S.lab||[]).forEach(r=>asArr(r.history).forEach(e=>{if(!inR(e.at))return;const base=['Lab',labIsoName(r),when(e.at),who(e.by),e.a==='create'?'สร้าง':'แก้ไข'];if((e.ch||[]).length)e.ch.forEach(([f,a,b])=>hist.push(base.concat([f,a,b])));else hist.push(base.concat(['','','']))}));/* v4.84.0 */
     add('ประวัติการแก้ไข','audit','ประวัติการแก้ไข (Audit trail)',['ชนิด','Record','เมื่อ','โดย','การกระทำ','ช่อง','จาก','เป็น'],hist.sort((a,b)=>String(a[2]).localeCompare(String(b[2]))),[9,36,16,16,9,22,30,30]);
     add('การลบ','audit','การลบ Record',['เมื่อ','โดย','ชนิด','Record','ข้อมูลล่าสุดก่อนลบ'],audit.filter(a=>a.a==='delete'&&inR(a.at)).sort((a,b)=>String(a.at).localeCompare(String(b.at)))
-      .map(a=>[when(a.at),who(a.by),a.coll==='ncr'?'NCR':a.coll==='jobs'?'ใบรับคำร้องขอรับบริการสอบเทียบ':a.coll==='checks'?'Check Sheet':a.coll==='std'?'เครื่องมือมาตรฐาน':'แผนงาน',a.label||a.recId,JSON.stringify(a.snap||{})]),[16,16,9,40,60]);
+      .map(a=>[when(a.at),who(a.by),a.coll==='ncr'?'NCR':a.coll==='jobs'?'ใบรับคำร้องขอรับบริการสอบเทียบ':a.coll==='checks'?'Check Sheet':a.coll==='std'?'เครื่องมือมาตรฐาน':a.coll==='lab'?'Lab':'แผนงาน',a.label||a.recId,JSON.stringify(a.snap||{})]),[16,16,9,40,60]);
     await saveFile(`BU1-ISO-Records_${label}.xlsx`,X.write(wb,{type:'array',bookType:'xlsx'}),`ส่งออก Record ${m?TH_MON_FULL[m-1]+' ':''}${y+543} แล้ว · ${plans.length} แผน · NCR ${ncr.length}`);
   }catch(err){toast('ส่งออกไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่')}
   finally{btn.disabled=false;btn.textContent=old}

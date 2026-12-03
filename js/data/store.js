@@ -11,7 +11,7 @@ const docRows=s=>s.docs.map(d=>normTask(Object.assign({id:d.id},d.data())));
 function localPublish(){
   S.staff=rows(L.staff);S.resources=rows(L.resources);S.projects=rows(L.projects);S.ncr=rows(L.ncr);S.ncrReady=true;S.jobs=rows(L.jobs).map(contactOne);S.jobsReady=true;S.checks=rows(L.checks).map(csNorm)/* older Service Reports still "submitted" read as done (checksheets.js) */;S.checksReady=true;S.lab=rows(L.lab);S.labReady=true;S.std=rows(L.std);S.stdReady=true;
   const {from,to}=weekRange();S.tasks=rows(L.tasks).filter(t=>t.date>=from&&t.date<=to);
-  if(S.mpKey){const [tb,m]=S.mpKey.split('|');S.mpRows=rows(L[MP_ENT[tb]]).filter(r=>r.month===m)}/* Master Plan of the open tab and month */
+  if(S.mpKey){const m=S.mpKey.split('|')[1];S.mpRows=mpMerge(rows(L.mpfm).filter(r=>r.month===m),rows(L.mpins).filter(r=>r.month===m))}/* Master Plan of the open month: one sheet + the old Instrument rows (v4.83.0) */
   S.cfg=Object.assign({},L.config.get('main')||{});S.tasksReady=true;S.projReady=true;invalidate();render();
 }
 function afterWrite(c){if(c==='tasks'&&!S.bulk){invalidate();render()}}

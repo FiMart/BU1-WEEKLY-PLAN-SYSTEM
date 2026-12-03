@@ -14,8 +14,8 @@ const PAGES={
   gareq:['จัดรถรายวัน','คำขอรถส่วนกลาง GA ของวันที่เลือก เรียงตามเวลารถออก · คัดลอกส่ง LINE · พิมพ์ใบจ่ายรถ · จัดรถในแอป GA Fleet'],
   gasum:['สรุปการใช้รถ','คำขอรถ GA ของสัปดาห์ / เดือน · รถแต่ละทะเบียน คนขับ รูปแบบ ปลายทาง และรายวัน'],
   mrep:['รายงานแผนตอนเช้า','ใครรายงานแผนของวันแล้ว ใครช้า ใครไม่รายงาน ใครไม่เข้าประชุมเช้า แยกตามทีม · สรุปรายเดือนรายคน / รายทีมสำหรับประเมินวินัย (เห็นเฉพาะผู้ดูแลระบบและผู้วางแผน)'],
-  mplan:['Master Plan','แผนรายเดือน Flow Meter และ Instrument (สลับที่แท็บ) · ใบรับคำร้องที่ Sale ส่งเข้ามาเองตาม PN · กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
-  mplanins:['Master Plan','แผนรายเดือน Flow Meter และ Instrument (สลับที่แท็บ) · ใบรับคำร้องที่ Sale ส่งเข้ามาเองตาม PN · กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
+  mplan:['Master Plan','แผนรายเดือน Flow Meter และ Instrument ในตารางเดียว · ใบรับคำร้องที่ Sale ส่งเข้ามาเองตาม PN · กรอกและแก้ที่นี่ · นำเข้า / ส่งออก Excel และ PDF'],
+  mplanins:['Master Plan','แผนรายเดือน Flow Meter และ Instrument ในตารางเดียว'],
   wsheet:['Weekly Cal / Ins','เครื่อง Flow Meter / Instrument ของสัปดาห์ จากแผนงาน + Master Plan (ใบรับคำร้อง) · กรองได้ · แก้ JOB No. / Location Cal / Lab / ผล ในตารางได้ทันที · เปลี่ยนสัปดาห์ที่แถบด้านบน'],
   people:['สรุปรายคนรายวัน','ช่วงเวลาของงานแรกและงานสุดท้าย จำนวนงาน และใครว่างในแต่ละวัน ติ๊กชื่อเพื่อลงแผนให้หลายคนพร้อมกัน'],
   projects:['แผนกำลังคนโปรเจกต์ยาว','ใส่ชื่องาน จำนวนคน และช่วงวันที่ ระบบรวมจำนวนคนที่ต้องใช้ต่อวันทั้งเดือน แล้วเทียบกับคนที่มี'],
@@ -29,7 +29,9 @@ const VIEW_FN=()=>({plan:renderPlan,my:renderMy,jobs:renderJobs,checks:renderChe
 function render(){
   /* GA level (user, 30 Oct 2026; redone 2 Nov 2026): only GA_VIEWS, first page จัดรถรายวัน (js/features/ga-requests.js) */
   {const ga=typeof isGA==='function'&&isGA();document.body.classList.toggle('role-ga',ga);if(ga){gqPfOnce();if(!GA_VIEWS.has(S.view))S.view='gareq'}else if(S.level&&GA_ONLY.has(S.view)){S.view='plan';rememberView('plan')}}/* จัดรถรายวัน / สรุปการใช้รถ are GA's pages only */
-  const sv=S.view==='mplanins'?'mplan':S.view;/* one Master Plan menu for both tabs (v4.65.0) */
+  /* one Master Plan page for both kinds (v4.83.0): the older Instrument page id (links, notices, a remembered view) opens it filtered to Instrument */
+  if(S.view==='mplanins'){S.view='mplan';if(typeof rememberView==='function')rememberView('mplan')}
+  const sv=S.view;
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===sv)));
   document.body.dataset.page=S.view;document.body.classList.toggle('is-planner',typeof isPlanner==='function'&&isPlanner());/* รายงานแผนตอนเช้า: menu for admin / Planner only *//* page-specific phone layout (css/compact.css, "Weekly Plan on phones") */
   {const mb=document.querySelector('.bn-more');if(mb)mb.classList.toggle('on',!!document.querySelector(`#bnSheet [data-view="${sv}"]`))}
@@ -60,7 +62,7 @@ function render(){
   if(typeof mpInBadge==='function')mpInBadge();/* Master Plan: ใบรับคำร้องเข้ามาใหม่ waiting for รับทราบ (js/features/mp-jobs.js) */
   if(typeof labBadge==='function')labBadge();/* Lab: Report เลยกำหนด + เครื่องมือมาตรฐานหมดอายุ (js/features/lab.js) */
   if(typeof gqBadge==='function')gqBadge();/* GA: requests still waiting for a car today / tomorrow */
-  if(S.view==='mplan'||S.view==='mplanins')fillMp();else if(S.mpKey)mpStop();/* the Master Plan month is read live only while it is open */
+  if(S.view==='mplan')fillMp();else if(S.mpKey)mpStop();/* the Master Plan month is read live only while it is open */
   {const b=$('#ncrBadge');if(b){const n=S.ncr.filter(x=>x.state!=='closed').length;b.hidden=!n;b.textContent=n}}
   ntfBadges();ntfSoon();/* การแจ้งเตือน: look again shortly after the data changed (js/features/notify.js) */
   {const on=main.querySelector('.pd-strip.scroll .pd-day.on');if(on){const p=on.parentElement;p.scrollLeft=on.offsetLeft-(p.clientWidth-on.offsetWidth)/2}}

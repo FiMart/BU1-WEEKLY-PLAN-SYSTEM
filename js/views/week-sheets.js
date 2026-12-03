@@ -20,7 +20,7 @@ const wsTab=()=>S.ws.tab||(S.line==='ins'?'ins':'fm');
 const WS_LOC=[['lab','In-Lab'],['onsite','On-site'],['mobile','Mobile']];
 const wsLocTh=v=>(WS_LOC.find(x=>x[0]===v)||[])[1]||'';
 /* a request with one service ticked gives the meter's Location Cal; several ticked = picked per meter (v4.67.1) */
-const wsLocOfSvc=s=>{if(s==='cal')return 'lab';if(s==='site')return 'onsite';const l=typeof jbSvcList==='function'?jbSvcList(s):[s];
+const wsLocOfSvc=s=>{if(s==='cal')return 'lab';if(s==='site')return 'onsite';if(s==='both')return '';/* Cal + ไปหน้างาน = picked per meter */const l=typeof jbSvcList==='function'?jbSvcList(s):[s];
   return l.length!==1?'':l[0]==='inhouse'?'lab':l[0]};
 const wsPn=v=>String(v||'').trim().toUpperCase();
 const wsJob=(pn,jobId)=>{pn=wsPn(pn);return (pn&&S.jobs.find(j=>j.state!=='cancelled'&&wsPn(j.planNo)===pn))||(jobId&&typeof jbById==='function'?jbById(jobId):null)||null};
@@ -43,8 +43,8 @@ function wsRows(tab){
     have.add(pn+'|'+mdKey(r.x.tag));
     out.push(Object.assign(base(r.t,r.x,pn,job,item),{src:'plan',t:r.t,x:r.x,date:r.t.date,tag:r.x.tag,plant:r.x.plant,type:r.x.type,range:r.x.range,remove:r.x.remove,cal:r.x.cal,install:r.x.install,bu:r.x.bu,
       lab:r.x.lab,plan:r.x.plan,actual:r.x.actual,remark:r.x.remark,contact:contactName(contactOf(r.t))}))});
-  const mp=mpRangeRows(MP_ENT[tab],a,b);
-  (mp||[]).forEach(m=>{const pn=wsPn(m.reqNo);if(!String(m.tag||'').trim()||have.has(pn+'|'+mdKey(m.tag)))return;
+  const mp=mpRangeAll(a,b);/* v4.83.0: one Master Plan — this tab's kind of row (an older Instrument row from mpins too) */
+  (mp||[]).filter(m=>mpKind(m)===tab).forEach(m=>{const pn=wsPn(m.reqNo);if(!String(m.tag||'').trim()||have.has(pn+'|'+mdKey(m.tag)))return;
     const job=wsJob(pn);const item=wsItem(job,m.tag,tab);const cells=wsCells(m);
     const date=cells.length?cells[0].k:(tab==='ins'&&item&&/^\d{4}-\d{2}-\d{2}$/.test(item.cal||'')?item.cal:job&&job.wantFrom)||'';
     if(!wsIn(date))return;have.add(pn+'|'+mdKey(m.tag));
@@ -53,7 +53,7 @@ function wsRows(tab){
       cust:m.cust||(job&&job.customer)||'',sale:m.sale||(job&&job.sale)||'',tag:m.tag,type:m.type||(item&&item.type)||'',range:m.range||(item&&item.range)||''};
     if(tab==='fm')Object.assign(r,{size:m.size||(item&&item.size)||'',fluid:'',points:(item&&item.points)||'',round:(item&&item.round)||'',lab:m.lab||(item&&item.lab)||'',status:m.status||'add',result:m.result||'',detail:m.remark||''});
     else Object.assign(r,{plant:m.plant||'',remove:m.remove||'',cal:m.cal||'',install:m.install||'',bu:m.bu||'',lab:m.lab||(item&&item.lab)||'',
-      plan:m.booking||String(Object.values(m.days||{}).reduce((s,v)=>s+(parseFloat(v)||0),0)||''),actual:m.actual||'',remark:m.remark||'',contact:m.contact||''});
+      plan:m.booking||String(Object.values(m.days||{}).reduce((s,v)=>s+mpInsCal(v),0)||''),/* older counts + C / W codes (v4.83.0) */actual:m.actual||'',remark:m.remark||'',contact:m.contact||''});
     out.push(r)});
   out.sort((x,y)=>String(x.date).localeCompare(String(y.date))||(x.src===y.src?0:x.src==='plan'?-1:1));
   out.forEach((r,i)=>{r.no=i+1});
@@ -114,7 +114,7 @@ function wsTableHtml(rows,tab){
 /* the cells every view draws (table + cards, v4.73.0): selects / inputs keep data-wse = "plan|task|item|field" or "mp|ent|row|field" */
 function wsKit(tab){
   const ed=S.canWrite;const fm=tab==='fm';
-  const key=r=>r.src==='plan'?`plan|${r.t.id}|${r.x.id}`:`mp|${MP_ENT[tab]}|${r.m.id}`;
+  const key=r=>r.src==='plan'?`plan|${r.t.id}|${r.x.id}`:`mp|${mpRowEnt(r.m)}|${r.m.id}`;
   const sel=(r,f,html,lbl)=>ed?`<select class="cal-sel" data-wse="${esc(key(r))}|${f}" aria-label="${lbl} ของ ${esc(r.tag||'แถว '+r.no)}">${html}</select>`:'';
   const inp=(r,f,v,lbl,ph,cls)=>ed?`<input class="ws-in${cls?' '+cls:''}" data-wse="${esc(key(r))}|${f}" value="${esc(v||'')}" maxlength="${f==='jobNo'?24:120}" placeholder="${esc(ph||'')}" aria-label="${lbl} ของ ${esc(r.tag||'แถว '+r.no)}" autocomplete="off">`:esc(v||'–');
   const src=r=>r.src==='plan'?`<button type="button" class="ws-src plan" data-edit="${esc(r.t.id)}" title="เปิดแผนงาน">แผนงาน</button>`
@@ -243,7 +243,7 @@ async function wsJobNo(el,v){
   el.disabled=true;const now=new Date().toISOString();const done=new Set();
   try{
     /* this row first, then every other place of the meter (request · Master Plan of every month · plans of the PN): jobNoLink (mp-jobs.js) */
-    const ent=MP_ENT[tab];
+    const ent=r.src==='mp'?mpRowEnt(r.m):'mpfm';
     if(r.src==='mp'){if(wsPn(r.m.jobNo)!==v){await Store.update(ent,r.m.id,{jobNo:v,updatedAt:now,updatedBy:S.me||null});wsMpPatch(r.m.id,{jobNo:v});mpInvalidate();done.add('Master Plan')}}
     else{const t=findTask(r.t.id);const k=tab==='fm'?'calItems':'insItems';
       const list=(tab==='fm'?calOf(t):insOf(t)).map(x=>x.id===r.x.id?Object.assign({},x,{jobNo:v}):x);
