@@ -105,9 +105,6 @@ table.list.sf-table{min-width:560px}/* .list is 1040px for the full-width lists;
 .sf-cert>div:first-child{display:grid;gap:2px}
 .sf-cert span,.sf-cert small{font-size:12px;color:var(--muted)}
 .sf-cert small.ok{color:var(--good-ink)}
-.sf-photos{display:flex;flex-wrap:wrap;gap:10px}
-.sf-photos a{display:grid;gap:4px;text-decoration:none;color:var(--muted);font-size:10.5px}
-.sf-photos img{width:110px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .sf-nophoto{width:110px;height:78px;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;font-size:11px;color:var(--muted)}
 .sf-status{display:grid;gap:10px}
 .sf-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;counter-reset:st}
@@ -163,3 +160,335 @@ table.list.sf-table{min-width:560px}/* .list is 1040px for the full-width lists;
 .sf-back .panel{align-content:start}
 .sf-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
 .sf-actions .grow{flex:1}
+
+/* ================= Safety Training redesign (v4.86.0): prefix .sfr- · reuses .jbl-* (css/jobs.css), .mpr-tabs (css/master-plan.css), .lb-n (css/lab.css) ================= */
+.sfr{display:grid;gap:14px;min-width:0}
+.sfr-bar{gap:12px}
+.sfr-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.sfr-top .grow{flex:1}
+.sfr-tabs{--lc:var(--accent);flex-wrap:wrap;max-width:100%}
+.sfr-n{margin-left:2px}.sfr-n.warn{background:var(--warn)}
+.sfr-head{display:grid;gap:10px;min-width:0}
+.sfr-head:empty{display:none}
+.jbl-st.sfr-st[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 11%,var(--surface));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent)}
+.sfr-st.warnt b{color:var(--warn-ink)}.sfr-st.alert b{color:var(--crit-ink)}
+.sfr-st small{color:var(--muted)!important;font-weight:600!important}
+.sfr-st.alert small{color:var(--crit-ink)!important}
+.sfr-st.s-ok b{color:var(--good-ink)}
+.sfr-body{display:grid;gap:14px;min-width:0}
+.sfr-body>.banner{margin:0}
+.sfr-flash{animation:sfrFlash 1.2s ease-out}
+@keyframes sfrFlash{0%{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 55%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+/* attention boxes */
+.sfr-allok{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:12px 16px;border:1px solid color-mix(in srgb,var(--good) 40%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--good) 8%,var(--surface));font-size:13px}
+.sfr-allok b{color:var(--good-ink)}.sfr-allok span{color:var(--ink-2)}
+.sfr-att{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px;align-items:start}
+.sfr-box{display:grid;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0;scroll-margin-top:80px}
+.sfr-box>header{display:flex;gap:10px;align-items:flex-start}
+.sfr-box h3{margin:0;font-size:15.5px;font-weight:700}
+.sfr-box header p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.sfr-bi{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:800;font-size:15px;color:#fff;background:var(--warn-ink)}
+.sfr-bi.is-bad{background:var(--crit-ink)}
+.sfr-bi.is-ok{background:var(--good-ink)}
+.sfr-gl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sfr-g{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface-2);min-width:0}
+.sfr-gh{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.sfr-gh>div{flex:1 1 200px;display:grid;min-width:0}
+.sfr-gh>div b{font-size:13.5px}
+.sfr-gh>div span{font-size:12px;color:var(--muted)}
+.sfr-gh em{font-style:normal;font-weight:700}
+.sfr-gh .btn{flex:none}
+.sfr-chips{display:flex;flex-wrap:wrap;gap:6px}
+.sfr-chip{--c:var(--muted);display:inline-flex;align-items:baseline;gap:6px;max-width:100%;padding:3px 10px;border:1px solid color-mix(in srgb,var(--c) 40%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--c) 9%,var(--surface));color:var(--ink);font:600 12px var(--f-body);cursor:pointer}
+.sfr-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-chip small{font-weight:700;color:var(--c);white-space:nowrap}
+.sfr-chip:hover{border-color:var(--c)}
+.sfr-chip.is-unk{cursor:default;border-style:dashed;color:var(--muted)}
+.sfr-more{justify-self:start;font-size:12.5px}
+.sfr-pl{flex:1 1 260px;display:flex;align-items:center;gap:12px;min-width:0;padding:0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sfr-pl:hover .sfr-pt b{color:var(--accent)}
+.sfr-pd{flex:none;display:grid;justify-items:center;min-width:64px;padding:4px 8px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
+.sfr-pd b{font-size:13px}.sfr-pd small{font-size:11px;color:var(--muted)}
+.sfr-pt{display:grid;min-width:0}
+.sfr-pt b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-pt small{font-size:12px;color:var(--muted)}
+/* the area */
+.sfr-area{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px;border:1px solid var(--line);border-radius:16px;background:var(--surface);min-width:0;scroll-margin-top:80px}
+.sfr-ahd{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.sfr-ap{position:relative;flex:0 1 380px;min-width:0}
+.sfr-apb{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sfr-apb small{grid-column:1;font-size:11.5px;color:var(--muted)}
+.sfr-apb b{grid-column:1;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-apb svg{grid-column:2;grid-row:1/3;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;transition:transform .15s}
+.sfr-ap.open .sfr-apb{border-color:var(--accent)}
+.sfr-ap.open .sfr-apb svg{transform:rotate(180deg)}
+.sfr-app{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:min(440px,calc(100vw - 32px));display:grid;gap:8px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 14px 34px rgba(11,27,51,.22)}
+.sfr-app[hidden]{display:none}
+.sfr-al{display:grid;gap:2px;max-height:min(420px,55vh);overflow:auto}
+.sfr-ai{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sfr-ai[hidden]{display:none}
+.sfr-ai.sub{padding-left:26px}
+.sfr-ai>span{display:grid;flex:1;min-width:0;line-height:1.35}
+.sfr-ai b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-ai.sub b{font-weight:500}
+.sfr-ai small{font-size:11.5px;color:var(--muted)}
+.sfr-ai em{font:600 12px/1.6 var(--f-mono);font-style:normal;padding:0 8px;border-radius:999px;color:var(--good-ink);background:color-mix(in srgb,var(--good) 12%,transparent)}
+.sfr-ai em.part{color:var(--warn-ink);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.sfr-ai em.none{color:var(--muted);background:var(--surface-2)}
+.sfr-ai:hover{background:var(--surface-2)}
+.sfr-ai.on{background:color-mix(in srgb,var(--accent) 12%,var(--surface));box-shadow:inset 3px 0 0 var(--accent)}
+.sfr-qa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 300px;min-width:0}
+.sfr-qa>span{font-size:12px;color:var(--muted)}
+.sfr-qc{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font:600 12px var(--f-body);cursor:pointer}
+.sfr-qc b{font:700 11px var(--f-mono);color:var(--accent)}
+.sfr-qc.on{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.sfr-hero{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px 28px;padding:14px 16px;border-radius:14px;background:var(--surface-2)}
+.sfr-ht{flex:1 1 320px;min-width:0}
+.sfr-ht small{font-size:12px;color:var(--muted)}
+.sfr-ht h2{margin:2px 0 4px;font:700 22px/1.25 var(--f-disp)}
+.sfr-ht p{margin:0;font-size:13.5px;color:var(--ink-2)}
+.sfr-hn{display:grid;gap:4px;justify-items:end;min-width:230px;text-align:right}
+.sfr-hn>span{font-size:12.5px;color:var(--muted)}
+.sfr-hn>b{font:700 30px/1.1 var(--f-mono)}
+.sfr-hn>b small{font:500 13px var(--f-body);color:var(--muted)}
+.sfr-hn .sf-bar{width:100%;margin:2px 0 4px}
+.sfr-ftools{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.sfr-ftools .sfr-kpis{flex:3 1 560px;min-width:0}
+.sfr-ftools .jbl-q{flex:1 1 240px}
+.sfr-kpis .jbl-st{flex:1 0 104px;padding:8px 12px}
+.sfr-kpis .jbl-st b{font-size:19px}
+.sfr-meta{margin:0}
+.sfr-pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.sfr-pc{--c:var(--muted);display:grid;gap:8px;align-content:start;min-width:0;padding:12px 14px;border:1px solid var(--line);border-top:3px solid var(--c);border-radius:14px;background:var(--surface);cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
+.sfr-pc:hover{box-shadow:0 6px 16px rgba(11,27,51,.11);transform:translateY(-1px)}
+.sfr-pc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sfr-pc header{display:flex;align-items:center;gap:9px;min-width:0}
+.sfr-pc header>div{display:grid;flex:1;min-width:0;line-height:1.3}
+.sfr-pc header b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-pc header small{font-size:11.5px;color:var(--muted)}
+.sfr-pe{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;font-size:12px;color:var(--muted)}
+.sfr-pe b{font-size:13.5px;color:var(--ink)}
+.sfr-pe small{font-weight:700;color:var(--c)}
+.sfr-life{height:5px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.sfr-life i{display:block;height:100%;border-radius:999px;background:var(--c)}
+.sfr-pc footer{display:flex}
+.sfr-pc footer .btn{flex:1}
+.sfr-pc.k-bad{background:color-mix(in srgb,var(--crit) 4%,var(--surface))}
+/* requests */
+.sfr-rq{gap:9px}
+.sfr-tp{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface-2);font-size:11.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.sfr-road{margin-top:2px}
+.sfr-rqoff{margin:0;padding:6px 10px;border:1px dashed var(--line);border-radius:10px;font-size:12px;color:var(--muted)}
+.sfr-rqby{margin:0;font-size:11.5px;color:var(--muted)}
+.sfr-rq.st-cancelled{opacity:.62}
+.sfr-rqst{display:grid;gap:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2)}
+.sfr-rqst>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* documents */
+.sfr-sel{min-height:40px;flex:0 1 240px}
+.sfr-dg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:12px;align-items:start}
+.sfr-dc{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0}
+.sfr-dc header{display:flex;align-items:center;gap:9px}
+.sfr-dc header>div{display:grid;flex:1;min-width:0}
+.sfr-dc header b{font-size:13.5px}.sfr-dc header small{font-size:11.5px;color:var(--muted)}
+.sfr-dc ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.sfr-dc li{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:10px;background:var(--surface-2);min-width:0}
+.sfr-dc li>div{display:grid;flex:1;min-width:0}
+.sfr-dc li b{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-dc li small{font-size:11px;color:var(--muted)}
+.sfr-dc li small .k-bad{color:var(--crit-ink);font-weight:700}.sfr-dc li small .k-warn{color:var(--warn-ink);font-weight:700}
+.sfr-dc li .btn{flex:none}
+.sfr-fi{flex:none;width:26px;height:30px;border-radius:5px;border:1.5px solid var(--line);background:var(--surface);position:relative}
+.sfr-fi::after{content:"";position:absolute;left:5px;right:5px;top:9px;height:2px;background:var(--line);box-shadow:0 5px 0 var(--line),0 10px 0 var(--line)}
+.sfr-fi.ph{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.sfr-fi.ph::after{left:5px;right:5px;top:8px;height:10px;border-radius:2px;background:color-mix(in srgb,var(--accent) 30%,transparent);box-shadow:none}
+.sfr-lock{flex:none;font-size:11.5px;color:var(--muted);white-space:nowrap}
+/* staff link */
+.sfr-lkh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.sfr-lkh>div:first-child{display:grid;gap:3px;flex:1 1 360px;min-width:0}
+.sfr-lkh>div:first-child b{font-size:15px}
+.sfr-lkh>div:first-child span{font-size:12.5px;color:var(--ink-2)}
+.sfr-tbl{padding:0;overflow:hidden}
+.sfr-tbl table.list.sf-table{min-width:640px}
+/* forms (ขออบรม dialog, บันทึกย้อนหลัง) */
+.sfr-form{display:grid;gap:12px}
+.sfr-fs{display:grid;align-content:start;gap:10px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0}
+.sfr-fs>header{display:flex;gap:10px;align-items:flex-start}
+.sfr-fn{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font:700 12.5px var(--f-mono);color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.sfr-fs.done .sfr-fn{color:#fff;background:var(--good-ink)}
+.sfr-fs h3{margin:0;font-size:14.5px;font-weight:700}
+.sfr-fs h3 small{font-weight:500;color:var(--muted)}
+.sfr-fs header p{margin:1px 0 0;font-size:12px;color:var(--muted)}
+.sfr-fb{display:grid;gap:10px;min-width:0}
+.sfr-fb>.field{margin:0}
+/* option cards (ประเภทใบรับรอง / พื้นที่ที่ได้บัตร) — the input is .sr-only, .sfr-ck draws the mark (v4.86.1) */
+.sfr-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px}
+.sfr-opts .sfr-opt{position:relative;display:flex;align-items:center;gap:12px;min-width:0;min-height:56px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.sfr-opts .sfr-opt:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+.sfr-ck{flex:none;display:grid;place-items:center;width:20px;height:20px;border:2px solid color-mix(in srgb,var(--ink) 30%,var(--line));border-radius:50%;background:var(--surface);transition:border-color .15s,background .15s}
+.sfr-ck.box{border-radius:6px}
+.sfr-ck::after{content:"";width:5px;height:9px;margin-top:-2px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) scale(0);transition:transform .15s}
+.sfr-opts .sfr-opt>span{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:3px 8px;min-width:0;line-height:1.35}
+.sfr-opts .sfr-opt b{font-size:14px;font-weight:700;color:var(--ink)}
+.sfr-opts .sfr-opt small{padding:1px 9px;border-radius:999px;background:var(--surface-2);font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap}
+.sfr-opts .sfr-opt:has(input:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--surface));box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent)}
+.sfr-opt input:checked+.sfr-ck{border-color:var(--accent);background:var(--accent)}
+.sfr-opt input:checked+.sfr-ck::after{transform:rotate(45deg) scale(1)}
+.sfr-opts .sfr-opt:has(input:checked) small{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.sfr-opt input:focus-visible+.sfr-ck{outline:2px solid var(--accent);outline-offset:3px}
+/* ประเภทคำขอ = full-width segments */
+.sfr-fb .sfr-seg{display:flex;justify-self:stretch}
+.sfr-fb .sfr-seg label{flex:1 1 0;min-width:0}
+.sfr-fb .sfr-seg span{justify-content:center;width:100%;padding:8px 10px;text-align:center}
+/* วันที่ส่งอบรม + รอบ on one row, the other two dates share the next */
+.sfr-rf .rf-d .sf-grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sfr-rf .rf-d .sf-grid2>.field:first-child{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.sfr-rf .rf-d .sf-grid2>.field:first-child>.lbl{flex:1 1 100%}
+.sfr-rf .rf-d .sf-grid2>.field:first-child>input{flex:1 1 180px;width:auto;min-width:0}
+.sfr-rf .rf-d .sf-grid2>.field:first-child>.seg{flex:0 0 auto}
+@media (max-width:420px){.sfr-rf .rf-d .sf-grid2{grid-template-columns:1fr}}
+/* ขออบรม: wide dialog, two balanced columns when there is room (v4.86.1) */
+.sf-dlg.wide.rf{width:min(1240px,calc(100vw - 32px))}
+#sfDlg.rf .dlg-body{container-type:inline-size}
+@container (min-width:900px){
+  .sfr-rf{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"a p" "d p" "x x" "n n";align-items:stretch}
+  .sfr-rf>.rf-a{grid-area:a}.sfr-rf>.rf-p{grid-area:p}.sfr-rf>.rf-d{grid-area:d}.sfr-rf>.rf-x{grid-area:x}.sfr-rf>.rf-n{grid-area:n}
+  .sfr-rf>.form-err,.sfr-rf>.hint{grid-column:1/-1}
+  /* the people list fills its column (contain:size keeps it from making the rows taller) */
+  .sfr-rf>.rf-p{display:flex;flex-direction:column}
+  .sfr-rf>.rf-p>.sfr-fb{flex:1;display:flex;flex-direction:column}
+  .sfr-rf>.rf-p>.sfr-fb>*{flex:none}
+  .sfr-rf>.rf-p .sfr-pick{flex:1 1 auto;max-height:none;min-height:260px;contain:size}
+  .sfr-rf .rf-x .sfr-fb{grid-template-columns:repeat(auto-fill,minmax(400px,1fr));align-items:start}
+  .sfr-rf .rf-x .sfr-fb>.hint{grid-column:1/-1}
+  .sfr-rf .rf-x .sf-doc{min-width:0}
+}
+/* บันทึกย้อนหลัง: the people list fills its column too */
+@media (min-width:1200px){
+  .sfr-bl>.sfr-fs:first-child{display:flex;flex-direction:column}
+  .sfr-bl>.sfr-fs:first-child>.sfr-fb{flex:1;display:flex;flex-direction:column}
+  .sfr-bl>.sfr-fs:first-child>.sfr-fb>*{flex:none}
+  .sfr-bl>.sfr-fs:first-child .sfr-pick{flex:1 1 auto;max-height:none;min-height:240px;contain:size}
+}
+@container (min-width:900px) and (max-width:1060px){.sfr-rf .rf-d .sfr-c3{grid-template-columns:1fr 1fr}.sfr-rf .rf-d .sfr-c3>:last-child{grid-column:1/-1}}
+.sfr-ptools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.sfr-ptools .jbl-q{flex:1 1 240px}
+.sfr-pick{max-height:300px}
+.sfr-pick .sf-pill{flex:none}
+.sfr-c3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px}
+.sf-doc.ok{border-color:color-mix(in srgb,var(--good) 40%,var(--line))}
+.sfr-miss{font-size:12.5px;color:var(--warn-ink);font-weight:600}
+.sfr-done{display:grid;justify-items:center;gap:8px;padding:28px 16px;text-align:center}
+.sfr-doneic{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--good-ink);color:#fff;font-size:22px;font-weight:800}
+.sfr-blh{margin:0}
+.sfr-chk{display:flex;align-items:center;gap:8px;font-size:13px}
+.sfr-bar2{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:14px;background:color-mix(in srgb,var(--accent) 6%,var(--surface));box-shadow:0 -6px 16px rgba(11,27,51,.08)}
+.sfr-bar2 .grow{flex:1}
+#sfDlg .dlg-foot .sfr-miss{flex:1 1 200px;min-width:0}
+@media (min-width:1200px){.sfr-bl{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}.sfr-bl>.sfr-fs:nth-child(3),.sfr-bl>.form-err,.sfr-bl>.sfr-bar2{grid-column:1/-1}}
+@media (max-width:760px){
+  .sfr-top{flex-wrap:nowrap}
+  .sfr-top .grow{display:none}
+  .sfr-tabs{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .sfr-tabs .mpr-tab{padding:7px 10px}
+  .sfr-tabs .mpr-tab span{font-size:12.5px}
+  .sfr-top>.btn{flex:none}
+  .sfr-area,.sfr-box{padding:12px}
+  .sfr-ap{flex:1 1 100%}
+  .sfr-hero{padding:12px}
+  .sfr-hn{justify-items:start;text-align:left;min-width:0;width:100%}
+  .sfr-ht h2{font-size:19px}
+  .sfr-ftools .sfr-kpis{flex-wrap:nowrap}
+  .sfr-pg{grid-template-columns:1fr}
+  .sfr-c3{grid-template-columns:1fr}
+  .sfr-fs{padding:12px}
+  .sfr-gh .btn{flex:1 1 100%}
+  .sfr-dc li{flex-wrap:wrap}
+  .sfr-dc li .btn{margin-left:36px}
+  table.sfr-blt{min-width:0}
+  table.sfr-blt thead{display:none}
+  table.sfr-blt tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--line-2)}
+  table.sfr-blt td{display:grid;gap:2px;padding:0;border:0}
+  table.sfr-blt td:first-child{grid-column:1/-1}
+  table.sfr-blt td:not(:first-child)::before{content:attr(data-l);font-size:11px;color:var(--muted)}
+}
+@media (prefers-reduced-motion:reduce){.sfr-pc,.sfr-flash{transition:none;animation:none}}
+/* meeting link in the request dialog (v4.86.2) */
+.sf-dl dd.sfr-link{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.sfr-link a{min-width:0;overflow-wrap:anywhere;word-break:break-all;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:2px}
+.sfr-link .btn{flex:none}
+/* ---------- Safety Training: boxes fit the screen and line up (v4.86.3) ---------- */
+/* the two attention boxes are always the same height, "แสดงทั้งหมด" sits at the bottom */
+.sfr-att{align-items:stretch}
+.sfr-att>.sfr-box{display:flex;flex-direction:column;gap:10px}
+.sfr-att .sfr-gl{flex:1;align-content:start}
+.sfr-att .sfr-more{margin-top:auto;align-self:flex-start}
+.sfr-att .sfr-g{align-content:start}
+/* the area summary: name on the left, a figure card on the right */
+.sfr-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,330px);align-items:stretch;gap:14px;padding:14px}
+.sfr-ht{display:grid;align-content:center;padding:4px 6px}
+.sfr-hn{display:grid;align-content:center;gap:6px;justify-items:stretch;min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);text-align:left}
+.sfr-hn>span{font-size:12px}
+.sfr-hn>b{font-size:28px}
+.sfr-hn .sf-bar{margin:0}
+.sfr-hn .btn{width:100%;justify-content:center}
+/* person cards: same height in a row, the ask button on the bottom line */
+.sfr-pg{align-items:stretch}
+.sfr-pc{display:flex;flex-direction:column}
+.sfr-pc footer{margin-top:auto;padding-top:2px}
+/* request cards: the road and footer line up across a row */
+.sfr-rqg{align-items:stretch}
+.jbl-card.sfr-rq{display:flex;flex-direction:column}
+.sfr-rq>header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.sfr-rq>header .jbl-pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfr-rq .sfr-road,.sfr-rq .sfr-rqoff{margin-top:auto}
+.sfr-road li span{white-space:normal;overflow:visible;line-height:1.25;overflow-wrap:anywhere}
+.sfr-rqby{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding-top:8px;border-top:1px solid var(--line-2)}
+/* documents: equal cards, room for the file line */
+.sfr-dg{grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));align-items:stretch}
+.sfr-dc li small{line-height:1.4}
+/* the counters in the head never squeeze their labels onto three lines */
+.sfr-bar .jbl-stats .jbl-st{min-width:118px}
+@media (max-width:760px){
+  .sfr-hero{grid-template-columns:1fr;padding:12px}
+  .sfr-hn{padding:10px 12px}
+}
+/* every block stays inside the screen width (grid tracks were sized by the widest row: tabs / counters / search ran off a phone) */
+.sfr,.sfr-head,.sfr-body{grid-template-columns:minmax(0,1fr)}
+.sfr-bar{min-width:0;grid-template-columns:minmax(0,1fr)}
+.sfr-bar>*,.sfr-head>*{min-width:0;max-width:100%}
+.sfr-head .jbl-tools{min-width:0}
+.sfr-head .jbl-tools .jbl-q{min-width:0}
+.sfr-dc{align-content:start}
+/* จับคู่พนักงาน on phones: each person = one card (name · HR code select · state) */
+@media (max-width:760px){
+  .sfr-tbl table.list.sf-table.sf-link{min-width:0}
+  .sf-link thead{display:none}
+  .sf-link tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 12px;border-bottom:1px solid var(--line-2)}
+  .sf-link td{display:block;padding:0;border:0;min-width:0}
+  .sf-link td:nth-child(2){grid-column:1/-1;grid-row:2}
+  .sf-link td:nth-child(3){grid-column:2;grid-row:1;align-self:center}
+  .sf-link td select{width:100%}
+}
+/* ID-card photo thumbnails in a person's dialog + the large viewer (v4.86.4) */
+.sf-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.sfr-ph{margin:0;display:grid;gap:5px;min-width:0}
+.sfr-ph figcaption{font-size:11.5px;color:var(--muted)}
+.sfr-phb{position:relative;display:grid;place-items:center;align-content:center;gap:6px;aspect-ratio:1.586;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);overflow:hidden;text-align:center}
+.sfr-ph.is-load .sfr-phb{background:linear-gradient(90deg,var(--surface-2) 25%,color-mix(in srgb,var(--line) 60%,var(--surface-2)) 50%,var(--surface-2) 75%);background-size:200% 100%;animation:sfrPh 1.2s linear infinite}
+@keyframes sfrPh{to{background-position:-200% 0}}
+.sfr-ph.is-bad .sfr-phb{border-style:dashed}
+.sfr-phmsg{font-size:11.5px;line-height:1.35;color:var(--muted)}
+.sfr-phi{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:4px;padding:0;border:0;background:none;cursor:zoom-in;color:var(--ink);text-decoration:none}
+.sfr-phi img{width:100%;height:100%;object-fit:cover;transition:transform .2s}
+.sfr-phi:hover img{transform:scale(1.04)}
+.sfr-phi:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
+.sfr-phi.pdf{cursor:pointer}
+.sfr-phi.pdf b{font:800 16px var(--f-mono);color:var(--crit-ink)}
+.sfr-phdlg{width:min(980px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;border:0;border-radius:16px;background:var(--surface);color:var(--ink);overflow:hidden}
+.sfr-phdlg::backdrop{background:rgba(6,12,24,.72)}
+.sfr-phdlg figure{margin:0;display:grid;grid-template-rows:minmax(0,1fr) auto;max-height:calc(100dvh - 24px)}
+.sfr-phdlg img{display:block;width:100%;max-height:calc(100dvh - 90px);object-fit:contain;background:#0b1220}
+.sfr-phdlg figcaption{display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line)}
+.sfr-phdlg .grow{flex:1}
+@media (max-width:760px){.sf-photos{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){.sfr-ph.is-load .sfr-phb{animation:none}.sfr-phi img{transition:none}}

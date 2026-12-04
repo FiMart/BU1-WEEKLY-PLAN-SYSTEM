@@ -508,3 +508,52 @@ input.jb-new{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 45%,transparent)
 .jbd-g ul{margin:0 0 8px;padding-left:18px;display:grid;gap:3px;font-size:13px}.jbd-g small{color:var(--muted,#62738f);margin-left:4px}.jbd-more{list-style:none;color:var(--muted,#62738f)}
 .jbd-note{font-size:12.5px;color:var(--muted,#62738f);margin:6px 0 0}
 .jbd-key{display:block;margin:12px 0 4px;font-weight:600}#jbd-in{width:100%;font-family:"IBM Plex Mono",monospace;text-transform:uppercase}
+/* ---------- รับงาน easier (v4.85.0): card button · quick dialog · bar fixed above the form footer ---------- */
+.jbl-card.can-acc{border-color:color-mix(in srgb,var(--accent) 40%,var(--line));box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent)}
+.jbl-acc{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px -16px -12px;padding:9px 16px;border-top:1px dashed color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:0 0 13px 10px;background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.jbl-acc span{flex:1 1 140px;min-width:0;font-size:12.5px;color:var(--ink-2)}
+.jbl-acc .btn{flex:none;min-width:112px;font-weight:700}
+.jb-accbar{flex:none;padding:10px 20px;border-top:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface));box-shadow:0 -6px 16px rgba(11,27,51,.08)}
+.jb-accbar[hidden]{display:none}
+.jb-acb-in{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px}
+.jb-acb-t{display:grid;gap:2px;flex:0 1 auto;min-width:150px}
+.jb-acb-t b{font-size:14.5px}
+.jb-acb-t span{font-size:12px;color:var(--ink-2)}
+.jb-acb-t .jb-flow{margin:0 4px 0 0}
+.jb-acf{display:grid;gap:3px;min-width:0}
+.jb-acf>span{font-size:11.5px;font-weight:600;color:var(--ink-2)}
+.jb-acf>span small{font-weight:400}
+.jb-acf.pn{flex:0 0 170px}.jb-acf.pn input{font-weight:700}
+.jb-acf.note{flex:1 1 220px}
+.jb-acf input{width:100%}
+.jb-acb-go{flex:none;min-width:130px;font-weight:700}
+.jb-acb-err{margin:6px 0 0;color:var(--crit);font-size:13px;font-weight:600}
+.jb-acb-err[hidden]{display:none}
+.jbq-dlg{width:min(540px,calc(100vw - 24px))}
+.jbq-wrap{display:grid;gap:12px;padding:20px 22px 18px}
+.jbq-hd{display:flex;align-items:flex-start;gap:10px}
+.jbq-hd>div{flex:1;min-width:0}
+.jbq-hd h2{margin:0;font:700 19px/1.3 var(--f-disp)}
+.jbq-hd p{margin:2px 0 0;color:var(--ink-2)}
+.jbq-hd .jb-flow{margin:3px 0 0}
+.jbq-dl{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
+.jbq-dl div{min-width:0}
+.jbq-dl dt{font-size:11.5px;color:var(--ink-2)}
+.jbq-dl dd{margin:1px 0 0;font-weight:600;overflow-wrap:anywhere}
+.jbq-dl dd small{display:block;font-weight:400;font-size:12px;color:var(--ink-2)}
+.jbq-dl dd small.bad{color:var(--crit);font-weight:600}
+.jbq-det{margin:0;padding:0 2px;font-size:13px;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.jbq-f{display:flex;flex-wrap:wrap;gap:10px}
+.jbq-hint{margin:-4px 0 0;font-size:12px}
+.jbq-wrap .confirm-act{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.jbq-wrap .confirm-act .primary{min-width:120px;font-weight:700}
+@media (max-width:760px){
+  .jb-accbar{padding:10px 14px}
+  .jb-acb-t{flex:1 1 100%}
+  .jb-acf.pn{flex:1 1 130px}.jb-acf.note{flex:1 1 100%;order:3}
+  .jb-acb-go{flex:1 1 120px;order:2}
+  .jbq-wrap{padding:16px 16px 14px}
+  .jbq-dl{grid-template-columns:1fr}
+  .jbq-f .jb-acf{flex:1 1 100%}
+  .jbq-wrap .confirm-act .btn{flex:1 1 auto}
+}
