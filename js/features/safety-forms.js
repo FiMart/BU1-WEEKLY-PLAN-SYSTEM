@@ -22,7 +22,7 @@ const sfTags=(sel,attr)=>[...sel].map(c=>`<span class="tp-tag">${esc(empName(c))
 
 /* =================== ขออบรม =================== */
 const RF={};
-function rfReset(area){Object.assign(RF,{sel:new Set(),q:'',area:area||'',newArea:'',cert:'',type:'new',date:'',session:'morning',health:'',work:'',
+function rfReset(area){if(typeof sfxFree==='function')sfxFree(RF.xf);Object.assign(RF,{xf:[],/* หนังสือยินยอม / ไฟล์แนบ (js/features/safety-files.js) */sel:new Set(),q:'',area:area||'',newArea:'',cert:'',type:'new',date:'',session:'morning',health:'',work:'',
   cName:'',cTel:'',cMail:'',note:'',prev:[],docs:[],docTypes:new Map(),stored:new Map(),files:new Map(),busy:false,done:null,err:'',tok:0,want:''})}
 const rfIsNew=()=>RF.area==='__new__';
 const rfKey=(docId,emp)=>`${docId}|${emp||''}`;
@@ -131,8 +131,10 @@ function drawRF(){
     <div class="field"><span class="lbl">เจ้าของงาน (ผู้ติดต่อ)</span><div class="sfr-c3"><input id="rf-cName" placeholder="ชื่อผู้ติดต่อ" value="${esc(RF.cName)}" aria-label="ชื่อผู้ติดต่อ"><input id="rf-cTel" placeholder="เบอร์โทร" value="${esc(RF.cTel)}" aria-label="เบอร์โทร"><input id="rf-cMail" type="email" placeholder="อีเมล" value="${esc(RF.cMail)}" aria-label="อีเมล"></div>
       <span class="hint">ผู้จอง: ${esc(S.auth.email)} (${esc(DEPT())})</span></div>`,!!RF.date,'rf-d');
   const s4=!rfIsNew()&&RF.docs.length?sfSec(4,`เอกสารที่ต้องเตรียม <small>(${ready}/${RF.docs.length} พร้อม)</small>`,'แนบตรงนี้ให้เจ้าหน้าที่ได้เลย ไม่ต้องส่งแยก',`${RF.sel.size?'':'<span class="hint">เลือกรายชื่อก่อน จะเห็นว่าใครมีเอกสารในระบบแล้วบ้าง</span>'}${docsHtml}`,ready===RF.docs.length,'rf-x'):'';
-  const s5=sfSec(s4?5:4,'หมายเหตุ','',`<textarea id="rf-note" rows="3" placeholder="เช่น ต้องเข้าไซต์ 2 ก.ย. ขออบรมก่อน 30 ส.ค." aria-label="หมายเหตุ">${esc(RF.note)}</textarea>`,false,'rf-n');
-  const body=`<div class="sfr-form sfr-rf">${s1}${s2}${s3}${s4}${s5}${RF.err?`<p class="form-err">${esc(RF.err)}</p>`:''}${isReadOnly()?`<p class="hint">${esc(SF_RO_MSG)}</p>`:''}</div>`;
+  /* v4.89.0: หนังสือยินยอมอบรม + any other file / photo of the request (optional, js/features/safety-files.js) */
+  const sC=sfSec(s4?5:4,`หนังสือยินยอมอบรม / ไฟล์แนบ <small>(${RF.xf.length} ไฟล์)</small>`,'ถ่ายรูปหรือแนบหนังสือยินยอมเข้าอบรม และไฟล์อื่นให้เจ้าหน้าที่ · ไม่บังคับ',sfxBagHtml('rf',RF.busy),RF.xf.length>0,'rf-c');
+  const s5=sfSec(s4?6:5,'หมายเหตุ','',`<textarea id="rf-note" rows="3" placeholder="เช่น ต้องเข้าไซต์ 2 ก.ย. ขออบรมก่อน 30 ส.ค." aria-label="หมายเหตุ">${esc(RF.note)}</textarea>`,false,'rf-n');
+  const body=`<div class="sfr-form sfr-rf">${s1}${s2}${s3}${s4}${sC}${s5}${RF.err?`<p class="form-err">${esc(RF.err)}</p>`:''}${isReadOnly()?`<p class="hint">${esc(SF_RO_MSG)}</p>`:''}</div>`;
   const miss=[!RF.area&&'เลือกพื้นที่',rfIsNew()&&!RF.newArea.trim()&&'พิมพ์ชื่อพื้นที่ใหม่',!RF.sel.size&&'เลือกรายชื่อ',addAreaBad&&(parent?'เอาคนที่ไม่มีบัตรหลักออก':'เปลี่ยนประเภทคำขอ')].filter(Boolean);
   const can=!RF.busy&&!miss.length;
   const top=$('#sfDlgBody')?$('#sfDlgBody').scrollTop:0;
@@ -172,7 +174,9 @@ async function rfSubmit(){
     for(const doc of RF.docs){const id=docRow.get(doc.id);if(!id)continue;const m=rfMode(doc);
       const ok=m==='per_request'?sent.has(rfKey(doc.id,null)):RF.sel.size>0&&[...RF.sel].every(c=>sent.has(rfKey(doc.id,c))||m==='person_stored'&&doc.doc_type_id&&attState(RF.stored.get(`${c}|${doc.doc_type_id}`))==='ok');
       if(ok)await sfDb().from('request_documents').update({status:'ready'}).eq('id',id)}
-    RF.done={id:rid,request_no:rq.request_no,requested_at:rq.requested_at,attached:sent.size,failed};sfLoad('reqs',loadReqs,true);
+    /* หนังสือยินยอม / ไฟล์แนบ: after the area documents, each file on its own */
+    let xok=0;if(RF.xf.length){const u=await sfxUpload(rid,RF.xf);xok=u.ok.length;failed.push(...u.failed);sfxFree(RF.xf);RF.xf=[]}
+    RF.done={id:rid,request_no:rq.request_no,requested_at:rq.requested_at,attached:sent.size+xok,failed};sfLoad('reqs',loadReqs,true);
   }catch(err){RF.err=(err&&err.message)||String(err)}
   finally{RF.busy=false;drawRF()}
 }

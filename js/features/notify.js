@@ -54,7 +54,7 @@ function ntfLevel(x){
     if(c==='gareq')return d===td?'crit':'act';
     if(c==='safety')return sub==='tr'&&d===td?'crit':'act';/* อบรม Safety วันนี้ (js/features/safety-notify.js) */
     return 'act'}
-  if(c==='safety')return sub==='sch'||sub==='can'?'act':'info';/* นัดอบรม / เปลี่ยนวัน / ยกเลิก = ต้องเตรียม */
+  if(c==='safety')return sub==='sch'||sub==='can'||sub==='ret'?'act':'info';/* นัดอบรม / เปลี่ยนวัน / ยกเลิก = ต้องเตรียม */
   if(c==='ga')return /ยกเลิก/.test(x.title||'')&&d&&d>=td&&d<=tm?'crit':'info';
   if(c==='gareq')return /ด่วน/.test(x.title||'')?'crit':sub==='info'?'info':'act';
   if(c==='plan'&&sub==='st'&&/เลื่อน|ยกเลิก|ไม่เสร็จ/.test(x.title||''))return d&&d>=td&&d<=tm?'crit':'act';

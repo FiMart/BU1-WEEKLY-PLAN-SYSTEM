@@ -37,12 +37,12 @@ const CENTRAL_TYPES=[
   {id:'site_survey',name:'Site Survey',color:'#64748b'},
 ];
 /* entity -> public tables it is read from (for realtime) */
-const CENTRAL_TABLES={tasks:['bookings','leaves'],staff:['people'],resources:['cranes'],config:['app_settings'],ncr:['app_settings'],jobs:['app_settings'],checks:['app_settings'],mpfm:['app_settings'],mpins:['app_settings'],mrep:['app_settings'],audit:['app_settings'],lab:['app_settings'],std:['app_settings'],/* Lab board + standards register (js/features/lab.js) */equipment:[],/* the old app's equipment table, read once to seed the register */projects:[],photos:[],filechunks:[]};
+const CENTRAL_TABLES={tasks:['bookings','leaves'],staff:['people'],resources:['cranes'],config:['app_settings'],ncr:['app_settings'],jobs:['app_settings'],checks:['app_settings'],mpfm:['app_settings'],mpins:['app_settings'],mrep:['app_settings'],audit:['app_settings'],lab:['app_settings'],std:['app_settings'],sftr:['app_settings'],/* Lab board + standards register (js/features/lab.js) */equipment:[],/* the old app's equipment table, read once to seed the register */projects:[],photos:[],filechunks:[]};
 const CFG_ID='bu1wp_config',NCR_PREFIX='bu1wp_ncr:',LEAVE_PREFIX='leave:';
 /* entities kept as rows of app_settings, one row per record, id = prefix + record id */
 /* data.ga… fields this app writes itself (GA Fleet's request fields, see gaFields): not GA's answer (gaMore) */
 const GA_OWN=['gaDepart','gaPattern','gaUrgent','gaCargo','gaNote','gaRequestedAt','gaCancel','gaWholeRange'];
-const KV_PREFIX={ncr:NCR_PREFIX,jobs:'bu1wp_job:',checks:'bu1wp_chk:',/* Check Sheet (js/features/checksheets.js) *//* ใบรับคำร้องขอรับบริการสอบเทียบ (js/features/jobs.js) */mpfm:'bu1wp_mpfm:',mpins:'bu1wp_mpins:',mrep:'bu1wp_mrep:',lab:'bu1wp_lab:',std:'bu1wp_std:',/* Lab: a meter's stages by item id · the standards register (js/features/lab.js) *//* รายงานแผนตอนเช้า (js/features/morning-report.js), one row per person per day, data.month */audit:'bu1wp_audit:',photos:'bu1wp_photo:',filechunks:'bu1wp_file:'};
+const KV_PREFIX={ncr:NCR_PREFIX,jobs:'bu1wp_job:',checks:'bu1wp_chk:',/* Check Sheet (js/features/checksheets.js) *//* ใบรับคำร้องขอรับบริการสอบเทียบ (js/features/jobs.js) */mpfm:'bu1wp_mpfm:',mpins:'bu1wp_mpins:',mrep:'bu1wp_mrep:',lab:'bu1wp_lab:',std:'bu1wp_std:',sftr:'bu1wp_sftr:',/* Safety Training: อบรมแล้ว / ทำข้อสอบแล้ว per request (js/views/safety-pages.js) *//* Lab: a meter's stages by item id · the standards register (js/features/lab.js) *//* รายงานแผนตอนเช้า (js/features/morning-report.js), one row per person per day, data.month */audit:'bu1wp_audit:',photos:'bu1wp_photo:',filechunks:'bu1wp_file:'};
 const readOnlyErr=()=>({code:'read_only',message:'read-only: writing to the central database is switched off (BU1_CONFIG.readOnly)'});
 const unsupportedErr=e=>({code:'unsupported',message:`${e}: no storage on the central database yet`});
 

@@ -34,10 +34,12 @@ async function sfChunkIn(ids,mk){const out=[];for(let i=0;i<ids.length;i+=200)ou
 const empName=code=>((SF.emps||[]).find(e=>e.emp_code===code)||{}).full_name||code;
 const KIND_LABEL={ok:CERT_LABEL.ok,warn:CERT_LABEL.warn,bad:CERT_LABEL.bad,none:CERT_LABEL.none};
 const RQ_STATUS={draft:['none','Draft'],requested:['info','เตรียมเอกสาร'],booking_sent:['info','ส่งคำขอจองอบรม'],scheduled:['warn','นัดอบรม'],
-  awaiting_card:['warn','รอรับบัตร'],completed:['ok','เสร็จสิ้น'],cancelled:['none','ยกเลิก']};
+  awaiting_card:['warn','รอรับบัตร'],completed:['ok','เสร็จสิ้น'],cancelled:['none','ยกเลิก'],
+  returned:['bad','ส่งกลับให้แก้ไข']/* v4.88.0: set by the Safety app (asked for in docs/REQUEST-SAFETY-TRAINING.md) */};
 const RQ_STEPS=['requested','booking_sent','scheduled','awaiting_card','completed'];
 const RQ_RESULT={pending:['none','รอผล'],passed:['ok','ผ่าน'],failed:['bad','ไม่ผ่าน'],no_show:['none','ไม่มา']};
-const RQ_EVENT={people_updated:'แก้ไขรายชื่อ',cancelled:'ยกเลิกคำขอ',reopened:'เปิดคำขอใหม่'};
+const RQ_EVENT={people_updated:'แก้ไขรายชื่อ',cancelled:'ยกเลิกคำขอ',reopened:'เปิดคำขอใหม่',
+  attendance_updated:'บันทึกอบรม / สอบ',files_updated:'แนบไฟล์ / ลบไฟล์',details_updated:'แก้ไขรายละเอียดคำขอ',returned:'ส่งกลับให้แก้ไข',resubmitted:'ส่งคำขอใหม่หลังแก้ไข'};
 const RQ_TYPE={new:'อบรมบัตรใหม่',renewal:'ต่ออายุบัตร',add_area:'เพิ่มพื้นที่'};
 const RQ_SESSION={morning:'รอบเช้า',afternoon:'รอบบ่าย',full:'เต็มวัน'};
 const rqPill=s=>{const x=RQ_STATUS[s]||['none',s||'—'];return sfPill(x[0],x[1])};
@@ -326,7 +328,7 @@ function sfPhOpen(i){const r=SFPH.items[i];if(!r||r.kind!=='img')return;
   d.innerHTML=`<figure><img src="${esc(r.url)}" alt="รูปหน้าบัตร ${esc(sfDate(p.uploaded_at))}"><figcaption><span>อัปโหลด ${esc(sfDate(p.uploaded_at))}</span><span class="grow"></span><button type="button" class="btn sm" data-sfph-dl="${i}">ดาวน์โหลด</button><button type="button" class="btn sm primary" data-sfph-close>ปิด</button></figcaption></figure>`;
   if(!d.open)d.showModal();
 }
-$('#sfDlg')&&$('#sfDlg').addEventListener('close',()=>{SFPH.tok++;const p=$('#sfPhDlg');if(p&&p.open)p.close();sfPhFree()});
+$('#sfDlg')&&$('#sfDlg').addEventListener('close',()=>{delete $('#sfDlg').dataset.rq;SFPH.tok++;const p=$('#sfPhDlg');if(p&&p.open)p.close();sfPhFree()});
 
 /* ---------- คำขอของฉัน: every request this department sent ---------- */
 async function loadReqs(){
@@ -334,13 +336,16 @@ async function loadReqs(){
   const ids=reqs.map(r=>r.id);
   const people=await sfChunkIn(ids,part=>sfDb().from('request_people').select('request_id,emp_code').in('request_id',part)).catch(()=>[]);
   const n=new Map();people.forEach(p=>{if(!n.has(p.request_id))n.set(p.request_id,[]);n.get(p.request_id).push(p.emp_code)});
+  /* อบรมแล้ว / ทำข้อสอบแล้ว kept in this app (app_settings bu1wp_sftr:<request id>, v4.88.0) */
+  const att=new Map();try{(await Store.all('sftr')).forEach(a=>att.set(a.id,a))}catch(e){}
   /* emps = HR codes in the request (notices for the people in it, js/features/safety-notify.js) */
-  return reqs.map(r=>Object.assign({},r,{areaName:(r.areas||{}).name||r.requested_area_name||null,certName:(r.cert_types||{}).name||null,peopleCount:(n.get(r.id)||[]).length,emps:n.get(r.id)||[]}))
+  return reqs.map(r=>Object.assign({},r,{areaName:(r.areas||{}).name||r.requested_area_name||null,certName:(r.cert_types||{}).name||null,peopleCount:(n.get(r.id)||[]).length,emps:n.get(r.id)||[],att:att.get(r.id)||null}))
     .sort((a,b)=>String(b.requested_at).localeCompare(String(a.requested_at)));
 }
 const RQ_C={ok:'var(--good)',warn:'var(--warn)',info:'var(--accent)',none:'var(--muted)',bad:'var(--crit)'};
 /* the 5-step road of a request (same look as the road on ใบรับคำร้อง cards) */
 function rqRoad(s,cls){
+  if(s==='returned')return `<p class="sfr-rqoff is-ret">แอป Safety ส่งกลับให้แก้ไข · Planner แก้รายชื่อ / รายละเอียด แล้วกด "ส่งใหม่"</p>`;
   if(s==='cancelled'||s==='draft')return `<p class="sfr-rqoff">${s==='draft'?'Draft · เคยขอพื้นที่นี้มาแล้ว เจ้าหน้าที่ความปลอดภัยจะตัดสินว่าจะรับคำขอนี้หรือไม่':'ยกเลิกคำขอแล้ว'}</p>`;
   const i=RQ_STEPS.indexOf(s);
   return `<ol class="jb-path sfr-road ${cls||''}" aria-label="ขั้นตอน ${esc((RQ_STATUS[s]||[])[1]||s)}">${RQ_STEPS.map((x,j)=>`<li class="${j<i||s==='completed'?'done':j===i?'now':'todo'}" title="${esc(RQ_STATUS[x][1])}"><i aria-hidden="true"></i><span>${esc(RQ_STATUS[x][1])}</span></li>`).join('')}</ol>`;
@@ -353,6 +358,7 @@ function drawReqs(){
   const all=SF.reqs;const f=S.sf.rqf||'';const q=norm(S.sf.rq);
   const cnt=s=>all.filter(x=>x.status===s).length;
   const st=[['','ทั้งหมด',all.length],['open','กำลังดำเนินการ',all.filter(rqOpen).length]].concat(RQ_STEPS.map((s,i)=>[s,`${i+1} · ${RQ_STATUS[s][1]}`,cnt(s)]));
+  if(cnt('returned'))st.splice(2,0,['returned','ส่งกลับให้แก้ไข',cnt('returned'),'',isPlanner()?'alert':'']);
   if(cnt('draft'))st.push(['draft','Draft',cnt('draft')]);if(cnt('cancelled'))st.push(['cancelled','ยกเลิก',cnt('cancelled')]);
   const list=all.filter(x=>(!f||(f==='open'?rqOpen(x):x.status===f))&&(!q||norm([reqCode(x.request_no,x.requested_at,x.id),x.areaName,x.certName,x.course_name,x.requested_by,RQ_TYPE[x.request_type]].join(' ')).includes(q)));
   const head=`<div class="jbl-stats sfr-stats" role="group" aria-label="กรองตามขั้นตอน">${st.map(x=>sfSt('data-sf-rqf',f,x)).join('')}</div>
@@ -366,13 +372,15 @@ function rqCard(x){
     <header><b class="jbl-pn mono">${esc(reqCode(x.request_no,x.requested_at,x.id))}</b>${rqPill(x.status)}</header>
     <div class="jbl-cust"><b>${esc(x.areaName||'—')}</b><span>${esc(x.certName||'ยังไม่ระบุใบรับรอง')}${x.course_name?' · '+esc(x.course_name):''}</span></div>
     <dl class="jbl-info"><div><dt>ส่งคำขอ</dt><dd>${esc(sfDate(x.requested_at))}</dd></div><div><dt>วันอบรม</dt><dd>${x.training_date?`${esc(sfDate(x.training_date))}${sess?`<small>${esc(sess)}</small>`:''}`:'<span class="hint">ยังไม่นัด</span>'}</dd></div><div><dt>ผู้เข้าอบรม</dt><dd>${x.peopleCount} คน</dd></div></dl>
-    ${rqRoad(x.status)}
+    ${sftrChip(x)}${rqRoad(x.status)}
     <footer class="sfr-rqby"><span>ผู้จอง ${esc(String(x.requested_by||'—').split('@')[0])}${x.work_date?` · วันปฏิบัติงาน ${esc(sfDate(x.work_date))}`:''}</span><span class="sfr-tp">${esc(RQ_TYPE[x.request_type]||'')}</span></footer></article>`;
 }
-const RQ={id:null,people:null,events:[],editing:false,sel:new Set(),q:''};
+const RQ={id:null,people:null,events:[],editing:false,sel:new Set(),q:'',cancel:false,detail:false,err:'',busy:false};
 const rqOf=id=>(SF.reqs||[]).find(x=>x.id===id)||null;
 async function openRequest(id){
-  RQ.id=id;RQ.people=null;RQ.events=[];RQ.editing=false;RQ.q='';drawRequest();
+  RQ.id=id;RQ.files=null;RQ.filesErr='';RQ.th=new Map();if(typeof sfxFree==='function'){sfxFree(RQX.items);RQX.items=[];RQX.busy=false;sfxLoad(id)}RQ.people=null;RQ.events=[];RQ.editing=false;RQ.q='';RQ.cancel=false;RQ.detail=false;RQ.err='';RQ.busy=false;RQA.draft.clear();drawRequest();
+  /* the latest อบรมแล้ว / ทำข้อสอบแล้ว (someone else may have ticked since the list was read) */
+  Store.get('sftr',id).then(a=>{const r=rqOf(id);if(r&&a){r.att=a;if(RQ.id===id&&!RQA.draft.size&&!RQ.detail&&!RQ.cancel)drawRequest()}}).catch(()=>{});
   try{
     const [p,ev]=await sfTimeout(Promise.all([sfDb().from('request_people').select('emp_code,result,note').eq('request_id',id),
       sfDb().from('training_request_events').select('*').eq('request_id',id).order('created_at',{ascending:false})]));
@@ -387,7 +395,9 @@ async function openRequest(id){
 }
 function drawRequest(){
   const r=rqOf(RQ.id);if(!r)return;
-  const open=r.status==='requested'||r.status==='draft';const step=RQ_STEPS.indexOf(r.status);
+  /* people may be changed while the request is being prepared, or by the Planner when the Safety app sent it back (v4.88.0) */
+  const open=r.status==='requested'||r.status==='draft'||(r.status==='returned'&&isPlanner());const step=RQ_STEPS.indexOf(r.status);
+  const top=$('#sfDlgBody')&&$('#sfDlg').open&&$('#sfDlg').dataset.rq===r.id?$('#sfDlgBody').scrollTop:0;
   const f=(k,v)=>v?`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`:'';
   /* links open in a new tab (http / https only), phone numbers dial (telLinks) */
   const fl=(k,v)=>{v=String(v||'').trim();if(!v)return '';const u=/^https?:\/\/\S+$/i.test(v)?v:/^(www\.|teams\.|meet\.|zoom\.|[\w-]+\.zoom\.us)\S*$/i.test(v)?'https://'+v:'';
@@ -395,7 +405,8 @@ function drawRequest(){
   const ft=(k,v)=>v?`<div><dt>${k}</dt><dd>${telLinks(v)}</dd></div>`:'';
   const ppl=RQ.people;const passed=ppl?ppl.filter(x=>x.result==='passed').length:0;const showRes=r.status==='completed'||r.status==='awaiting_card';
   let body=`<div class="sf-status sfr-rqst"><div>${rqPill(r.status)} <span class="sfr-tp">${esc(RQ_TYPE[r.request_type]||'')}</span>${step>=0?` <small class="hint">ขั้นที่ ${step+1} จาก ${RQ_STEPS.length}</small>`:''}</div>${rqRoad(r.status)}</div>
-    <h4 class="sf-h">รายละเอียดการนัดอบรม</h4>
+    ${rqBanners(r)}${RQ.cancel?rqCancelBox(r):''}${RQ.detail?rqDetailForm(r):''}
+    <h4 class="sf-h">รายละเอียดการนัดอบรม${r.status==='returned'&&isPlanner()&&sfCanWrite()&&!RQ.detail&&!RQ.cancel?' <button type="button" class="lnk" data-sf="rq-detail">แก้ไขรายละเอียด</button>':''}</h4>
     <dl class="sf-dl">${f('วันที่ส่งคำขอ',sfDate(r.requested_at))}${f('ผู้จอง',r.requested_by)}${f('ประเภทคำขอ',RQ_TYPE[r.request_type])}${f('ใบรับรอง',r.certName)}
       ${f('หลักสูตร',r.course_name)}${f('วันที่อบรม',r.training_date&&sfDate(r.training_date))}${f('รอบ',RQ_SESSION[r.session])}${f('เวลาอบรม',r.training_time)}${f('เวลารถออก',r.bus_time)}
       ${f('สถานที่',r.place)}${fl('ลิงก์ประชุม',r.meeting_link)}${ft('ผู้ประสานงาน',r.coordinator_name?r.coordinator_name+(r.coordinator_phone?' · '+r.coordinator_phone:''):'')}
@@ -409,12 +420,21 @@ function drawRequest(){
     const q=norm(RQ.q);const list=(SF.emps||[]).filter(e=>!q||norm(e.full_name+' '+e.emp_code).includes(q));
     body+=`<input type="search" id="rq-q" placeholder="ค้นหาชื่อหรือรหัสพนักงาน" value="${esc(RQ.q)}" autocomplete="off">
       <div class="sf-pick" id="rqPick">${list.map(e=>`<label class="check"><input type="checkbox" data-rq-emp="${esc(e.emp_code)}"${RQ.sel.has(e.emp_code)?' checked':''}> ${esc(e.full_name)} <small class="hint">${esc(e.emp_code)}</small></label>`).join('')||'<p class="hint">ไม่พบพนักงาน</p>'}</div>`;
-  }else body+=`${showRes?`<p class="${passed===ppl.length?'ok':'warn'}"><b>ผ่าน ${passed}/${ppl.length} คน</b></p>`:''}
-      <ul class="sf-people">${ppl.map(p=>`<li><span>${esc(p.name)}${p.note?`<small>${esc(p.note)}</small>`:''}</span>${showRes?sfPill(...(RQ_RESULT[p.result]||RQ_RESULT.pending)):''}</li>`).join('')||'<li class="hint">ไม่มีรายชื่อ</li>'}</ul>`;
+  }else{const A=sftrState(r);
+    body+=`${showRes?`<p class="${passed===ppl.length?'ok':'warn'}"><b>ผ่าน ${passed}/${ppl.length} คน</b></p>`:''}${A.show?sftrHead(r,ppl,A):''}
+      <ul class="sf-people${A.show?' sfr-att':''}">${ppl.map(p=>`<li><span>${esc(p.name)}${p.note?`<small>${esc(p.note)}</small>`:''}</span>${A.show?sftrTicks(r,p,A):''}${showRes?sfPill(...(RQ_RESULT[p.result]||RQ_RESULT.pending)):''}</li>`).join('')||'<li class="hint">ไม่มีรายชื่อ</li>'}</ul>`}
+  if(typeof sfxFilesHtml==='function'&&!RQ.editing&&!RQ.cancel&&!RQ.detail)body+=sfxFilesHtml(r);/* หนังสือยินยอม / ไฟล์แนบ (v4.89.0) */
   if(RQ.events.length)body+=`<h4 class="sf-h">ประวัติการแก้ไข</h4><ul class="sf-events">${RQ.events.map(e=>`<li><b>${esc(RQ_EVENT[e.action]||e.action)}</b> — ${esc(e.actor||'')}${e.detail?`<span>${esc(e.detail)}</span>`:''}<small>${esc(sfDate(e.created_at))}</small></li>`).join('')}</ul>`;
+  const bz=RQ.busy?' disabled':'';const nd=sftrChanges(r).length;
   const foot=RQ.editing?`<span class="grow"></span><button type="button" class="btn" data-sf="rq-edit-cancel">ยกเลิก</button><button type="button" class="btn primary" data-sf="rq-edit-save">บันทึกรายชื่อ</button>`
-    :`<button type="button" class="btn danger" data-sf="rq-delete" title="ลบคำขอออกจากระบบถาวร">ลบถาวร</button>${open?'<button type="button" class="btn" data-sf="rq-cancel">ยกเลิกคำขอ</button>':''}<span class="grow"></span><button type="button" class="btn primary" data-sf-close>ปิด</button>`;
+    :RQ.cancel?`<span class="grow"></span><button type="button" class="btn" data-sf="rq-cancel-back"${bz}>กลับ</button><button type="button" class="btn danger" data-sf="rq-cancel-go"${bz}>${RQ.busy?'กำลังยกเลิก…':'ยืนยันยกเลิกคำขอ'}</button>`
+    :RQ.detail?`<span class="grow"></span><button type="button" class="btn" data-sf="rq-detail-back"${bz}>กลับ</button><button type="button" class="btn primary" data-sf="rq-detail-save"${bz}>${RQ.busy?'กำลังบันทึก…':'บันทึกรายละเอียด'}</button>`
+    :`<button type="button" class="btn danger" data-sf="rq-delete" title="ลบคำขอออกจากระบบถาวร">ลบถาวร</button>${rqCanCancel(r)?'<button type="button" class="btn" data-sf="rq-cancel">ยกเลิกคำขอ</button>':''}<span class="grow"></span>
+      ${nd?`<button type="button" class="btn" data-sf="att-undo"${bz}>ล้างที่ติ๊ก</button><button type="button" class="btn primary" data-sf="att-save"${bz} title="บันทึกในระบบนี้และส่งให้แอป Safety Training">${RQ.busy?'กำลังส่ง…':`บันทึกและส่ง (${nd})`}</button>`
+        :r.status==='returned'&&isPlanner()&&sfCanWrite()?`<button type="button" class="btn primary" data-sf="rq-resub"${bz}>${RQ.busy?'กำลังส่ง…':'ส่งใหม่ให้เจ้าหน้าที่'}</button>`:''}
+      <button type="button" class="btn${nd||r.status==='returned'&&isPlanner()?'':' primary'}" data-sf-close>ปิด</button>`;
   sfOpen(`${reqCode(r.request_no,r.requested_at,r.id)} · ${r.areaName||'—'}`,'รายละเอียดคำขอ',body,foot);
+  $('#sfDlg').dataset.rq=r.id;if(top)$('#sfDlgBody').scrollTop=top;if(RQ.files&&typeof sfxThumbs==='function')sfxThumbs();
 }
 async function rqSavePeople(){
   if(!sfGuard())return;const r=rqOf(RQ.id);if(!r||!RQ.people)return;
@@ -428,13 +448,163 @@ async function rqSavePeople(){
     r.peopleCount=RQ.sel.size;toast('บันทึกรายชื่อแล้ว');openRequest(r.id);sfLoad('reqs',loadReqs,true);
   }catch(err){toast('บันทึกรายชื่อไม่สำเร็จ: '+((err&&err.message)||err))}
 }
+/* ยกเลิกคำขอ (v4.88.0, user 4 Dec 2026: "เวลา planer จะกดยกเลิกอบรม ให้ planer กดยกเลิกและแจ้งเหตุผล"; chose every step before
+   เสร็จสิ้น · Planner only): the reason goes to the Safety app as the "cancelled" history line */
+const rqCanCancel=r=>!!r&&sfCanWrite()&&isPlanner()&&!['completed','cancelled'].includes(r.status);
+const RQ_WHY=['งานลูกค้ายกเลิก','เลื่อนงาน / ยังไม่ต้องใช้บัตร','เปลี่ยนคนเข้าอบรม','ส่งคำขอซ้ำ'];
+function rqCancelBox(r){
+  const booked=['booking_sent','scheduled','awaiting_card'].includes(r.status);
+  return `<section class="sfr-ban is-can sfr-cbox"><b>ยกเลิกคำขอ ${esc(reqCode(r.request_no,r.requested_at,r.id))}</b>
+    ${booked?`<p>เจ้าหน้าที่ความปลอดภัย${r.status==='booking_sent'?'ส่งคำขอจองรอบอบรมไปแล้ว':r.status==='scheduled'?'นัดอบรมไว้แล้ว':'อบรมไปแล้ว กำลังรอออกบัตร'} — เหตุผลจะส่งไปที่แอป Safety ให้เจ้าหน้าที่ยกเลิกรอบต่อ</p>`:''}
+    <div class="sfr-why">${RQ_WHY.map(w=>`<button type="button" class="btn sm" data-rq-why="${esc(w)}">${esc(w)}</button>`).join('')}</div>
+    <label class="lbl" for="rq-why">เหตุผลที่ยกเลิก <span class="req">*</span></label>
+    <textarea id="rq-why" rows="2" maxlength="300" placeholder="เช่น ลูกค้าเลื่อนงานไปปีหน้า">${esc(RQ.why||'')}</textarea>
+    ${RQ.err?`<p class="form-err">${esc(RQ.err)}</p>`:''}</section>`;
+}
 async function rqCancel(){
-  if(!sfGuard())return;const r=rqOf(RQ.id);if(!r)return;
-  if(!confirm(`ยกเลิกคำขอ ${reqCode(r.request_no,r.requested_at,r.id)} ใช่ไหม?`))return;
+  if(!sfGuard()||RQ.busy)return;const r=rqOf(RQ.id);if(!rqCanCancel(r))return;
+  const why=(($('#rq-why')||{}).value||'').trim();RQ.why=why;
+  if(!why){RQ.err='พิมพ์หรือเลือกเหตุผลที่ยกเลิกก่อน';drawRequest();const w=$('#rq-why');if(w)w.focus();return}
+  RQ.busy=true;RQ.err='';drawRequest();
   try{const {error}=await sfDb().from('training_requests').update({status:'cancelled'}).eq('id',r.id);if(error)throw error;
-    await sfDb().from('training_request_events').insert({request_id:r.id,action:'cancelled'});
-    r.status='cancelled';if(typeof SFN==='object')SFN.self.add(r.id);/* not announced back here */toast('ยกเลิกคำขอแล้ว');openRequest(r.id);sfLoad('reqs',loadReqs,true)}
-  catch(err){toast('ยกเลิกไม่สำเร็จ: '+((err&&err.message)||err))}
+    const ok=await sfEvent(r.id,'cancelled','เหตุผล: '+why);
+    r.status='cancelled';sfnSelf(r.id,'cancelled');/* not announced back here */
+    toast(ok?'ยกเลิกคำขอแล้ว · ส่งเหตุผลให้แอป Safety แล้ว':'ยกเลิกคำขอแล้ว แต่ส่งเหตุผลให้แอป Safety ไม่สำเร็จ — แจ้งเจ้าหน้าที่เอง');
+    RQ.why='';RQ.busy=false;openRequest(r.id);sfLoad('reqs',loadReqs,true)}
+  catch(err){RQ.busy=false;RQ.err='ยกเลิกไม่สำเร็จ: '+((err&&err.message)||err);drawRequest()}
+}
+/* a history line for the Safety officer. An action the Safety app does not accept yet (a check on the column) is written as a
+   people_updated line with its name in front, so the officer still sees it (docs/REQUEST-SAFETY-TRAINING.md asks for the actions) */
+async function sfEvent(rid,action,detail){
+  try{const {error}=await sfDb().from('training_request_events').insert({request_id:rid,action,detail:detail||null});if(!error)return true;
+    if(action==='people_updated'||action==='cancelled'||!/^(23514|22P02)$/.test(String(error.code||'')))return false;
+    const r2=await sfDb().from('training_request_events').insert({request_id:rid,action:'people_updated',detail:`[${RQ_EVENT[action]||action}] ${detail||''}`.trim()});return !r2.error}
+  catch(e){return false}
+}
+const sfnSelf=(id,st)=>{if(typeof SFN==='object')SFN.self.add(id+'|'+st)};
+/* the latest history line of an action (newest first in RQ.events) */
+const rqLast=a=>RQ.events.find(e=>e.action===a)||null;
+/* cancelled: the reason · returned: why the Safety app sent it back + the Planner's way out */
+function rqBanners(r){
+  if(r.status==='cancelled'){const e=rqLast('cancelled');const why=e&&e.detail?String(e.detail).replace(/^เหตุผล:\s*/,''):'';
+    return `<section class="sfr-ban is-can"><b>ยกเลิกคำขอแล้ว</b>${why?`<p>เหตุผล: ${esc(why)}</p>`:'<p class="hint">ไม่ได้ระบุเหตุผล</p>'}${e?`<small>${esc(e.actor||'')} · ${esc(sfDate(e.created_at))}</small>`:''}</section>`}
+  if(r.status!=='returned')return '';
+  const e=rqLast('returned');const why=r.return_reason||(e&&e.detail)||r.message_to_planer||'';
+  const pl=isPlanner()&&sfCanWrite();
+  return `<section class="sfr-ban is-ret"><b>แอป Safety ส่งคำขอนี้กลับให้แก้ไข</b>
+    ${why?`<p>สิ่งที่ต้องแก้: ${esc(why)}</p>`:'<p class="hint">เจ้าหน้าที่ไม่ได้ระบุสิ่งที่ต้องแก้ — ดูประวัติด้านล่าง หรือสอบถามเจ้าหน้าที่</p>'}
+    ${e||r.returned_at?`<small>${esc((e&&e.actor)||r.returned_by||'')} · ${esc(sfDate((e&&e.created_at)||r.returned_at))}</small>`:''}
+    ${pl&&!RQ.cancel&&!RQ.detail&&!RQ.editing?`<ol class="sfr-steps"><li>กด "แก้ไขรายชื่อ" หรือ "แก้ไขรายละเอียด" แล้วแก้ตามที่เจ้าหน้าที่แจ้ง</li><li>เขียนบอกเจ้าหน้าที่ว่าแก้อะไร (ถ้ามี)</li><li>กด "ส่งใหม่ให้เจ้าหน้าที่" ด้านล่าง คำขอจะกลับไปขั้นเตรียมเอกสาร</li></ol>
+      <label class="lbl" for="rq-resub">ข้อความถึงเจ้าหน้าที่</label><textarea id="rq-resub" rows="2" maxlength="300" placeholder="เช่น เปลี่ยนคนจากนาย ก เป็นนาย ข แล้ว แนบใบรับรองแพทย์ใหม่แล้ว">${esc(RQ.resub||'')}</textarea>`
+      :!pl?'<p class="hint">รอ Planner แก้ไขและส่งใหม่</p>':''}
+    ${RQ.err&&!RQ.cancel&&!RQ.detail?`<p class="form-err">${esc(RQ.err)}</p>`:''}</section>`;
+}
+/* ส่งใหม่: back to เตรียมเอกสาร + a "resubmitted" line with the Planner's note */
+async function rqResubmit(){
+  if(!sfGuard()||RQ.busy)return;const r=rqOf(RQ.id);if(!r||r.status!=='returned'||!isPlanner())return;
+  const note=(($('#rq-resub')||{}).value||'').trim();RQ.resub=note;
+  if(!confirm(`ส่งคำขอ ${reqCode(r.request_no,r.requested_at,r.id)} กลับไปให้เจ้าหน้าที่ความปลอดภัยใช่ไหม?`))return;
+  RQ.busy=true;RQ.err='';drawRequest();
+  try{const {error}=await sfDb().from('training_requests').update({status:'requested'}).eq('id',r.id);if(error)throw error;
+    const ok=await sfEvent(r.id,'resubmitted',note||'แก้ไขตามที่แจ้งแล้ว');
+    r.status='requested';sfnSelf(r.id,'requested');RQ.resub='';RQ.busy=false;
+    toast(ok?'ส่งคำขอใหม่ให้เจ้าหน้าที่แล้ว':'ส่งคำขอใหม่แล้ว แต่บันทึกข้อความถึงเจ้าหน้าที่ไม่สำเร็จ');openRequest(r.id);sfLoad('reqs',loadReqs,true)}
+  catch(err){RQ.busy=false;RQ.err='ส่งใหม่ไม่สำเร็จ: '+((err&&err.message)||err);drawRequest()}
+}
+/* แก้ไขรายละเอียด (returned only, Planner): the fields this app wrote when the request was sent */
+const RQ_DF=[['training_date','วันที่อยากอบรม','date'],['session','รอบ','session'],['health_check_date','วันตรวจสุขภาพ','date'],['work_date','วันที่ปฏิบัติงาน','date'],
+  ['client_contact_name','ผู้ติดต่อเจ้าของงาน · ชื่อ','text'],['client_contact_phone','ผู้ติดต่อ · เบอร์โทร','tel'],['client_contact_email','ผู้ติดต่อ · อีเมล','email'],['note','หมายเหตุ','area']];
+function rqDetailForm(r){
+  const v=k=>k.endsWith('_date')?String(r[k]||'').slice(0,10):r[k]||'';
+  const fld=([k,l,t])=>`<div class="field${t==='area'?' wide':''}"><label class="lbl" for="rqd-${k}">${l}</label>${t==='area'?`<textarea id="rqd-${k}" rows="2">${esc(v(k))}</textarea>`
+    :t==='session'?`<select id="rqd-${k}"><option value="">— ไม่ระบุ —</option>${Object.entries(RQ_SESSION).map(([x,n])=>`<option value="${x}"${v(k)===x?' selected':''}>${n}</option>`).join('')}</select>`
+    :`<input type="${t}" id="rqd-${k}" value="${esc(v(k))}">`}</div>`;
+  return `<section class="sfr-ban sfr-dform"><b>แก้ไขรายละเอียดคำขอ</b><div class="sfr-dgrid">${RQ_DF.map(fld).join('')}</div>${RQ.err?`<p class="form-err">${esc(RQ.err)}</p>`:''}</section>`;
+}
+async function rqDetailSave(){
+  if(!sfGuard()||RQ.busy)return;const r=rqOf(RQ.id);if(!r||r.status!=='returned'||!isPlanner())return;
+  const up={},ch=[];
+  RQ_DF.forEach(([k,l])=>{const el=$('#rqd-'+k);if(!el)return;const nv=el.value.trim()||null;const ov=(k.endsWith('_date')?String(r[k]||'').slice(0,10):r[k])||null;
+    if(nv!==ov){up[k]=nv;ch.push(`${l}: ${ov==null?'—':k.endsWith('_date')?sfDate(ov):k==='session'?RQ_SESSION[ov]||ov:ov} → ${nv==null?'—':k.endsWith('_date')?sfDate(nv):k==='session'?RQ_SESSION[nv]||nv:nv}`)}});
+  if(!ch.length){RQ.detail=false;drawRequest();return}
+  RQ.busy=true;RQ.err='';drawRequest();
+  try{const {error}=await sfDb().from('training_requests').update(up).eq('id',r.id);if(error)throw error;
+    Object.assign(r,up);await sfEvent(r.id,'details_updated',ch.join(' · '));
+    RQ.busy=false;RQ.detail=false;toast('บันทึกรายละเอียดแล้ว · อย่าลืมกด "ส่งใหม่ให้เจ้าหน้าที่"');openRequest(r.id);sfLoad('reqs',loadReqs,true)}
+  catch(err){RQ.busy=false;RQ.err='บันทึกไม่สำเร็จ: '+((err&&err.message)||err);drawRequest()}
+}
+
+/* ---------- อบรมแล้ว / ทำข้อสอบแล้ว (v4.88.0, user 4 Dec 2026: "เวลาทีมงานอบรม ถ้าอบรมเสร็จแล้ว มีให้ติ๊กว่า อบรมแล้ว ทำข้อสอบแล้ว และให้ส่งข้อมูล
+   ไปที่แอป Safety Training"; chose: kept here + a history line for the Safety app, proper columns asked for · Planner ticks everyone,
+   a person ticks only their own line (ฉันคือพนักงาน → HR code)). Stored in app_settings bu1wp_sftr:<request id> =
+   {reqId, code, people:{<emp_code>:{att:{at,by}|null, exam:{at,by}|null}}, updatedAt, updatedBy, unsent}. Ticks are staged
+   (RQA.draft) and saved with one button; ทำข้อสอบแล้ว ticks อบรมแล้ว too, unticking อบรมแล้ว clears the exam. ---------- */
+const RQA={draft:new Map()};
+const SFTR_ST=['scheduled','awaiting_card','completed'];
+function sftrState(r){
+  const show=SFTR_ST.includes(r.status);const d=r.training_date?String(r.training_date).slice(0,10):'';
+  const early=show&&r.status==='scheduled'&&!!d&&d>sfToday();
+  return {show,early,d,can:show&&!early&&sfCanWrite()};
+}
+const sftrMine=emp=>isPlanner()||(typeof sfnMyEmp==='function'&&!!sfnMyEmp()&&sfnMyEmp()===emp);
+/* stored value of one person, then with the staged ticks on top */
+const sftrStored=(r,emp)=>((r.att&&r.att.people)||{})[emp]||{};
+function sftrVal(r,emp){const s=sftrStored(r,emp);const d=RQA.draft.get(emp);return {att:d&&'att' in d?d.att:!!s.att,exam:d&&'exam' in d?d.exam:!!s.exam}}
+/* [emp, 'att'|'exam', on] that differ from what is stored */
+function sftrChanges(r){if(!r||RQ.id!==r.id)return [];const out=[];
+  RQA.draft.forEach((d,emp)=>{const s=sftrStored(r,emp);['att','exam'].forEach(k=>{if(k in d&&d[k]!==!!s[k])out.push([emp,k,d[k]])})});return out}
+function sftrCount(r,emps){let a=0,x=0;(emps||[]).forEach(e=>{const s=sftrStored(r,e);if(s.att)a++;if(s.exam)x++});return {a,x,n:(emps||[]).length}}
+function sftrChip(r){
+  if(!SFTR_ST.includes(r.status)||!r.att)return '';const c=sftrCount(r,r.emps);if(!c.a&&!c.x)return '';
+  return `<p class="sfr-attc${c.x===c.n?' all':''}"><span>อบรมแล้ว <b>${c.a}/${c.n}</b></span><span>ทำข้อสอบแล้ว <b>${c.x}/${c.n}</b></span>${r.att.unsent?'<em>ยังไม่ได้ส่งให้แอป Safety</em>':''}</p>`;
+}
+function sftrHead(r,ppl,A){
+  const c=sftrCount(r,ppl.map(p=>p.emp_code));
+  const pl=isPlanner();
+  return `<div class="sfr-atth"><b>บันทึกหลังอบรม</b><span>อบรมแล้ว ${c.a}/${c.n} · ทำข้อสอบแล้ว ${c.x}/${c.n}</span>
+    ${A.early?`<small class="hint">ติ๊กได้ตั้งแต่วันอบรม ${esc(sfDate(A.d))}</small>`:A.can?`<small class="hint">${pl?'Planner ติ๊กได้ทุกคน':'ติ๊กได้เฉพาะชื่อของคุณ (ตั้ง "ฉันคือพนักงาน" ในหน้างานของฉัน)'} · กด "บันทึกและส่ง" ด้านล่าง ระบบจะส่งให้แอป Safety ด้วย</small>`:''}
+    ${A.can&&pl&&ppl.length>1?`<span class="grow"></span><button type="button" class="btn sm" data-sfa-all="att">ติ๊กอบรมแล้วทุกคน</button><button type="button" class="btn sm" data-sfa-all="exam">ติ๊กทำข้อสอบทุกคน</button>`:''}
+    ${r.att&&r.att.unsent&&!sftrChanges(r).length&&A.can?`<button type="button" class="btn sm" data-sf="att-resend">ส่งให้แอป Safety อีกครั้ง</button>`:''}</div>`;
+}
+function sftrTicks(r,p,A){
+  const v=sftrVal(r,p.emp_code);const ed=A.can&&!RQ.busy&&sftrMine(p.emp_code);const s=sftrStored(r,p.emp_code);
+  const who=x=>x&&x.at?`${String(x.by||'').split('@')[0]} · ${sfDate(x.at)}`:'';
+  const box=(k,l)=>`<label class="sfr-tick${v[k]?' on':''}${ed?'':' ro'}" title="${esc(who(s[k])||l)}"><input type="checkbox" data-sfa="${esc(p.emp_code)}|${k}"${v[k]?' checked':''}${ed?'':' disabled'}><span>${l}</span></label>`;
+  const ch=RQA.draft.has(p.emp_code)&&sftrChanges(r).some(x=>x[0]===p.emp_code);
+  return `<span class="sfr-tk${ch?' is-ch':''}">${box('att','อบรมแล้ว')}${box('exam','ทำข้อสอบแล้ว')}</span>`;
+}
+function sftrSet(emp,k,on){
+  const d=Object.assign({},RQA.draft.get(emp));d[k]=on;
+  if(k==='exam'&&on)d.att=true;if(k==='att'&&!on)d.exam=false;
+  RQA.draft.set(emp,d);
+}
+/* the history line: everyone's state after the change, and what this save changed */
+function sftrDetail(r,ppl,ch){
+  const nm=e=>{const p=(ppl||[]).find(x=>x.emp_code===e);return p?p.name:empName(e)};const all=(ppl||[]).map(p=>p.emp_code);
+  const a=all.filter(e=>sftrStored(r,e).att),x=all.filter(e=>sftrStored(r,e).exam);
+  const now=ch?ch.map(([e,k,on])=>`${on?'✓':'✕'} ${k==='att'?'อบรม':'สอบ'} ${nm(e)}`).join(', '):'';
+  return [`อบรมแล้ว ${a.length}/${all.length}${a.length?': '+a.map(nm).join(', '):''}`,`ทำข้อสอบแล้ว ${x.length}/${all.length}${x.length?': '+x.map(nm).join(', '):''}`,now&&'ครั้งนี้ '+now].filter(Boolean).join(' · ');
+}
+async function sftrSave(){
+  const r=rqOf(RQ.id);if(!r||RQ.busy||!sfGuard())return;const ch=sftrChanges(r).filter(([e])=>sftrMine(e));if(!ch.length)return;
+  RQ.busy=true;drawRequest();const now=new Date().toISOString(),me=S.me||'';
+  try{
+    let rec=null;try{rec=await Store.get('sftr',r.id)}catch(e){}/* read again: someone else may have ticked meanwhile */
+    rec=Object.assign({reqId:r.id,code:reqCode(r.request_no,r.requested_at,r.id),people:{}},rec||{});delete rec.id;rec.people=Object.assign({},rec.people);
+    ch.forEach(([e,k,on])=>{const p=Object.assign({},rec.people[e]);p[k]=on?{at:now,by:me}:null;rec.people[e]=p});
+    rec.updatedAt=now;rec.updatedBy=me;rec.unsent=false;
+    await Store.set('sftr',r.id,rec);r.att=Object.assign({id:r.id},rec);RQA.draft.clear();
+    const ok=await sfEvent(r.id,'attendance_updated',sftrDetail(r,RQ.people,ch));
+    if(!ok){rec.unsent=true;r.att.unsent=true;try{await Store.set('sftr',r.id,rec)}catch(e){}}
+    toast(ok?'บันทึกและส่งให้แอป Safety แล้ว':'บันทึกในระบบนี้แล้ว แต่ส่งให้แอป Safety ไม่สำเร็จ — กด "ส่งให้แอป Safety อีกครั้ง" ภายหลัง');
+    RQ.busy=false;openRequest(r.id);fillSafety();
+  }catch(err){RQ.busy=false;toast('บันทึกไม่สำเร็จ: '+((err&&err.message)||err));drawRequest()}
+}
+async function sftrResend(){
+  const r=rqOf(RQ.id);if(!r||!r.att||RQ.busy||!sfGuard())return;RQ.busy=true;drawRequest();
+  const ok=await sfEvent(r.id,'attendance_updated',sftrDetail(r,RQ.people,null));
+  if(ok){try{await Store.update('sftr',r.id,{unsent:false})}catch(e){}r.att.unsent=false}
+  RQ.busy=false;toast(ok?'ส่งให้แอป Safety แล้ว':'ยังส่งไม่สำเร็จ ลองใหม่ภายหลัง');ok?openRequest(r.id):drawRequest();
 }
 async function rqDelete(){
   if(!sfGuard())return;const r=rqOf(RQ.id);if(!r)return;const code=reqCode(r.request_no,r.requested_at,r.id);
@@ -501,6 +671,7 @@ async function downloadAtt(id,btn){
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='sf-dtype'){S.sf.dtype=t.value;fillSafety();return}
   if(t.dataset&&t.dataset.rqEmp){t.checked?RQ.sel.add(t.dataset.rqEmp):RQ.sel.delete(t.dataset.rqEmp)}
+  if(t.dataset&&t.dataset.sfa){const [emp,k]=t.dataset.sfa.split('|');if(sftrMine(emp)){sftrSet(emp,k,t.checked);drawRequest()}}
 });
 /* a search box: redraw after a short pause and keep the caret */
 function sfQRedraw(t,fn){const id=t.id;clearTimeout(t._tm);t._tm=setTimeout(()=>{const pos=t.selectionStart;fn();const i=$('#'+id);if(i&&i!==document.activeElement){i.focus();i.setSelectionRange(pos,pos)}},200)}
@@ -509,6 +680,8 @@ document.addEventListener('input',e=>{const t=e.target;
   if(t.id==='sf-aq'){const q=norm(t.value);document.querySelectorAll('#sfAl .sfr-ai').forEach(b=>{b.hidden=!!q&&!b.dataset.q.includes(q)});return}
   if(t.id==='sf-dq'){S.sf.dq=t.value;sfQRedraw(t,fillSafety);return}
   if(t.id==='sf-rq'){S.sf.rq=t.value;sfQRedraw(t,fillSafety);return}
+  if(t.id==='rq-why'){RQ.why=t.value;return}
+  if(t.id==='rq-resub'){RQ.resub=t.value;return}
   if(t.id==='rq-q'){RQ.q=t.value;const sel=t.selectionStart;drawRequest();const i=$('#rq-q');if(i){i.focus();i.setSelectionRange(sel,sel)}}
 });
 document.addEventListener('click',e=>{
@@ -528,12 +701,23 @@ document.addEventListener('click',e=>{
   const emp=e.target.closest('[data-sf-emp]');if(emp){openPerson(emp.dataset.sfEmp);return}
   const rq=e.target.closest('[data-sf-req]');if(rq){openRequest(rq.dataset.sfReq);return}
   const dl=e.target.closest('[data-sf-dl]');if(dl){downloadAtt(dl.dataset.sfDl,dl);return}
+  const rw=e.target.closest('[data-rq-why]');if(rw){RQ.why=rw.dataset.rqWhy;RQ.err='';drawRequest();const w=$('#rq-why');if(w)w.focus();return}
+  const aa=e.target.closest('[data-sfa-all]');if(aa){const k=aa.dataset.sfaAll;(RQ.people||[]).forEach(p=>sftrSet(p.emp_code,k,true));drawRequest();return}
   const a=e.target.closest('[data-sf]');if(!a)return;
   switch(a.dataset.sf){
     case 'rq-edit':RQ.editing=true;RQ.sel=new Set((RQ.people||[]).map(p=>p.emp_code));RQ.q='';drawRequest();break;
     case 'rq-edit-cancel':RQ.editing=false;drawRequest();break;
     case 'rq-edit-save':rqSavePeople();break;
-    case 'rq-cancel':rqCancel();break;
+    case 'rq-cancel':RQ.cancel=true;RQ.detail=false;RQ.err='';drawRequest();setTimeout(()=>{const w=$('#rq-why');if(w){w.scrollIntoView({block:'center'});w.focus()}},0);break;
+    case 'rq-cancel-back':RQ.cancel=false;RQ.err='';drawRequest();break;
+    case 'rq-cancel-go':rqCancel();break;
+    case 'rq-detail':RQ.detail=true;RQ.cancel=false;RQ.err='';drawRequest();break;
+    case 'rq-detail-back':RQ.detail=false;RQ.err='';drawRequest();break;
+    case 'rq-detail-save':rqDetailSave();break;
+    case 'rq-resub':rqResubmit();break;
+    case 'att-save':sftrSave();break;
+    case 'att-undo':RQA.draft.clear();drawRequest();break;
+    case 'att-resend':sftrResend();break;
     case 'rq-delete':rqDelete();break;
   }
 });

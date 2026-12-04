@@ -29,7 +29,8 @@ const sfnKey=r=>[r.status||'',r.training_date||'',r.session||'',r.training_time|
 function sfnSig(){if(!SF.reqs)return '';let s='|sf'+((SAFE.certs||[]).length)+'.'+(SF.emps?SF.emps.length:0);for(const r of SF.reqs)s+='|r'+r.id+sfnKey(r);return s}
 const sfnSnap=()=>SF.reqs?Object.fromEntries(SF.reqs.map(r=>[r.id,sfnKey(r)])):null;
 const SFN_ST={booking_sent:['st','ส่งคำขอจองอบรมแล้ว'],scheduled:['sch','นัดอบรมแล้ว'],awaiting_card:['st','อบรมแล้ว · รอรับบัตร'],
-  completed:['st','คำขออบรมเสร็จสิ้น'],cancelled:['can','คำขออบรมถูกยกเลิก'],requested:['st','คำขออบรมกลับมาเตรียมเอกสาร'],draft:['st','คำขออบรมเป็น Draft']};
+  completed:['st','คำขออบรมเสร็จสิ้น'],cancelled:['can','คำขออบรมถูกยกเลิก'],requested:['st','คำขออบรมกลับมาเตรียมเอกสาร'],draft:['st','คำขออบรมเป็น Draft'],
+  returned:['ret','แอป Safety ส่งคำขออบรมกลับให้แก้ไข']/* v4.88.0 */};
 function sfnEvents(prev,add){
   if(!SF.reqs||!sfnOn())return;
   for(const r of SF.reqs){const p=prev[r.id];const ref={t:'sfreq',id:r.id,date:sfnM(r).d};const m=sfnM(r);
@@ -40,10 +41,11 @@ function sfnEvents(prev,add){
     if(p===sfnKey(r)||!sfnMine(r))continue;
     const [ps,pd,pss,pt]=String(p).split('|');
     if(ps!==r.status){
-      if(r.status==='cancelled'&&SFN.self.has(r.id))continue;/* cancelled here */
+      if(SFN.self.has(r.id+'|'+r.status))continue;/* moved here (ยกเลิก / ส่งใหม่) */
       const [sub,title]=SFN_ST[r.status]||['st','คำขออบรมเปลี่ยนสถานะ · '+((RQ_STATUS[r.status]||[])[1]||r.status)];
       const body=r.status==='scheduled'?[r.training_date?'อบรม '+sfDate(r.training_date):'',sfnWhen(r),sfnWhat(r)].filter(Boolean).join(' · ')
-        :r.status==='awaiting_card'?'รอเจ้าหน้าที่ความปลอดภัยออกบัตร · '+sfnWhat(r):sfnWhat(r);
+        :r.status==='awaiting_card'?'รอเจ้าหน้าที่ความปลอดภัยออกบัตร · '+sfnWhat(r)
+        :r.status==='returned'?[r.return_reason||r.message_to_planer?'สิ่งที่ต้องแก้: '+(r.return_reason||r.message_to_planer):'',isPlanner()?'แก้แล้วกด ส่งใหม่':'รอ Planner แก้ไข'].filter(Boolean).join(' · '):sfnWhat(r);
       add('safety',sub+':'+r.id,title,body,ref,m)}
     else if(r.status==='scheduled'&&(pd!==(r.training_date||'')||pss!==(r.session||'')||pt!==(r.training_time||'')))
       add('safety','sch:'+r.id,pd!==(r.training_date||'')?'เปลี่ยนวันอบรม Safety':'เปลี่ยนเวลาอบรม Safety',[r.training_date?'อบรม '+sfDate(r.training_date):'',sfnWhen(r)].filter(Boolean).join(' · '),ref,m)}
@@ -54,6 +56,9 @@ function sfnLive(add){
   /* training today / tomorrow */
   (SF.reqs||[]).forEach(r=>{const d=r.training_date?String(r.training_date).slice(0,10):'';if(r.status!=='scheduled'||(d!==td&&d!==tm)||!sfnMine(r))return;
     add('safety','tr:'+r.id+':'+d,d===td?'วันนี้มีอบรม Safety':'พรุ่งนี้มีอบรม Safety',[sfnWhen(r),sfnWhat(r)].filter(Boolean).join(' · ')||'ดูรายละเอียดในคำขออบรม',{t:'sfreq',id:r.id,date:d},sfnM(r))});
+  /* sent back for edits (v4.88.0): the Planner, until it is sent again */
+  if(isPlanner())(SF.reqs||[]).forEach(r=>{if(r.status!=='returned')return;
+    add('safety','ret:'+r.id,'คำขออบรมรอแก้ไข · แอป Safety ส่งกลับ',(r.return_reason||r.message_to_planer?'สิ่งที่ต้องแก้: '+(r.return_reason||r.message_to_planer)+' · ':'')+'แก้แล้วกด ส่งใหม่ให้เจ้าหน้าที่',{t:'sfreq',id:r.id},sfnM(r))});
   if(!SAFE.ready||!SF.emps)return;
   const rn=sfRenew();
   /* cards to renew (the Dashboard พื้นที่ box): one summary for the Planner */
