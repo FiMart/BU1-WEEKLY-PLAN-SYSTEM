@@ -27,13 +27,21 @@ const JB_OUTPUTS=['4-20 mA','Pulse','Frequency','HART','Modbus','Profibus'];
 const JB_BY={flowlab:'BY FLOWLAB',customer:'BY CUSTOMER'};
 const jbItemText=it=>it&&it.kind==='ins'?[it.tag,'Instrument',it.type,it.plant?'Plant '+it.plant:'',it.range].filter(Boolean).join(' · ')
   :[it.tag,it.product,it.type,it.size?it.size+'"':'',it.cls?'Class '+it.cls:'',it.range].filter(Boolean).join(' · ');
-const JB_LABEL={workYear:'ปีที่ทำงาน',svcType:'ความต้องการรับบริการ',customer:'ลูกค้า',address:'ที่อยู่',location:'สถานที่',contact:'ผู้ติดต่อ',contactTel:'เบอร์ติดต่อ',email:'Email',reqEmail:'E-mail ผู้ขอ (หัวใบ)',certSame:'ใบ Cert ใช้ข้อมูลเดียวกับลูกค้า',certName:'ชื่อบริษัทในใบ Cert',certAddress:'ที่อยู่ในใบ Cert',
+const JB_LABEL={workYear:'ปีที่ทำงาน',svcType:'ความต้องการรับบริการ',customer:'ลูกค้า',customerTh:'ลูกค้า (ภาษาไทย)',address:'ที่อยู่',location:'สถานที่',contact:'ผู้ติดต่อ',contactTel:'เบอร์ติดต่อ',email:'Email',reqEmail:'E-mail ผู้ขอ (หัวใบ)',certSame:'ใบ Cert ใช้ข้อมูลเดียวกับลูกค้า',certName:'ชื่อบริษัทในใบ Cert',certAddress:'ที่อยู่ในใบ Cert',
   sale:'Sale',jobType:'หัวข้องาน',jobTypeOther:'หัวข้องาน (อื่นๆ)',line:'สายงาน',items:'รายการเครื่อง (UUT)',reports:'Require report',reportOther:'Require report (อื่นๆ)',materialBy:'Material',materials:'Material ที่ใช้',
-  adjust:'Left FLOWLAB adjust to meter',adjustPoints:'จุดที่ปรับ (As found)',highPressure:'High Pressure Flow meter',installBy:'Disconnect & Install',disconnectDate:'วันที่ถอด',installDate:'วันที่ติดตั้ง',
-  transportBy:'Transportation',receiveDate:'วันที่รับเครื่อง',returnDate:'วันที่ส่งคืน',
-  wantFrom:'วันที่ลูกค้าต้องการ',wantTo:'ถึงวันที่',period:'ช่วงเวลา',teamNeed:'จำนวนคนที่ใช้',qty:'จำนวนเครื่อง / จุด',poNo:'เลขที่ PO / ใบเสนอราคา',detail:'รายละเอียดงาน',note:'หมายเหตุถึง Planner',urgent:'งานด่วน'};
+  adjust:'Left FLOWLAB adjust to meter',adjustPoints:'จุดที่ปรับ (As found)',materialNote:'หมายเหตุ Material',adjustNote:'หมายเหตุ Left FLOWLAB adjust',installNote:'หมายเหตุ Disconnect & Install',transportNote:'หมายเหตุ Transportation',highPressure:'High Pressure Flow meter',installBy:'Disconnect & Install',disconnectDate:'วันที่ถอด',installDate:'วันที่ติดตั้ง',
+  transportBy:'Transportation',receiveDate:'วันที่รับเครื่อง',returnDate:'วันที่ส่งคืน',receiveTime:'เวลารับเครื่อง',returnTime:'เวลาส่งคืน',transportCargo:'ของที่ขน / ขนาด (รถ GA)',
+  wantFrom:'วันที่ลูกค้าต้องการ',wantTo:'ถึงวันที่',period:'ช่วงเวลา',teamNeed:'จำนวนคนที่ใช้',qty:'จำนวนเครื่อง / จุด',poNo:'เลขที่ PO / ใบเสนอราคา',detail:'หมายเหตุเพิ่มเติม',note:'รายละเอียดงานถึง Planner',urgent:'งานด่วน'};
 const JB_FIELDS=Object.keys(JB_LABEL);
+/* internal notes under ความต้องการเพิ่มเติม (v4.90.1): not printed, so a change after the PN asks no Planner review */
+const JB_NO_REVIEW=new Set(['materialNote','adjustNote','installNote','transportNote']);
 const JB_SHARED=['customer','location','contact','contactTel','sale'];
+/* Calibration interval choices (v4.89.6, user: "ให้ใส่ช่วงระยะเวลา 2 เดือน, 4 เดือน, 1 ปี, 2 ปี หรือมีแนะนำเพิ่มเติมไหม"; chose 8 values +
+   อื่นๆ typed). Still one text field (same stored text); jbIvCanon reads "12 เดือน" / "2 years" / "6m" as the list spelling, other text stays as typed */
+const JB_INTERVALS=['1 เดือน','2 เดือน','3 เดือน','4 เดือน','6 เดือน','1 ปี','2 ปี','3 ปี'];
+function jbIvCanon(v){const s=String(v==null?'':v).trim();if(!s)return '';
+  const m=/^(\d+)\s*(เดือน|ด\.|months?|mths?|mo|m|ปี|years?|yrs?|y)\.?$/i.exec(s);if(!m)return s;
+  const n=+m[1];const t=/^(ปี|y)/i.test(m[2])?n+' ปี':n%12===0?(n/12)+' ปี':n+' เดือน';return JB_INTERVALS.includes(t)?t:s}
 const JB_ITEM_F=['tag','product','type','size','cls','output','range','points','acc','interval','method','accr','round','refer','lab','jobNo','kind','plant','remove','cal','install','bu','rs'];/* accr = ISO/IEC 17025 accredit yes | no (user, 27 Nov 2026); lab + jobNo = the lab's JOB No. (v4.56.0); kind + plant … rs = Instrument meters (v4.57.0) */
 /* Instrument meters in a request (user, 27 Nov 2026: "ใบคำร้อง ให้มีข้อมูล ของ instrument ด้วย"; chose the kind per meter · Plant · Instrument
    types · Remove / Cal / Install dates · BU and รับ/ส่ง · planning puts them in Weekly plan instrument). kind 'fm' | 'ins'; a meter
@@ -49,7 +57,13 @@ const jbLineName=j=>lineList(j&&j.line).filter(x=>LINE[x]).map(x=>LINE[x].name).
    changes the lab part of a number already there; the
    number continues from the highest of the year in every request, so typing the first one by hand (e.g. JB26-LAB3-1112) sets the start. */
 const JB_JOBNO_RE=/^JB(\d{2})-([A-Z0-9.]+)-(\d{4,})$/;
-const jbLabCode=l=>{l=String(l||'').trim();if(!l)return '';return /^ins/i.test(l)?'INS'+l.replace(/^ins\.?\s*/i,''):'LAB'+l};
+/* the Lab part of a JOB No.: 3.1 → LAB3.1 · Ins.7 → INS7 · Ins.V → INSV · Mob.LG → MOBLG (v4.94.0: Ins / Mob letters upper-cased,
+   other characters dropped so the number still fits JB_JOBNO_RE) */
+const jbLabCode=l=>{l=String(l||'').trim();if(!l)return '';const m=/^(ins|mob)\.?\s*(.*)$/i.exec(l);const tail=s=>s.replace(/[^A-Za-z0-9.]/g,'').toUpperCase();
+  return m?m[1].toUpperCase()+tail(m[2]):'LAB'+tail(l)};
+/* a typed / imported Lab (LAB3, Lab 3.1, INS7, ins.v, MOBLG) → the list's spelling, else the text without a leading "Lab" */
+const labCanon=v=>{v=String(v||'').trim();if(!v)return '';const k=v.toUpperCase().replace(/\s+/g,'');
+  return CAL_LABS.find(l=>jbLabCode(l)===k||l.toUpperCase().replace(/\s+/g,'')===k||'LAB'+l.toUpperCase()===k)||v.replace(/^lab\s*/i,'')};
 function jbNextJobNo(lab){
   const yy=String(new Date().getFullYear()).slice(2);
   const all=S.jobs.flatMap(j=>(j.items||[]).map(it=>it.jobNo)).concat((typeof jbEdit!=='undefined'&&jbEdit?jbEdit.items:[]).map(it=>it.jobNo));
@@ -58,7 +72,7 @@ function jbNextJobNo(lab){
 }
 /* a JOB No. with its lab part changed to a new lab (the number stays) */
 const jbJobNoLab=(no,lab)=>{const m=JB_JOBNO_RE.exec(String(no||'').trim().toUpperCase());return m?`JB${m[1]}-${jbLabCode(lab)}-${m[3]}`:no};/* copied to the plans made from it when the Planner accepts a change */
-const JB_STATE={pending:{th:'รอ Planner รับงาน',c:'var(--warn)'},accepted:{th:'รับงานแล้ว',c:'var(--good)'},cancelled:{th:'ยกเลิก',c:'var(--muted)'}};
+const JB_STATE={draft:{th:'ฉบับร่าง',c:'#64748b'},pending:{th:'รอ Planner รับงาน',c:'var(--warn)'},accepted:{th:'รับงานแล้ว',c:'var(--good)'},cancelled:{th:'ยกเลิก',c:'var(--muted)'}};
 const jbKpi=()=>Object.assign({acceptDays:1,urgentDays:3},(S.cfg&&S.cfg.jobKpi)||{});
 const isPlanner=()=>can('master');/* ผู้ดูแลระบบ / ผู้วางแผน */
 const canBook=()=>can('edit');
@@ -81,7 +95,7 @@ const jbIsDue=(j,it)=>{const d=jbItemDue(j,it);return !d||d<=ymd(new Date())};
 const jbReqWait=it=>!!(it&&it.jobReq&&it.jobReq.st==='wait'&&!String(it.jobNo||'').trim());
 const jbReqN=j=>(j.items||[]).filter(jbReqWait).length;
 /* what this person may do for a meter without a number: open (due) · early (Planner, before the date) · ask · wait (due, not theirs) · '' */
-function jbOpenWho(j,it){const due=jbIsDue(j,it);
+function jbOpenWho(j,it){if(j&&j.state==='draft')return '';/* ฉบับร่าง: JOB No. only after it is sent (v4.91.0) */const due=jbIsDue(j,it);
   if(jbCanOpen()&&(due||isPlanner()))return due?'open':'early';
   if(!canBook())return '';return due?'wait':'ask'}
 const jbWhoShort=e=>String(e||'').split('@')[0];
@@ -102,12 +116,20 @@ function jbJobNoGate(pn,tag,kind,v,prev){
 const jbById=id=>S.jobs.find(j=>j.id===id)||null;
 /* เลขที่คำร้อง = the PN No. (user, 27 Nov 2026: "แก้ไขตรงเลขที่คำร้อง ให้ใช้ PN NO. แทน"; chose only the Planner issues it): "รอ PN" until
    the Planner accepts. The JB-YY-MMNNN jobNo is still made and stored (search, QR, ISO history) but no longer shown as the number. */
-const jbNo=j=>j&&j.planNo?j.planNo:'รอ PN';
+const jbNo=j=>j&&j.planNo?j.planNo:j&&j.state==='draft'?'ฉบับร่าง':'รอ PN';
+/* ฉบับร่าง (v4.91.0, user: "อยากให้ใบคำร้องกรอกไปก่อน แล้วก็มีทำเป็น Draft ไว้ก่อนได้"; chose the creator + Planner see it · at least one customer
+   name · a ฉบับร่าง tab · delete · ask to keep a draft when closing · a notice for a draft left > 3 days). state 'draft' = not sent: no PN,
+   no JB number, not in Master Plan, not waiting for the Planner, no notices to others. ส่ง turns it into a new pending request */
+const JB_DRAFT_OLD=3;/* days without an edit before the creator is reminded */
+const jbIsDraft=j=>!!j&&j.state==='draft';
+function jbDraftMine(j){if(!jbIsDraft(j))return false;if(isPlanner())return true;const me=norm(S.me||'');
+  return (!!me&&norm(j.createdBy||'')===me)||(!!(S.account&&S.account.name)&&!!j.sale&&mdKey(j.sale)===mdKey(S.account.name))}
+const jbSeen=j=>!jbIsDraft(j)||jbDraftMine(j);/* other people's drafts stay out of every list */
 /* Flow Meter only since 16 Oct 2026 (user: "ใบจองงาน ให้เน้นไปที่ flow meter เป็นหลัก"; chose Flow Meter only): new requests are line fm,
    no line choice; Instrument requests made before stay readable but are left out of the list, the tiles and the KPI unless asked for */
 const jbIsIns=j=>!!j&&j.line==='ins';
 /* every request is listed again since v4.55.0 (user, 27 Nov 2026: Master Plan · Instrument makes Instrument requests "แสดงในรายการ") */
-const jbFmJobs=()=>S.jobs;
+const jbFmJobs=()=>S.jobs.filter(jbSeen);
 const jbNeedsReview=j=>!!j&&j.state==='accepted'&&!!j.review&&!j.reviewedAt;
 
 /* ---------- time: working days are Mon–Sat without public holidays (isWorkDay, js/core/holidays.js) ---------- */
@@ -187,14 +209,14 @@ function nextPlanNo(year){
 const jbPnYear=pn=>{const m=/^PN-(\d{2})-/.exec(String(pn||''));return m?m[1]:''};
 
 /* ---------- page ---------- */
-const JB_TABS=[['open','ต้องดำเนินการ'],['pending','รอรับงาน'],['review','รอ review'],['noplan','รอลงแผน'],['planned','ลงแผนแล้ว'],['cancelled','ยกเลิก'],['all','ทั้งหมด']];
-function jbTabOf(j){if(j.state==='cancelled')return 'cancelled';if(j.state==='pending')return 'pending';if(jbNeedsReview(j))return 'review';return jbPlans(j).length?'planned':'noplan'}
-function jbMatch(j,tab){const t=jbTabOf(j);return tab==='all'||(tab==='open'?t==='pending'||t==='review'||t==='noplan'||(t!=='cancelled'&&jbReqN(j)>0)/* ขอเปิด JOB ก่อนกำหนด (v4.71.0) */:t===tab)}
+const JB_TABS=[['open','ต้องดำเนินการ'],['draft','ฉบับร่าง'],['pending','รอรับงาน'],['review','รอ review'],['noplan','รอลงแผน'],['planned','ลงแผนแล้ว'],['cancelled','ยกเลิก'],['all','ทั้งหมด']];
+function jbTabOf(j){if(j.state==='draft')return 'draft';if(j.state==='cancelled')return 'cancelled';if(j.state==='pending')return 'pending';if(jbNeedsReview(j))return 'review';return jbPlans(j).length?'planned':'noplan'}
+function jbMatch(j,tab){const t=jbTabOf(j);return tab==='all'?t!=='draft'/* drafts only in their own tab */:(tab==='open'?t==='pending'||t==='review'||t==='noplan'||(t!=='cancelled'&&jbReqN(j)>0)/* ขอเปิด JOB ก่อนกำหนด (v4.71.0) */:t===tab)}
 function jbFiltered(){
   const q=norm(S.jbF.q);const me=String(S.me||'').toLowerCase();
-  return S.jobs.filter(j=>jbMatch(j,S.jbF.tab)&&(!S.jbF.mine||String(j.bookedBy||'').toLowerCase()===me)
-      &&(!q||norm([j.jobNo,j.planNo,j.customer,j.location,j.sale,j.detail,j.poNo,jbTypeName(j),(j.items||[]).map(it=>[it.tag,it.jobNo].join(' ')).join(' ')].join(' ')).includes(q)))
-    .sort((a,b)=>String(b.bookedAt||'').localeCompare(String(a.bookedAt||'')));
+  return jbFmJobs().filter(j=>jbMatch(j,S.jbF.tab)&&(!S.jbF.mine||String(j.bookedBy||j.createdBy||'').toLowerCase()===me)
+      &&(!q||norm([j.jobNo,j.planNo,j.customer,j.customerTh,j.location,j.sale,j.detail,j.note,j.poNo,jbTypeName(j),(j.items||[]).map(it=>[it.tag,it.jobNo].join(' ')).join(' ')].join(' ')).includes(q)))
+    .sort((a,b)=>String(b.bookedAt||b.updatedAt||'').localeCompare(String(a.bookedAt||a.updatedAt||'')));
 }
 const jbTypeName=j=>j.jobType==='other'?(j.jobTypeOther||'อื่นๆ'):((jobTypes().find(t=>t.id===j.jobType)||{}).name||j.jobType||'—');
 const jbWant=j=>j.wantFrom?(j.wantTo&&j.wantTo>j.wantFrom?`${fmtDay(j.wantFrom)} – ${fmtDay(j.wantTo)}`:fmtDay(j.wantFrom)):'—';
@@ -204,7 +226,7 @@ const jbStatePill=j=>{const s=JB_STATE[j.state]||JB_STATE.pending;return `<span 
    jbPath(j) = the five steps every request walks: ส่งคำร้อง → รับงาน → Master Plan → ลงแผน → Lab; st done | now | late | skip | '' */
 const jbSvcShort={inhouse:'In-house',onsite:'On-site',mobile:'Mobile'};
 function jbPath(j,plans){
-  const ps=(plans||jbPlans(j)).filter(t=>t.status!=='cancelled');const items=(j.items||[]).filter(it=>String(it.tag||'').trim());const cx=j.state==='cancelled';
+  const ps=(plans||jbPlans(j)).filter(t=>t.status!=='cancelled'&&!t.jobTrip/* รถ GA รับ / ส่งคืน is not a work plan */);const items=(j.items||[]).filter(it=>String(it.tag||'').trim());const cx=j.state==='cancelled';
   const who=b=>b?String(b).split('@')[0]:'';const af=acceptFlow(j);
   const lab=(S.lab||[]).filter(r=>r.jobId===j.id);const qc=(S.checks||[]).filter(c=>c.form==='qc'&&c.jobId===j.id&&c.state!=='rejected');
   const labDone=items.length&&items.every(it=>lab.some(r=>r.itemId===it.id&&r.steps&&r.steps.ret&&r.steps.ret.at));
@@ -226,16 +248,29 @@ function jbLabChip(j){const lp=j.state!=='cancelled'&&typeof labJobProg==='funct
   return `<span class="c lab${lp.ready||lp.done?' ok':lp.late?' bad':''}" title="${esc(`รับ ${lp.c.recv}/${lp.n} · Cal ${lp.c.cal}/${lp.n} · Report ${lp.c.rep}/${lp.n} · ส่งคืน ${lp.c.ret}/${lp.n}`)}">${esc(t)}</span>`}
 const jbPathHtml=(j,ps,cls)=>`<ol class="jb-path ${cls||''}" aria-label="เส้นทางงาน">${jbPath(j,ps).map(s=>`<li class="${s.st||'todo'}" title="${esc(s.l+' · '+s.n)}"><i aria-hidden="true"></i><span>${esc(s.l)}</span>${cls==='v'?`<small>${esc(s.n)}</small>${s.f?flowChip(s.f):''}`:''}</li>`).join('')}</ol>`;
 const jbKinds=j=>{const l=(j.items||[]).filter(it=>String(it.tag||'').trim());return {fm:l.filter(it=>jbItemKind(it,j)==='fm').length,ins:l.filter(it=>jbItemKind(it,j)==='ins').length,jn:l.filter(it=>it.jobNo).length,n:l.length}};
+/* a draft's card (v4.91.0): no road / flow — what is filled so far, when it was last touched, ส่ง / ลบ in the form */
+function jbDraftCard(j){
+  const k=jbKinds(j);const age=Math.floor((Date.now()-new Date(j.updatedAt||j.createdAt||Date.now()))/864e5);const s=JB_STATE.draft;
+  const miss=jbMissing(j,j.items||[]).length;
+  return `<article class="jbl-card st-draft${age>JB_DRAFT_OLD?' old':''}" data-job-open="${esc(j.id)}" tabindex="0" role="button" aria-label="${esc(`ฉบับร่าง ${j.customer||j.customerTh||''}`)}" style="--c:${s.c}">
+    <header><b class="jbl-pn none">ฉบับร่าง</b>${jbStatePill(j)}<span class="grow"></span><span class="c ${miss?'bad':'ok'}">${miss?`ยังขาด ${miss} ช่อง`:'พร้อมส่ง'}</span></header>
+    <div class="jbl-cust jbl-cust1"><b title="${esc(j.customer||'')}">${esc(j.customer||'—')}</b>${j.customerTh?`<span title="${esc(j.customerTh)}">${esc(j.customerTh)}</span>`:''}${j.location?`<span class="loc" title="${esc(j.location)}">📍 ${esc(j.location)}</span>`:''}</div>
+    <div class="jbl-chips">${jbSvcList(j.svcType).length?`<span class="c svc">${jbSvcList(j.svcType).map(x=>esc(jbSvcShort[x])).join(' + ')}</span>`:''}${k.fm?`<span class="c fm">Flow Meter ${k.fm}</span>`:''}${k.ins?`<span class="c ins">Instrument ${k.ins}</span>`:''}${!k.n?'<span class="c none">ยังไม่มีเครื่อง</span>':''}</div>
+    <dl class="jbl-info"><div><dt>ลูกค้าต้องการ</dt><dd>${esc(jbWant(j))}</dd></div><div><dt>Sale</dt><dd>${esc(j.sale||'—')}</dd></div><div><dt>แก้ล่าสุด</dt><dd>${esc(j.updatedAt?fmtShort(new Date(j.updatedAt)):'—')}${age>JB_DRAFT_OLD?`<small class="bad">ค้าง ${age} วัน</small>`:''}</dd></div></dl>
+    <footer class="jbl-draft"><span>ยังไม่ส่ง · ${esc(String(j.createdBy||'').split('@')[0]||'—')}</span><span>เปิดแล้วกด "ส่งใบรับคำร้อง" เมื่อพร้อม</span></footer></article>`;
+}
 function jbCard(j){
+  if(jbIsDraft(j))return jbDraftCard(j);
   const ps=jbPlans(j);const lead=jbLead(j);const k=jbKinds(j);const s=JB_STATE[j.state]||JB_STATE.pending;
   const acc=j.state==='pending'&&jbCanAccept();/* รับงาน straight from the card (v4.85.0) */
   return `<article class="jbl-card st-${esc(j.state||'pending')}${jbUrgent(j)?' urg':''}${acc?' can-acc':''}" data-job-open="${esc(j.id)}" tabindex="0" role="button" aria-label="${esc(`${jbNo(j)} ${j.customer||''} ${s.th}`)}" style="--c:${s.c}">
     <header><b class="jbl-pn mono${j.planNo?'':' none'}">${esc(jbNo(j))}</b>${jbStatePill(j)}${jbNeedsReview(j)?'<span class="jb-rev">รอ review</span>':''}<span class="grow"></span>${flowChip(jobFlow(j,ps))}</header>
-    <div class="jbl-cust"><b>${esc(j.customer||'—')}</b>${j.location?`<span>${esc(j.location)}</span>`:''}</div>
-    <div class="jbl-chips">${jbSvcList(j.svcType).map(x=>`<span class="c svc">${esc(jbSvcShort[x])}</span>`).join('')}${k.fm?`<span class="c fm">Flow Meter ${k.fm}</span>`:''}${k.ins?`<span class="c ins">Instrument ${k.ins}</span>`:''}${!k.n?'<span class="c none">ยังไม่มีเครื่อง</span>':''}${k.n&&k.jn?`<span class="c jn">JOB No. ${k.jn}/${k.n}</span>`:''}${jbLabChip(j)}${j.state!=='cancelled'&&jbReqN(j)?`<span class="c jreq" title="Sale ขอเปิด JOB No. ก่อนกำหนด · รอ Planner อนุมัติ">ขอเปิด JOB ${jbReqN(j)}</span>`:''}${j.src==='mp'?'<span class="c mp">จาก Master Plan</span>':''}${jbUrgent(j)?'<span class="jb-urgent">ด่วน</span>':''}</div>
-    <dl class="jbl-info"><div><dt>ลูกค้าต้องการ</dt><dd>${esc(jbWant(j))}${lead!=null?`<small class="${jbShort(j)?'bad':''}">${lead<0?'ส่งหลังวันงาน':`ล่วงหน้า ${lead} วันทำงาน`}</small>`:''}</dd></div><div><dt>Sale</dt><dd>${esc(j.sale||'—')}</dd></div><div><dt>รับคำร้อง</dt><dd>${esc(j.bookedAt?fmtShort(new Date(j.bookedAt)):'—')}</dd></div></dl>
+    <div class="jbl-cust jbl-cust1"><b title="${esc(j.customer||'')}">${esc(j.customer||'—')}</b>${j.customerTh?`<span title="${esc(j.customerTh)}">${esc(j.customerTh)}</span>`:''}${j.location?`<span class="loc" title="${esc(j.location)}">📍 ${esc(j.location)}</span>`:''}</div>
+    <div class="jbl-chips">${jbSvcList(j.svcType).length?`<span class="c svc">${jbSvcList(j.svcType).map(x=>esc(jbSvcShort[x])).join(' + ')}</span>`:''}${k.fm?`<span class="c fm">Flow Meter ${k.fm}</span>`:''}${k.ins?`<span class="c ins">Instrument ${k.ins}</span>`:''}${!k.n?'<span class="c none">ยังไม่มีเครื่อง</span>':''}${k.n&&k.jn?`<span class="c jn">JOB No. ${k.jn}/${k.n}</span>`:''}${jbLabChip(j)}${j.state!=='cancelled'&&jbReqN(j)?`<span class="c jreq" title="Sale ขอเปิด JOB No. ก่อนกำหนด · รอ Planner อนุมัติ">ขอเปิด JOB ${jbReqN(j)}</span>`:''}${j.src==='mp'?'<span class="c mp">จาก Master Plan</span>':''}${jbUrgent(j)?'<span class="jb-urgent">ด่วน</span>':''}</div>
+    <dl class="jbl-info"><div><dt>ลูกค้าต้องการ</dt><dd>${esc(jbWant(j))}${lead!=null?`<small class="${jbShort(j)?'bad':''}">${lead<0?'ส่งหลังวันงาน':`ล่วงหน้า ${lead} วันทำงาน`}</small>`:''}</dd></div><div><dt>Sale</dt><dd class="one" title="${esc(j.sale||'')}">${esc(j.sale||'—')}</dd></div><div><dt>รับคำร้อง</dt><dd>${esc(j.bookedAt?fmtShort(new Date(j.bookedAt)):'—')}</dd></div></dl>
     ${jbPathHtml(j,ps)}
-    ${j.detail?`<p class="jbl-det">${esc(j.detail)}</p>`:''}
+    ${j.detail?`<p class="jbl-det" title="${esc(j.detail)}">${esc(j.detail)}</p>`:''}
+    ${j.note?`<p class="jb-pnote" title="${esc('รายละเอียดงานถึง Planner (ไม่พิมพ์ลงใบ)\n'+j.note)}"><b>ถึง Planner:</b> ${esc(j.note)}</p>`:''}
     ${acc?`<footer class="jbl-acc"><span>รอ${isPlanner()?' Planner':'คุณ'}รับงาน · ${esc((acceptFlow(j)||[])[1]||'')}</span><button type="button" class="btn primary sm" data-jb-qacc="${esc(j.id)}" aria-label="${esc(`รับงาน ${jbNo(j)} ${j.customer||''}`)}">✓ รับงาน</button></footer>`:''}</article>`;
 }
 function fillJobs(){
@@ -261,7 +296,7 @@ function renderJobs(){
   const cnt=t=>FM.filter(j=>jbTabOf(j)===t).length;const late=FM.filter(j=>j.state==='pending'&&(acceptFlow(j)||[])[0]==='delay').length;
   const K=jbKpiRows();const k=jbKpi();
   const pct=v=>v==null?'—':v+'%';const view=S.jbF.view==='kpi'?'kpi':'list';
-  const n=id=>id==='all'?FM.length:id==='open'?cnt('pending')+cnt('review')+cnt('noplan'):cnt(id);
+  const n=id=>id==='all'?FM.filter(j=>!jbIsDraft(j)).length:id==='open'?cnt('pending')+cnt('review')+cnt('noplan'):cnt(id);
   const warn={pending:late?`Delay ${late}`:'',review:cnt('review')?'ต้องตรวจ':''};
   return `<div class="jbl">
     <section class="jbl-bar">
@@ -292,8 +327,9 @@ function jbSaleOptions(cur){
 function jbTypeOptions(cur){const fmFirst=(a,b)=>(a.line==='fm'?0:1)-(b.line==='fm'?0:1);/* Flow Meter and Instrument types both (v4.57.0), Flow Meter first */
   return `<option value="">— เลือกหัวข้องาน —</option>`+activeTypes().filter(t=>!isLeaveId(t.id)).sort(fmFirst).concat(cur&&!activeTypes().some(t=>t.id===cur)&&jobTypes().find(t=>t.id===cur)?[jobTypes().find(t=>t.id===cur)]:[]).map(t=>`<option value="${esc(t.id)}"${t.id===cur?' selected':''}>${esc(t.name)}</option>`).join('')}
 function openJob(id){
-  const j=id?jbById(id):null;if(id&&!j)return;qrReady();/* QR on the print head (js/features/qr.js) */
-  const ed=j?j.state!=='cancelled'&&canBook():canBook();const dis=ed?'':' disabled';
+  const j=id?jbById(id):null;if(id&&!j)return;if(j&&!jbSeen(j))return;qrReady();/* QR on the print head (js/features/qr.js) */
+  const dr=jbIsDraft(j);/* ฉบับร่าง (v4.91.0): only its creator / the Planner open it */
+  const ed=j?(dr?jbDraftMine(j)&&canBook():j.state!=='cancelled'&&canBook()):canBook();const dis=ed?'':' disabled';
   const v=Object.assign({svcType:'inhouse',period:'full',sale:'',line:'fm',certSame:true,materialBy:'',installBy:'',transportBy:'',adjust:''},j||{});
   /* line: Flow Meter for every new request; an older one keeps what it had (Instrument requests stay Instrument) */
   jbEdit={id:j?j.id:null,line:j?(j.line||''):'fm',items:(Array.isArray(v.items)&&v.items.length?v.items:[{product:'Flowmeter'}]).map(x=>Object.assign({id:x.id||newId('u'),witness:[]},x,{kind:jbItemKind(x,v)})),ed,open:new Set()/* meter rows opened with "เพิ่มเติม" (v4.70.0) */};
@@ -302,9 +338,12 @@ function openJob(id){
   const inp=(k,attrs)=>`<input id="jb-${k}" name="${k}" value="${esc(v[k]==null?'':v[k])}"${attrs||''}${dis}>`;
   const rad=(k,list)=>`<div class="jb-rad" role="radiogroup">${list.map(([val,l,sub])=>`<label><input type="radio" name="jb-${k}" value="${val}"${v[k]===val?' checked':''}${dis}><span>${esc(l)}${sub?`<small>${esc(sub)}</small>`:''}</span></label>`).join('')}</div>`;
   const chk=(k,list)=>`<div class="jb-chk">${list.map(x=>`<label><input type="checkbox" data-jbchk="${k}" value="${esc(x)}"${(v[k]||[]).includes(x)?' checked':''}${dis}><span>${esc(x)}</span></label>`).join('')}</div>`;
+  /* หมายเหตุ under Material / Adjust / Disconnect & Install / Transportation (v4.90.1, user: "เพิ่มหมายเหตุด้วยในแต่ละหัวข้อ ไม่ต้องใส่ข้อมูลในใบด้วย"):
+     shown in this app only, never printed on FLS-F-018 */
+  const hn=(k,what)=>`<label class="jb-hnote"><span>หมายเหตุ <small>(ไม่พิมพ์ลงใบ)</small></span><textarea id="jb-${k}" name="${k}" rows="1" maxlength="500" placeholder="หมายเหตุเรื่อง ${esc(what)}" aria-label="หมายเหตุ ${esc(what)}"${dis}>${esc(v[k]||'')}</textarea></label>`;
   const hist=S.tasks.concat(ALL.data||[...known.values()]);const opt=list=>[...new Set(list.map(x=>String(x||'').trim()).filter(Boolean))].slice(0,400).map(c=>`<option value="${esc(c)}">`).join('');
-  $('#jbTitle').textContent=j?`${jbNo(j)} · ${j.customer||''}`:'ใบรับคำร้องขอรับบริการสอบเทียบ · ใบใหม่';
-  $('#jbSub').textContent=j?`${(JB_STATE[j.state]||JB_STATE.pending).th}${j.planNo?'':' · เลขที่คำร้อง (PN) ออกเมื่อบันทึก'} · รับคำร้องเมื่อ ${jbWhen(j.bookedAt)}`:'ใบรับคำร้องขอรับบริการสอบเทียบ (FLS-F-018) · กดส่งแล้วระบบออกเลข PN และส่งเครื่องเข้า Master Plan ให้ แล้วส่งให้ Planner รับงาน';
+  $('#jbTitle').textContent=j?`${jbNo(j)} · ${j.customer||j.customerTh||''}`:'ใบรับคำร้องขอรับบริการสอบเทียบ · ใบใหม่';
+  $('#jbSub').textContent=dr?`ฉบับร่าง · ยังไม่ส่งให้ Planner · แก้ล่าสุด ${jbWhen(j.updatedAt||j.createdAt)} · กดส่งแล้วระบบออกเลข PN และส่งเครื่องเข้า Master Plan`:j?`${(JB_STATE[j.state]||JB_STATE.pending).th}${j.planNo?'':' · เลขที่คำร้อง (PN) ออกเมื่อบันทึก'} · รับคำร้องเมื่อ ${jbWhen(j.bookedAt)}`:'ใบรับคำร้องขอรับบริการสอบเทียบ (FLS-F-018) · กดส่งแล้วระบบออกเลข PN และส่งเครื่องเข้า Master Plan ให้ แล้วส่งให้ Planner รับงาน';
   /* ปีที่ทำงาน → PN-YY-NNNN issued when Sale sends (v4.65.0); the year is locked once the request has a PN */
   const wy=jbYearOf(v.workYear||(j&&jbPnYear(j.planNo)?'20'+jbPnYear(j.planNo):''));const cy=new Date().getFullYear();
   const yrs=[...new Set([cy-1,cy,cy+1,cy+2,Number(wy)])].sort();const yLock=!!(j&&j.planNo);
@@ -321,7 +360,9 @@ function openJob(id){
       ${sec('cust',1,'ลูกค้าและผู้ติดต่อ','ส่วนที่ 1 · สำหรับ Sale · เลขที่คำร้องออกจากปีที่ทำงาน',`<div class="ncr-grid jb-grid">
         ${f('workYear','ปีที่ทำงาน (ค.ศ.) <b class="req">*</b>',`<select id="jb-workYear" name="workYear"${yLock?' disabled title="ล็อกตามเลข PN ที่ออกแล้ว"':dis}>${yrs.map(y=>`<option value="${y}"${String(y)===wy?' selected':''}>${y} (พ.ศ. ${y+543})</option>`).join('')}</select>`)}
         <div class="field"><span class="lbl">เลขที่คำร้อง (PN No.)</span><span class="jb-line" id="jbPnShow">${pnShow}</span></div>
-        ${f('customer','บริษัท / ลูกค้า (Customer) <b class="req">*</b>',inp('customer',' list="jb-dl-cust" maxlength="120"'))}
+        ${f('customer','บริษัท / ลูกค้า <small>(ภาษาอังกฤษ · ชื่อหลักในระบบ)</small> <b class="req">*</b>',inp('customer',' list="jb-dl-cust" maxlength="120" placeholder="เช่น MOC" lang="en"'))}
+        ${/* v4.90.2 (user: "อยากให้ใส่ภาษาอังกฤษ 1 ช่อง ภาษาไทย 1 ช่อง"; chose English = the main name everywhere · both required · both printed) */''}
+        ${f('customerTh','บริษัท / ลูกค้า <small>(ภาษาไทย)</small> <b class="req">*</b>',inp('customerTh',' list="jb-dl-custth" maxlength="160" placeholder="เช่น บริษัท ... จำกัด" lang="th"'))}
         ${f('sale','Contact Sale <b class="req">*</b>',`<select id="jb-sale" name="sale"${dis}>${jbSaleOptions(v.sale)}</select>`)}
         ${f('location','สถานที่ทำงาน / Plant <b class="req">*</b>',inp('location',' list="jb-dl-loc" maxlength="120"'))}
         ${f('contact','ผู้ติดต่อ (ชื่อ และ เบอร์โทร)',inp('contact',' maxlength="200" placeholder="เช่น K.สมชาย 081-234-5678" autocomplete="off"')+(contactPhones(v.contact)?`<small class="hint">โทร ${telLinks(contactPhones(v.contact))}</small>`:''))}
@@ -336,17 +377,19 @@ function openJob(id){
         ${f('svcType','ความต้องการรับบริการ <b class="req">*</b> <small>(เลือกได้หลายอัน)</small>',`<div class="jb-rad jbf-svc" role="group">${JB_SVC.map(([val,l,sub])=>`<label><input type="checkbox" name="jb-svcType" value="${val}"${jbSvcList(v.svcType).includes(val)?' checked':''}${dis}><span>${esc(l)}<small>${esc(sub)}</small></span></label>`).join('')}</div>`,'wide')}
         <div class="ncr-grid jb-grid">
         ${f('wantFrom','วันที่ลูกค้าต้องการ <b class="req">*</b> <small>(เดือนที่ลง Master Plan)</small>',inp('wantFrom',' type="date"'))}
-        ${f('detail','รายละเอียดงาน / ขอบเขต (Scope)',`<textarea id="jb-detail" name="detail" rows="3" maxlength="3000" placeholder="เช่น Switch Flowmeter Coriolis · Remove → Cal ที่ Lab → Install คืน · ต้องมี Work Permit"${dis}>${esc(v.detail||'')}</textarea>`,'wide')}
+        ${f('detail','หมายเหตุเพิ่มเติม',`<textarea id="jb-detail" name="detail" rows="3" maxlength="3000" placeholder="เช่น Switch Flowmeter Coriolis · Remove → Cal ที่ Lab → Install คืน · ต้องมี Work Permit"${dis}>${esc(v.detail||'')}</textarea><small class="hint">พิมพ์ลงใบรับคำร้อง (ช่องบันทึกเพิ่มเติม)</small>`,'wide')}
+        ${/* v4.89.3 (user: "เพิ่มหมายเหตุ … ถึง planer ไม่ต้องไปใส่ในใบ"): the request's own `note` (in the form until v4.68.0) is back — shown in this app only, never printed */''}
+        ${f('note','รายละเอียดงานถึง Planner <small>(ไม่พิมพ์ลงใบรับคำร้อง)</small>',`<textarea id="jb-note" name="note" rows="2" maxlength="1000" placeholder="เช่น ลูกค้าขอเข้างานช่วงเช้า · รอ PO ก่อนยืนยัน · ขอทีมชุดเดิม"${dis}>${esc(v.note||'')}</textarea>`,'wide')}
         </div>`)}
       ${sec('items',3,'รายการเครื่องที่ส่งสอบเทียบ','UUTs List and Calibration Requirements · กด "เพิ่มเติม" ที่แถวเพื่อกรอกช่องอื่น · เป็นต้นทางของ Master Plan · Weekly Cal / Ins · Check Sheet',`<div id="jbItems">${jbItemsHtml()}</div>`,
         (j&&(j.items||[]).some(it=>String(it.jobNo||'').trim())?`<button type="button" class="btn sm" data-jnl-job="${esc(j.id)}" title="พิมพ์ป้าย QR JOB No. ติดเครื่อง (ทุกเครื่องที่เปิด JOB แล้ว)">🏷 พิมพ์ป้าย QR</button>`:'')+
-        (ed?'<button type="button" class="btn sm" data-jbit-add="fm">+ Flow Meter</button><button type="button" class="btn sm" data-jbit-add="ins">+ Instrument</button><button type="button" class="btn sm" data-jbx-imp title="เพิ่มรายการเครื่องจากไฟล์ Excel (.xlsx / .xls / .csv) · ดูตัวอย่างก่อนเพิ่ม">นำเข้าจาก Excel</button><button type="button" class="btn sm ghost" data-jbx-tpl title="ไฟล์ตัวอย่างหัวคอลัมน์ที่ระบบอ่านได้">แม่แบบ</button><input type="file" id="jbXlsx" accept=".xlsx,.xls,.csv" hidden>':''))}
+        (ed?'<button type="button" class="btn sm" data-jbit-add="fm">+ Flow Meter</button><button type="button" class="btn sm" data-jbit-add="ins">+ Instrument</button><button type="button" class="btn sm" data-jbx-imp title="เพิ่มรายการเครื่องจากไฟล์ Excel (.xlsx / .xls / .csv) · ดูตัวอย่างก่อนเพิ่ม">นำเข้าจาก Excel</button><button type="button" class="btn sm ghost" data-jbx-tpl title="ฟอร์ม Excel สำหรับกรอกรายการเครื่อง แล้วกด นำเข้าจาก Excel">⬇ ดาวน์โหลดฟอร์ม Excel</button><input type="file" id="jbXlsx" accept=".xlsx,.xls,.csv" hidden>':''))}
       ${sec('extra',4,'ความต้องการเพิ่มเติม','Require report · Material · Adjust · Disconnect & Install · Transportation',`<div class="ncr-grid jb-grid">
         ${f('reports','Require report',chk('reports',JB_REPORTS)+inp('reportOther',' maxlength="120" placeholder="อื่นๆ (ระบุ)"'),'wide')}
-        ${f('materialBy','Material',rad('materialBy',Object.entries(JB_BY))+chk('materials',JB_MATERIALS))}
-        ${f('adjust','Left FLOWLAB adjust to meter',rad('adjust',[['accept','ACCEPT'],['notaccept','NOT ACCEPT']])+inp('adjustPoints',' maxlength="120" placeholder="As found / Points"'))}
-        ${f('installBy','Disconnect & Install',rad('installBy',Object.entries(JB_BY))+`<div class="jb-2">${inp('disconnectDate',' type="date" title="วันที่ถอด"')}${inp('installDate',' type="date" title="วันที่ติดตั้ง"')}</div><small class="hint">วันที่ถอด · วันที่ติดตั้ง</small>`)}
-        ${f('transportBy','Transportation / Receive & Return',rad('transportBy',Object.entries(JB_BY))+`<div class="jb-2">${inp('receiveDate',' type="date" title="วันที่รับเครื่อง"')}${inp('returnDate',' type="date" title="วันที่ส่งคืน"')}</div><small class="hint">วันที่รับเครื่อง · วันที่ส่งคืน</small>`)}
+        ${f('materialBy','Material',rad('materialBy',Object.entries(JB_BY))+chk('materials',JB_MATERIALS)+hn('materialNote','Material'))}
+        ${f('adjust','Left FLOWLAB adjust to meter',rad('adjust',[['accept','ACCEPT'],['notaccept','NOT ACCEPT']])+inp('adjustPoints',' maxlength="120" placeholder="As found / Points"')+hn('adjustNote','Left FLOWLAB adjust'))}
+        ${f('installBy','Disconnect & Install',rad('installBy',Object.entries(JB_BY))+`<div class="jb-2">${inp('disconnectDate',' type="date" title="วันที่ถอด"')}${inp('installDate',' type="date" title="วันที่ติดตั้ง"')}</div><small class="hint">วันที่ถอด · วันที่ติดตั้ง</small>`+hn('installNote','Disconnect & Install'))}
+        ${f('transportBy','Transportation / Receive & Return',rad('transportBy',Object.entries(JB_BY))+`<div class="jb-2">${inp('receiveDate',' type="date" title="วันที่รับเครื่อง"')}${inp('returnDate',' type="date" title="วันที่ส่งคืน"')}</div><div class="jb-2">${inp('receiveTime',' type="time" title="เวลารับเครื่อง" aria-label="เวลารับเครื่อง"')}${inp('returnTime',' type="time" title="เวลาส่งคืน" aria-label="เวลาส่งคืน"')}</div><small class="hint">วันที่ / เวลารับเครื่อง · วันที่ / เวลาส่งคืน</small>${inp('transportCargo',' maxlength="80" autocomplete="off" placeholder="ของที่ขน / ขนาด เช่น มิเตอร์ 3 เครื่อง · ลัง 1×1 ม." aria-label="ของที่ขน / ขนาด (รถ GA)"')}<div id="jbGa">${jbGaHtml(j)}</div>`+hn('transportNote','Transportation'))}
         <div class="field"><label class="jb-urg"><input type="checkbox" id="jb-highPressure"${v.highPressure?' checked':''}${dis}> High Pressure Flow meter</label></div>
       </div>`)}
       <!-- "สำหรับวางแผน" removed (user, 1 Dec 2026, v4.68.0); older values stay (jbRead leaves them out) -->
@@ -354,18 +397,21 @@ function openJob(id){
         ${j.state==='accepted'?jbPlansHtml(j):''}${typeof csJobHtml==='function'?csJobHtml(j):''}
         ${j.state!=='cancelled'&&canBook()?`<details class="jb-cancel"><summary>ยกเลิกใบรับคำร้องนี้</summary><div class="field"><label for="jb-cancelWhy">เหตุผลที่ยกเลิก</label><textarea id="jb-cancelWhy" rows="2" maxlength="500" placeholder="เช่น ลูกค้ายกเลิกงาน · เลื่อนไม่มีกำหนด"></textarea></div><button type="button" class="btn danger sm" data-job-cancel>ยืนยันยกเลิกใบรับคำร้อง</button></details>`:''}
         ${isoHistoryHtml(j)}`):''}
-      <datalist id="jb-dl-cust">${opt(hist.map(x=>x.customer).concat(S.jobs.map(x=>x.customer)))}</datalist><datalist id="jb-dl-loc">${opt(hist.map(x=>x.location).concat(S.jobs.map(x=>x.location)))}</datalist>
+      <datalist id="jb-dl-cust">${opt(hist.map(x=>x.customer).concat(S.jobs.map(x=>x.customer)))}</datalist><datalist id="jb-dl-custth">${opt(S.jobs.map(x=>x.customerTh))}</datalist><datalist id="jb-dl-loc">${opt(hist.map(x=>x.location).concat(S.jobs.map(x=>x.location)))}</datalist>
       <datalist id="jb-dl-out">${JB_OUTPUTS.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
       <p class="form-err" id="jbErr" hidden></p>
     </div>
     <aside class="jbf-side" id="jbSide" aria-label="สรุปใบรับคำร้อง"></aside>
   </div>`;
   jbEdit.live=true;jbSideSync();jbNavSpy();
-  $('#jbSave').hidden=!ed;$('#jbSave').textContent=j?'บันทึกใบรับคำร้อง':'ส่งใบรับคำร้อง (ออก PN)';$('#jbDel').hidden=!j||!isPlanner()/* deletes everything linked: Admin / Planner only (v4.76.0) */;$('#jbPrint').hidden=!j&&!ed;$('#jbPdf').hidden=!j&&!ed;/* a new request prints as a draft (user, 27 Nov 2026) */
-  const ns=j?jbSheets(j).length:0;$('#jbPdfAll').hidden=!ns;$('#jbPdfAll').textContent=`PDF ทั้งชุด (${ns+1} ใบ)`;
+  jbEdit.snap0=JSON.stringify(jbRead());/* what the form held when opened: closing with changes asks to keep a draft (v4.91.0) */
+  $('#jbSave').hidden=!ed;$('#jbSave').textContent=j&&!dr?'บันทึกใบรับคำร้อง':'ส่งใบรับคำร้อง (ออก PN)';$('#jbDel').hidden=!j||dr||!isPlanner()/* deletes everything linked: Admin / Planner only (v4.76.0) */;
+  $('#jbDraft').hidden=!ed||!!(j&&!dr);$('#jbDraftDel').hidden=!dr||!jbDraftMine(j);$('#jbPrint').hidden=!j&&!ed;$('#jbPdf').hidden=!j&&!ed;/* a new request prints as a draft (user, 27 Nov 2026) */
+  $('#jbPlanBtn').hidden=!(j&&j.state==='accepted'&&S.canWrite);/* + ลงแผนรายวัน beside PDF (v4.92.0) */const ns=j?jbSheets(j).length:0;$('#jbPdfAll').hidden=!ns;$('#jbPdfAll').textContent=`PDF ทั้งชุด (${ns+1} ใบ)`;
   /* รับงาน = a bar fixed above the footer, on screen wherever the form is scrolled (v4.85.0) */
   const ab=$('#jbAccBar');if(ab){const acc=!!(j&&j.state==='pending'&&jbCanAccept());ab.hidden=!acc;ab.innerHTML=acc?jbAcceptHtml(j):''}
   const d=$('#jbDlg');if(!d.open)d.showModal();
+  if(j)jbGaLoad(j);/* รถ GA รับ / ส่งคืน (v4.92.0) */
   if(j&&j.state==='accepted')jbLoadPlans(j).then(()=>{if(jbEdit&&jbEdit.id===j.id){const b=$('#jbPlans');if(b)b.outerHTML=jbPlansHtml(jbById(j.id)||j)}});
   setTimeout(()=>{const x=$('#jb-customer');if(x&&ed&&!j)x.focus()},40);
 }
@@ -413,8 +459,12 @@ function jbItemsHtml(){
   const dt=(i,k)=>`<input type="date" data-jbit="${i}|${k}" value="${esc(/^\d{4}-\d{2}-\d{2}$/.test(L[i][k]||'')?L[i][k]:'')}"${dis}>`;
   const MORE={fm:['product','cls','output','points','acc','interval','method','accr','round','refer'],ins:['output','points','remove','cal','install','bu','rs','acc','interval','method','accr','round','refer']};
   const filled=(it,kd)=>MORE[kd].filter(k=>it[k]&&!(k==='product'&&/^(Flowmeter|Instrument)$/.test(it[k]))).length+((it.witness||[]).length?1:0);
+  /* Calibration interval = a list + "อื่นๆ (พิมพ์เอง)" (v4.89.6); a stored value outside the list opens as อื่นๆ with its text */
+  const iv=(i,it)=>{const cur=String(it.interval||'').trim();const cv=jbIvCanon(cur);const oth=(jbEdit&&jbEdit.ivo&&jbEdit.ivo.has(it.id))||(!!cur&&!JB_INTERVALS.includes(cv));
+    const s=`<select data-jbiv="${i}" aria-label="Calibration interval เครื่องที่ ${i+1}"${dis}><option value="">—</option>${JB_INTERVALS.map(x=>`<option${!oth&&cv===x?' selected':''}>${x}</option>`).join('')}<option value="__other"${oth?' selected':''}>อื่นๆ (พิมพ์เอง)</option></select>`;
+    return lbl('Calibration interval',oth?`<div class="jb-iv">${s}${inp(i,'interval',` maxlength="20" placeholder="เช่น 18 เดือน" aria-label="Calibration interval (พิมพ์เอง) เครื่องที่ ${i+1}"`)}</div>`:s,oth?'w2':'')};
   const more=(i,it,ins)=>{const c=(k,t,a,cls)=>lbl(t,inp(i,k,a),cls);
-    const common=`${c('points','Calibration point',` maxlength="120" placeholder="${ins?'0, 25, 50, 75, 100 %':'@ 1500, 2500, 3000 … kg/h'}"`,'w2')}${c('acc','Accuracy (±)',' maxlength="20"')}${c('interval','Calibration interval',' maxlength="20" placeholder="1 ปี"')}
+    const common=`${c('points','Calibration point',` maxlength="120" placeholder="${ins?'0, 25, 50, 75, 100 %':'@ 1500, 2500, 3000 … kg/h'}"`,'w2')}${c('acc','Accuracy (±)',' maxlength="20"')}${iv(i,it)}
       ${lbl('Method',sel(i,'method',o(JB_METHOD_OF[ins?'ins':'fm'].concat(it.method&&!jbMethodOk(ins?'ins':'fm',it.method)?[Number(it.method)]:[]).map(n=>[n,JB_METHODS[n-1]||String(n)]),it.method,'—')),'w2')}${lbl('ISO/IEC 17025 Accredit',sel(i,'accr',o([['yes','YES'],['no','NO']],it.accr,'—')))}
       ${lbl('Round',sel(i,'round',o(CAL_ROUNDS.concat(it.round&&!CAL_ROUNDS.includes(it.round)?[it.round]:[]).map(r=>[r,r]),it.round,'—')))}${c('refer','Refer Job No.',' maxlength="40"')}
       <div class="jb-wit w2"><span>Witness</span>${JB_WITNESS.map(([k,l])=>`<label><input type="checkbox" data-jbitw="${i}|${k}"${(it.witness||[]).includes(k)?' checked':''}${dis}>${l}</label>`).join('')}</div>`;
@@ -473,6 +523,7 @@ async function jbAcceptDo(j,pnIn,noteIn,err){
     /* another PN typed: the Master Plan rows sent under the old one follow (mp-jobs.js), then the meters are sent again */
     if(was&&was!==pn&&typeof mpjRenamePn==='function')await mpjRenamePn(was,pn,String(j.wantFrom||ymd(new Date())).slice(0,7));
     if(typeof jbToMp==='function')jbToMp(x);/* meters → Master Plan */
+    if(was!==pn)jbGaFollow(x);/* รถ GA plans carry the new PN (v4.92.0) */
     return x}
   catch(e){err(errText(e));noteWriteError(e);return false}
 }
@@ -495,6 +546,7 @@ function jbQuickAcc(id){
       ${row('ลูกค้าต้องการ',`${esc(jbWant(j))}${lead!=null?`<small class="${jbShort(j)?'bad':''}">${lead<0?'ส่งหลังวันงาน':`ล่วงหน้า ${lead} วันทำงาน`}</small>`:''}`)}
       ${row('รับคำร้อง',`${esc(jbWhen(j.bookedAt))}${f?`<small class="${f[0]==='delay'?'bad':''}">${esc(f[1])}</small>`:''}`)}</dl>
     ${j.detail?`<p class="jbq-det">${esc(j.detail)}</p>`:''}
+    ${j.note?`<p class="jb-pnote"><b>รายละเอียดงานถึง Planner:</b> ${esc(j.note)}</p>`:''}
     <div class="jbq-f">${jbAccFields(j,'jbq')}</div><p class="hint jbq-hint">${esc(jbPnHint(j))} · การรับงาน = ยืนยันว่ารับทราบแล้ว และบันทึกเวลาตอบรับ</p>
     <p class="jb-acb-err" id="jbqErr" role="alert" hidden></p>
     <div class="confirm-act"><button type="button" class="btn" data-jbq="close">ยกเลิก</button><button type="button" class="btn" data-jbq="open">ดูใบรับคำร้องเต็ม</button><button type="button" class="btn primary" data-jbq="ok">✓ รับงาน</button></div></div>`;
@@ -511,16 +563,16 @@ async function jbQuickGo(d){
 }
 function jbPlansHtml(j){
   const ps=jbPlans(j);
-  return `<div class="jb-plans" id="jbPlans"><div class="jb-ph"><b>แผนรายวันจากใบรับคำร้องนี้ (${ps.length})</b>${S.canWrite?'<button type="button" class="btn sm primary" data-job-plan>+ ลงแผนรายวัน</button>':''}</div>
+  return `<div class="jb-plans" id="jbPlans"><div class="jb-ph"><b>แผนรายวันจากใบรับคำร้องนี้ (${ps.length})</b></div>
     ${ps.length?`<ul>${ps.map(t=>`<li><button type="button" class="jb-pl" data-edit="${esc(t.id)}"><span class="num">${esc(fmtDay(t.date))} · ${esc(pName(t))}</span><span>${esc(typeLabel(t))}${(t.staffIds||[]).length?' · '+esc(teamNames(t).join(', ')):' · ยังไม่จัดคน'}</span>${noStatus(t)?'':`<span class="ncr-st" style="--c:${(STATUS[t.status]||STATUS.planned).color}">${esc(stTh(t.status))}</span>`}${flowChip(planFlow(t))}</button></li>`).join('')}</ul>`
-      :'<p class="hint">ยังไม่ลงแผน · กด "+ ลงแผนรายวัน" ระบบนำข้อมูลจากใบรับคำร้องไปกรอกในแผนให้ (ลูกค้า สถานที่ ผู้ติดต่อ Sale รายละเอียด PN วันที่) ไม่ต้องพิมพ์ซ้ำ</p>'}</div>`;
+      :'<p class="hint">ยังไม่ลงแผน · กด "+ ลงแผนรายวัน" ข้างปุ่ม PDF ด้านล่าง ระบบนำข้อมูลจากใบรับคำร้องไปกรอกในแผนให้ (ลูกค้า สถานที่ ผู้ติดต่อ Sale รายละเอียด PN วันที่) ไม่ต้องพิมพ์ซ้ำ</p>'}</div>`;
 }
 function jbErr(m){const e=$('#jbErr');if(e){e.textContent=m||'';e.hidden=!m;if(m)e.scrollIntoView({block:'nearest'})}}
 /* ---------- the form's right column + section menu (v4.70.0): what is filled, what is missing, where the request is on its road ---------- */
 const jbFilledRow=it=>JB_ITEM_F.some(k=>it[k]&&k!=='kind'&&!(k==='product'&&/^(Flowmeter|Instrument)$/.test(it[k])))||(it.witness||[]).length;
-function jbMissing(v){
-  const L=(jbEdit&&jbEdit.items)||[];
-  return [['cust',!v.customer&&'บริษัท / ลูกค้า'],['cust',!v.location&&'สถานที่ทำงาน / Plant'],['cust',!v.sale&&'Contact Sale'],
+function jbMissing(v,items){
+  const L=items||(jbEdit&&jbEdit.items)||[];
+  return [['cust',!v.customer&&'บริษัท / ลูกค้า (ภาษาอังกฤษ)'],['cust',!v.customerTh&&'บริษัท / ลูกค้า (ภาษาไทย)'],['cust',!v.location&&'สถานที่ทำงาน / Plant'],['cust',!v.sale&&'Contact Sale'],
     ['svc',!v.svcType&&'ความต้องการรับบริการ'],['svc',!v.wantFrom&&'วันที่ลูกค้าต้องการ'],
     ['items',L.some(it=>!String(it.tag||'').trim()&&jbFilledRow(it))&&'TAG No. ของเครื่องที่กรอกไว้']].filter(x=>x[1]);
 }
@@ -528,13 +580,13 @@ function jbSideSync(){
   const el=$('#jbSide');if(!el||!jbEdit)return;const j=jbEdit.id?jbById(jbEdit.id):null;const v=jbRead();
   const miss=jbMissing(v);const k=jbKinds(v);const pn=j&&j.planNo;
   const row=(t,d)=>`<div><dt>${t}</dt><dd>${d||'—'}</dd></div>`;
-  el.innerHTML=`<div class="jbs-card jbs-pn"><span>เลขที่คำร้อง (PN No.)</span><b class="mono">${esc(pn||nextPlanNo(v.workYear))}</b><small>${pn?esc(`ปีที่ทำงาน 20${jbPnYear(pn)}`):'ออกให้เมื่อกดส่ง'}</small>
-      <div class="jbs-state">${j?`${jbStatePill(j)}${jbNeedsReview(j)?'<span class="jb-rev">รอ review</span>':''}${flowChip(jobFlow(j))}`:'<span class="ncr-st" style="--c:var(--muted)">ฉบับร่าง · ยังไม่ส่ง</span>'}</div></div>
-    <div class="jbs-card"><dl class="jbs-dl">${row('ลูกค้า',esc(v.customer))}${row('สถานที่',esc(v.location))}${row('Sale',esc(v.sale))}${row('ลูกค้าต้องการ',v.wantFrom?esc(fmtDay(v.wantFrom)):'')}${row('บริการ',jbSvcList(v.svcType).map(x=>esc(jbSvcShort[x])).join(' + '))}</dl></div>
+  el.innerHTML=`<div class="jbs-card jbs-pn"><span>เลขที่คำร้อง (PN No.)</span><b class="mono">${esc(pn||nextPlanNo(v.workYear))}</b><small>${pn?esc(`ปีที่ทำงาน 20${jbPnYear(pn)}`):jbIsDraft(j)?'ฉบับร่าง · ออกเลขให้เมื่อกดส่ง':'ออกให้เมื่อกดส่ง'}</small>
+      <div class="jbs-state">${j&&!jbIsDraft(j)?`${jbStatePill(j)}${jbNeedsReview(j)?'<span class="jb-rev">รอ review</span>':''}${flowChip(jobFlow(j))}`:'<span class="ncr-st" style="--c:var(--muted)">ฉบับร่าง · ยังไม่ส่ง</span>'}</div></div>
+    <div class="jbs-card"><dl class="jbs-dl">${row('ลูกค้า',esc(v.customer)+(v.customerTh?`<br><small>${esc(v.customerTh)}</small>`:''))}${row('สถานที่',esc(v.location))}${row('Sale',esc(v.sale))}${row('ลูกค้าต้องการ',v.wantFrom?esc(fmtDay(v.wantFrom)):'')}${row('บริการ',jbSvcList(v.svcType).map(x=>esc(jbSvcShort[x])).join(' + '))}</dl></div>
     <div class="jbs-card jbs-meters"><div class="fm"><b>${k.fm}</b><span>Flow Meter</span></div><div class="ins"><b>${k.ins}</b><span>Instrument</span></div><div><b>${k.jn}<small>/${k.n}</small></b><span>มี JOB No.</span></div></div>
     ${jbEdit.ed?(miss.length?`<div class="jbs-card jbs-miss"><b>ยังขาด ${miss.length} ช่อง</b><ul>${miss.map(([s,l])=>`<li><button type="button" class="lnk" data-jbs-go="${s}">${esc(l)}</button></li>`).join('')}</ul></div>`
       :`<div class="jbs-card jbs-ok">✓ กรอกช่องที่ต้องใช้ครบแล้ว${k.n?'':' · ยังไม่มีรายการเครื่อง'}</div>`):''}
-    ${j?`<div class="jbs-card"><b class="jbs-h">เส้นทางงาน</b>${jbPathHtml(j,null,'v')}</div>`:''}`;
+    ${j&&!jbIsDraft(j)?`<div class="jbs-card"><b class="jbs-h">เส้นทางงาน</b>${jbPathHtml(j,null,'v')}</div>`:''}`;
   const sm=new Set(miss.map(x=>x[0]));
   ['cust','svc','items','extra','flow'].forEach(id=>{const d=$('#jbn-'+id);if(d)d.className=sm.has(id)?'miss':(id==='cust'||id==='svc'||id==='items'&&k.n)?'ok':''});
 }
@@ -576,19 +628,34 @@ function jbRead(){
       if(it.jobOpen)o.jobOpen=it.jobOpen;if(it.jobReq)o.jobReq=it.jobReq;/* เปิด JOB records (v4.71.0) */return o})
     .filter(it=>JB_ITEM_F.some(k=>it[k]&&k!=='kind'&&!(k==='product'&&(it[k]==='Flowmeter'||it[k]==='Instrument')))||it.witness.length);/* a row with only the default Product / kind is an unused row */
   const certSame=!!($('#jb-certSame')||{}).checked;
-  return {workYear:g('workYear')||jbYearOf(''),svcType:[...document.querySelectorAll('input[name="jb-svcType"]:checked')].map(x=>x.value).join(','),customer:g('customer'),address:g('address'),location:g('location'),contact:g('contact'),contactTel:'',email:g('email'),reqEmail:g('reqEmail'),sale:g('sale'),poNo:g('poNo'),
+  return {workYear:g('workYear')||jbYearOf(''),svcType:[...document.querySelectorAll('input[name="jb-svcType"]:checked')].map(x=>x.value).join(','),customer:g('customer'),customerTh:g('customerTh'),address:g('address'),location:g('location'),contact:g('contact'),contactTel:'',email:g('email'),reqEmail:g('reqEmail'),sale:g('sale'),poNo:g('poNo'),
     certSame,certName:certSame?'':g('certName'),certAddress:certSame?'':g('certAddress'),items,qty:items.length?`${items.length} เครื่อง`:'',
     reports:c('reports'),reportOther:g('reportOther'),materialBy:r('materialBy'),materials:c('materials'),adjust:r('adjust'),adjustPoints:g('adjustPoints'),highPressure:!!($('#jb-highPressure')||{}).checked,
-    installBy:r('installBy'),disconnectDate:g('disconnectDate'),installDate:g('installDate'),transportBy:r('transportBy'),receiveDate:g('receiveDate'),returnDate:g('returnDate'),
-    line:jbLineOfItems(items,jbEdit?jbEdit.line:'fm'),/* the kinds of its meters: fm / ins / fm,ins (v4.57.0) */wantFrom:g('wantFrom'),detail:g('detail')};
-    /* jobType / jobTypeOther / wantTo / period / teamNeed / note / urgent are not in the form since v4.68.0: left out, so an older value stays */
+    installBy:r('installBy'),disconnectDate:g('disconnectDate'),installDate:g('installDate'),transportBy:r('transportBy'),receiveDate:g('receiveDate'),returnDate:g('returnDate'),receiveTime:g('receiveTime'),returnTime:g('returnTime'),transportCargo:g('transportCargo'),
+    materialNote:g('materialNote'),adjustNote:g('adjustNote'),installNote:g('installNote'),transportNote:g('transportNote'),/* not printed (v4.90.1) */
+    line:jbLineOfItems(items,jbEdit?jbEdit.line:'fm'),/* the kinds of its meters: fm / ins / fm,ins (v4.57.0) */wantFrom:g('wantFrom'),detail:g('detail'),note:g('note')};
+    /* jobType / jobTypeOther / wantTo / period / teamNeed / urgent are not in the form since v4.68.0: left out, so an older value stays (note is back in v4.89.3) */
 }
 const jbText=(k,v)=>Array.isArray(v)?(k==='items'?v.map(it=>it.tag||'?').join(', '):v.join(', ')):v===true?'ใช่':v===false?'ไม่':k==='svcType'?(jbSvcList(v).map(s=>(JB_SVC.find(x=>x[0]===s)||[])[1]).join(' + ')||v||''):(k==='materialBy'||k==='installBy'||k==='transportBy')?(JB_BY[v]||''):k==='adjust'?(v==='accept'?'ACCEPT':v==='notaccept'?'NOT ACCEPT':''):
   k==='jobType'?jbTypeName({jobType:v}):k==='line'?(lineList(v).map(x=>LINE_ANY[x].name).join(' + ')||'On-Site'):k==='period'?((PERIOD[v]||{}).name||v):/(Date|wantFrom|wantTo)$/.test(k)&&v?fmtDay(v):String(v==null||v===0?'':v);
 /* a change in the meters list reads as the tags plus what changed in them */
-const jbItemsKey=l=>(l||[]).map(it=>JB_ITEM_F.filter(k=>k!=='lab'&&k!=='jobNo').map(k=>it[k]||'').join('|')+'|'+(it.witness||[]).join(',')).join('#');/* the lab's Lab / JOB No. do not ask the Planner for a review */async function saveJob(){
+const jbItemsKey=l=>(l||[]).map(it=>JB_ITEM_F.filter(k=>k!=='lab'&&k!=='jobNo').map(k=>it[k]||'').join('|')+'|'+(it.witness||[]).join(',')).join('#');/* the lab's Lab / JOB No. do not ask the Planner for a review *//* บันทึกร่าง (v4.91.0): a new request or a draft kept as ฉบับร่าง — needs only one customer name; nothing goes to Master Plan / the Planner */
+async function saveJobDraft(){
+  if(!jbEdit||!canBook())return false;const v=jbRead();const old=jbEdit.id?jbById(jbEdit.id):null;
+  if(old&&!jbIsDraft(old))return false;if(old&&!jbDraftMine(old)){jbErr('ฉบับร่างนี้เป็นของคนอื่น');return false}
+  if(!v.customer&&!v.customerTh){jbErr('ใส่ชื่อลูกค้าอย่างน้อย 1 ภาษา ก่อนบันทึกร่าง');const el=$('#jb-customer');if(el)el.focus();return false}
+  const id=jbEdit.id||newId('jb');const now=new Date().toISOString();
+  const data=Object.assign({},old||{},v,{state:'draft',updatedAt:now,updatedBy:S.me||null});delete data.id;
+  data.items=(data.items||[]).map(it=>{const x=Object.assign({},it);delete x.jobNo;delete x.jobOpen;delete x.jobReq;return x});/* no JOB No. before it is sent */
+  if(!old)Object.assign(data,{createdAt:now,createdBy:S.me||null});
+  const btn=$('#jbDraft');if(btn)btn.disabled=true;
+  try{await Store.set('jobs',id,data);jbEdit.saved=true;$('#jbDlg').close();toast(`บันทึกฉบับร่างแล้ว · ${data.customer||data.customerTh} · เปิดต่อได้ที่แท็บ "ฉบับร่าง"`);return true}
+  catch(err){jbErr(errText(err));noteWriteError(err);return false}
+  finally{if(btn)btn.disabled=false}
+}
+async function saveJob(){
   if(!jbEdit||!canBook())return;const v=jbRead();
-  const need=[['svcType','เลือกความต้องการรับบริการ (In-house / On-site / Mobile)'],['customer','ใส่ชื่อลูกค้า'],['location','ใส่สถานที่'],['sale','เลือก Sale'],['wantFrom','เลือกวันที่ลูกค้าต้องการ']].find(([k])=>!v[k]);/* หัวข้องาน / รายละเอียด no longer required (v4.68.0) */
+  const need=[['svcType','เลือกความต้องการรับบริการ (In-house / On-site / Mobile)'],['customer','ใส่ชื่อลูกค้าภาษาอังกฤษ'],['customerTh','ใส่ชื่อลูกค้าภาษาไทย'],['location','ใส่สถานที่'],['sale','เลือก Sale'],['wantFrom','เลือกวันที่ลูกค้าต้องการ']].find(([k])=>!v[k]);/* หัวข้องาน / รายละเอียด no longer required (v4.68.0) */
   {const bad=v.items.findIndex(it=>!it.tag);if(bad>=0){jbErr(`ใส่ TAG No. ของเครื่องที่ ${bad+1} (หรือลบแถวที่ไม่ใช้)`);const el=document.querySelector(`[data-jbit="${bad}|tag"]`);if(el)el.focus();return}}
   /* เปิด JOB (v4.71.0): a JOB field this form did not change takes the stored value (the Planner / Lab may have opened, approved or
      refused meanwhile — written at once by jbItemPut); only the Planner / Lab write a JOB No. */
@@ -610,20 +677,22 @@ const jbItemsKey=l=>(l||[]).map(it=>JB_ITEM_F.filter(k=>k!=='lab'&&k!=='jobNo').
   if(v.jobType==='other'&&!v.jobTypeOther){jbErr('พิมพ์ชื่อหัวข้องาน (อื่นๆ)');$('#jb-jobTypeOther').focus();return}
   if(v.wantTo&&v.wantTo<v.wantFrom){jbErr('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');$('#jb-wantTo').focus();return}
   const id=jbEdit.id||newId('jb');const old=jbById(id);const now=new Date().toISOString();
+  if(old&&jbIsDraft(old)&&!jbDraftMine(old)){jbErr('ฉบับร่างนี้เป็นของคนอื่น');return}
+  const fresh=!old||jbIsDraft(old);/* a draft being sent = a new request (v4.91.0) */
   const data=Object.assign({},old||{},v,{updatedAt:now,updatedBy:S.me||null});delete data.id;
-  if(!old)Object.assign(data,{jobNo:nextJobNo(),state:'pending',bookedAt:now,bookedBy:S.me||null,createdAt:now,createdBy:S.me||null});
+  if(fresh)Object.assign(data,{jobNo:data.jobNo||nextJobNo(),state:'pending',bookedAt:now,bookedBy:S.me||null},old?{}:{createdAt:now,createdBy:S.me||null});
   /* เลขที่คำร้อง PN-YY-NNNN from the work year, issued at once when Sale sends (v4.65.0); a request saved before without a PN gets one now.
      A PN once issued stays (it is already in Master Plan); the Planner may change it when accepting */
   if(!data.planNo)data.planNo=nextPlanNo(data.workYear);
   /* a change after the PN by someone who is not the Planner: the Planner reviews it (user: "ต้องแจ้ง Planner ให้ review และปรับแผน") */
   let rev=false;
   if(old&&old.state==='accepted'&&!isPlanner()){
-    const ch=JB_FIELDS.filter(k=>!(k in v)?false/* not in the form */:k==='workYear'&&!old.workYear?false/* older requests had no year: not a change */:k==='items'?jbItemsKey(old.items)!==jbItemsKey(v.items):String(jbText(k,old[k]))!==String(jbText(k,v[k]))).map(k=>[k,jbText(k,old[k]),jbText(k,v[k])]);
+    const ch=JB_FIELDS.filter(k=>!(k in v)?false/* not in the form */:JB_NO_REVIEW.has(k)?false:(k==='workYear'||k==='customerTh')&&!old[k]?false/* older requests had no year / Thai name: filling it is not a change */:k==='items'?jbItemsKey(old.items)!==jbItemsKey(v.items):String(jbText(k,old[k]))!==String(jbText(k,v[k]))).map(k=>[k,jbText(k,old[k]),jbText(k,v[k])]);
     if(ch.length){const prev=jbNeedsReview(old)?(old.review.ch||[]):[];data.review={at:now,by:S.me||null,ch:prev.filter(p=>!ch.some(c=>c[0]===p[0])).concat(ch)};data.reviewedAt='';data.reviewedBy='';rev=true}
   }
   const btn=$('#jbSave');btn.disabled=true;
-  try{await Store.set('jobs',id,data);jbEdit.saved=true;$('#jbDlg').close();if(!old)jbDoneAsk(Object.assign({id},data));
-    toast(old?(rev?`บันทึก ${jbNo(data)} แล้ว · แจ้ง Planner ให้ review การแก้ไขแล้ว`:`บันทึก ${jbNo(data)} แล้ว`):`ส่งใบรับคำร้อง ${data.planNo} แล้ว · รับคำร้องเมื่อ ${jbWhen(now)} · รอ Planner รับงาน`);
+  try{await Store.set('jobs',id,data);jbEdit.saved=true;$('#jbDlg').close();if(fresh)jbDoneAsk(Object.assign({id},data));if(!fresh)jbGaFollow(Object.assign({id},data));/* รถ GA รับ / ส่งคืน follows the request (v4.92.0) */
+    toast(!fresh?(rev?`บันทึก ${jbNo(data)} แล้ว · แจ้ง Planner ให้ review การแก้ไขแล้ว`:`บันทึก ${jbNo(data)} แล้ว`):`ส่งใบรับคำร้อง ${data.planNo} แล้ว · รับคำร้องเมื่อ ${jbWhen(now)} · รอ Planner รับงาน`);
     /* meters → Master Plan FM / INS (js/features/mp-jobs.js); prev = Tags as they were, so a corrected Tag renames its row (v4.74.2) */
     {const oi=new Map(((old&&old.items)||[]).map(x=>[x.id,x]));const prev={};
       (data.items||[]).forEach(it=>{const o=oi.get(it.id);if(o&&String(o.tag||'').trim()&&mdKey(o.tag)!==mdKey(it.tag))prev[it.id]=o.tag});
@@ -731,7 +800,7 @@ async function cancelJob(){
   const n=jbPlans(j).filter(t=>t.status!=='cancelled').length;
   if(!await askConfirm('ยกเลิกใบรับคำร้อง?',`ยกเลิก ${jbNo(j)} · ${j.customer}${n?`\nแผนที่ลงไว้ ${n} แผน ยังอยู่ — ตั้งสถานะ "ยกเลิก" ที่แผนเองถ้าไม่ทำแล้ว`:''}`,'ยกเลิกใบรับคำร้อง'))return;
   const now=new Date().toISOString();
-  try{await Store.update('jobs',j.id,{state:'cancelled',cancelReason:why,cancelledAt:now,cancelledBy:S.me||null,updatedAt:now,updatedBy:S.me||null});$('#jbDlg').close();toast(`ยกเลิก ${jbNo(j)} แล้ว`)}
+  try{await Store.update('jobs',j.id,{state:'cancelled',cancelReason:why,cancelledAt:now,cancelledBy:S.me||null,updatedAt:now,updatedBy:S.me||null});$('#jbDlg').close();toast(`ยกเลิก ${jbNo(j)} แล้ว`);jbGaFollow(Object.assign({},j,{state:'cancelled',cancelReason:why}))}
   catch(err){jbErr(errText(err));noteWriteError(err)}
 }
 /* delete a request with everything linked to it (user, 2 Dec 2026: "ถ้าลบ ใบคำร้อง PN-xx-xxxx ทั้งหมดที่ link ในระบบจะต้องลบออกไปด้วย"; chose
@@ -772,31 +841,49 @@ async function deleteJob(){
 function jbDelAsk(j,L){
   let d=$('#jbDelDlg');
   if(!d){d=document.createElement('dialog');d.id='jbDelDlg';d.className='confirm-dlg jbd-dlg';d.setAttribute('aria-labelledby','jbdT');document.body.appendChild(d);
-    d.addEventListener('input',e=>{if(e.target.id==='jbd-in'){const ok=e.target.value.trim().toUpperCase()===d._key.toUpperCase();$('#jbd-go').disabled=!ok}});
+    d.addEventListener('input',e=>{if(e.target.id==='jbd-in')jbDelSync(d)});
+    d.addEventListener('change',e=>{const g=e.target.closest('[data-jbd-all]');
+      if(g){d.querySelectorAll(`[data-jbd-k^="${g.dataset.jbdAll}:"]`).forEach(x=>{x.checked=g.checked})}
+      if(g||e.target.closest('[data-jbd-k]'))jbDelSync(d)});
     d.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='jbd-in'){e.preventDefault();if(!$('#jbd-go').disabled)$('#jbd-go').click()}});
     d.addEventListener('click',e=>{if(e.target===d&&!d._busy){d.close();return}const b=e.target.closest('[data-jbd]');if(!b||d._busy)return;
-      if(b.dataset.jbd==='close')d.close();else jbDelRun(d._job,d._list,b)})}
+      if(b.dataset.jbd==='close')d.close();else jbDelRun(d._job,jbDelPicked(d),b)})}
   const key=j.planNo||j.jobNo||'';d._job=j;d._list=L;d._key=key;d._busy=false;
   const it=id=>(j.items||[]).find(x=>x.id===id);
-  const grp=(title,rows,cls)=>rows.length?`<details class="jbd-g${cls?' '+cls:''}"${rows.length<=6?' open':''}><summary><b>${title}</b><span class="jbd-n">${rows.length}</span></summary><ul>${rows.slice(0,40).map(x=>`<li>${x}</li>`).join('')}${rows.length>40?`<li class="jbd-more">… และอีก ${rows.length-40} รายการ</li>`:''}</ul></details>`:'';
+  /* v4.92.9 (user: "แก้ไขให้เลือกลบได้"): every linked item has a tick box (ticked = deleted with the request), each group a
+     "เลือกทั้งหมด" box; worked-on plans stay out of it as records, as before */
+  const grp=(title,g,rows,cls)=>rows.length?`<details class="jbd-g${cls?' '+cls:''}"${rows.length<=8?' open':''}><summary><b>${title}</b><span class="jbd-n"${g?` data-jbd-n="${g}"`:''}>${rows.length}</span></summary>${g&&rows.length>1?`<label class="jbd-all"><input type="checkbox" data-jbd-all="${g}" checked> เลือกทั้งหมด</label>`:''}<ul${g?' class="ck"':''}>${rows.map(([k,x])=>g?`<li><label><input type="checkbox" data-jbd-k="${g}:${esc(k)}" checked><span>${x}</span></label></li>`:`<li>${x}</li>`).join('')}</ul></details>`:'';
   const plan=t=>`${esc(fmtShort(parseD(t.date)))} · ${esc(typeLabel(t))}${t.customer?' · '+esc(t.customer):''}`;
   const groups=[
-    grp('แผนใน Weekly Plan Onsite',L.plans.map(t=>`${plan(t)} <small>${esc(stTh(t.status||'planned'))}</small>`)),
-    grp('Master Plan',L.mp.map(({ent,r})=>`${ent==='mpfm'?'Flow Meter':'Instrument'} · ${esc(r.month||'')} · ${esc(r.tag||'(ไม่มี Tag)')}${r.jobNo?' · '+esc(r.jobNo):''}`)),
-    grp('Check Sheet',L.checks.map(c=>`${esc((CS_FORMS[c.form]||{}).code||c.form)} · ${esc(c.no||'')}${c.itemId&&it(c.itemId)?' · '+esc(it(c.itemId).tag||''):''} <small>${esc(csSt(c).th)}</small>`)),
-    grp('ขั้นงาน Lab',L.lab.map(r=>{const m=it(r.id)||it(r.itemId);return `${esc(m&&m.tag||r.id)}${m&&m.jobNo?' · '+esc(m.jobNo):''}${r.result?` <small>${r.result==='pass'?'PASS':'FAIL'}</small>`:''}`}))].join('');
-  const n=L.plans.length+L.mp.length+L.checks.length+L.lab.length;
+    grp('แผนใน Weekly Plan Onsite','p',L.plans.map(t=>[t.id,`${plan(t)} <small>${esc(stTh(t.status||'planned'))}</small>`])),
+    grp('Master Plan','m',L.mp.map(({ent,r})=>[ent+'|'+r.id,`${ent==='mpfm'?'Flow Meter':'Instrument'} · ${esc(r.month||'')} · ${esc(r.tag||'(ไม่มี Tag)')}${r.jobNo?' · '+esc(r.jobNo):''}`])),
+    grp('Check Sheet','c',L.checks.map(c=>[c.id,`${esc((CS_FORMS[c.form]||{}).code||c.form)} · ${esc(c.no||'')}${c.itemId&&it(c.itemId)?' · '+esc(it(c.itemId).tag||''):''} <small>${esc(csSt(c).th)}</small>`])),
+    grp('ขั้นงาน Lab','l',L.lab.map(r=>{const m=it(r.id)||it(r.itemId);return [r.id,`${esc(m&&m.tag||r.id)}${m&&m.jobNo?' · '+esc(m.jobNo):''}${r.result?` <small>${r.result==='pass'?'PASS':'FAIL'}</small>`:''}`]}))].join('');
+  const n=L.plans.length+L.mp.length+L.checks.length+L.lab.length;d._n=n;
   d.innerHTML=`<div class="confirm-wrap jbd"><div class="confirm-ico" aria-hidden="true" style="background:#fde8e8;color:#b42323"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13"/></svg></div>
     <h2 id="jbdT">ลบใบรับคำร้อง ${esc(jbNo(j))}</h2>
     <p>${esc(j.customer||'')}${(j.items||[]).length?` · ${(j.items||[]).length} เครื่อง`:''} · ลบแล้วกู้คืนไม่ได้ (ระบบเก็บบันทึกการลบไว้ตาม ISO 9001)</p>
-    <div class="jbd-sum">${n?`ข้อมูลที่ link กับใบนี้จะถูกลบด้วย <b>${n}</b> รายการ`:'ไม่มีข้อมูลอื่นที่ link กับใบนี้'}</div>
+    <div class="jbd-sum" id="jbd-sum" aria-live="polite"></div>
     <div class="jbd-list">${groups}
-    ${L.keep.length?grp('แผนที่เก็บไว้ (ทำงานแล้ว · ไม่ลบ)',L.keep.map(({t,w})=>`${plan(t)} <small>${esc(w)}</small>`),'keep'):''}</div>
+    ${L.keep.length?grp('แผนที่เก็บไว้ (ทำงานแล้ว · ไม่ลบ)','',L.keep.map(({t,w})=>[t.id,`${plan(t)} <small>${esc(w)}</small>`]),'keep'):''}</div>
     ${L.keep.length?`<p class="jbd-note">แผนที่ทำงานแล้ว ${L.keep.length} แผน${L.keepCs?` และ Check Sheet ของแผนนั้น ${L.keepCs} ใบ`:''} เก็บไว้เป็นบันทึก · ลบเองที่แผนได้ถ้าจำเป็น</p>`:''}
     <label class="jbd-key" for="jbd-in">พิมพ์ <b class="mono">${esc(key)}</b> เพื่อยืนยัน</label>
     <input id="jbd-in" type="text" autocomplete="off" spellcheck="false" placeholder="${esc(key)}">
-    <div class="confirm-act"><button type="button" class="btn" data-jbd="close">ยกเลิก</button><button type="button" class="btn danger" id="jbd-go" data-jbd="go" disabled>ลบ${n?`ทั้งหมด ${n+1} รายการ`:'ใบรับคำร้อง'}</button></div></div>`;
-  d.showModal();setTimeout(()=>{const i=$('#jbd-in');if(i)i.focus()},30);
+    <div class="confirm-act"><button type="button" class="btn" data-jbd="close">ยกเลิก</button><button type="button" class="btn danger" id="jbd-go" data-jbd="go" disabled>ลบใบรับคำร้อง</button></div></div>`;
+  jbDelSync(d);d.showModal();setTimeout(()=>{const i=$('#jbd-in');if(i)i.focus()},30);
+}
+/* ticked items → the lists jbDelRun deletes; the rest stay (a kept plan / row keeps its PN, as plans kept as records do) */
+function jbDelPicked(d){
+  const on=new Set([...d.querySelectorAll('[data-jbd-k]:checked')].map(x=>x.dataset.jbdK));const L=d._list;
+  const kept=d._n-on.size;
+  return Object.assign({},L,{plans:L.plans.filter(t=>on.has('p:'+t.id)),mp:L.mp.filter(({ent,r})=>on.has('m:'+ent+'|'+r.id)),
+    checks:L.checks.filter(c=>on.has('c:'+c.id)),lab:L.lab.filter(r=>on.has('l:'+r.id)),kept})}
+function jbDelSync(d){
+  const P=jbDelPicked(d);const sel=P.plans.length+P.mp.length+P.checks.length+P.lab.length;
+  d.querySelectorAll('[data-jbd-all]').forEach(g=>{const xs=[...d.querySelectorAll(`[data-jbd-k^="${g.dataset.jbdAll}:"]`)];const k=xs.filter(x=>x.checked).length;g.checked=k===xs.length;g.indeterminate=k>0&&k<xs.length});
+  d.querySelectorAll('[data-jbd-n]').forEach(b=>{const xs=[...d.querySelectorAll(`[data-jbd-k^="${b.dataset.jbdN}:"]`)];const k=xs.filter(x=>x.checked).length;b.textContent=k===xs.length?String(k):`${k}/${xs.length}`;b.classList.toggle('part',k<xs.length)});
+  const s=$('#jbd-sum');if(s)s.innerHTML=!d._n?'ไม่มีข้อมูลอื่นที่ link กับใบนี้':`ลบพร้อมใบนี้ <b>${sel}</b> จาก ${d._n} รายการ${P.kept?` · เก็บไว้ <b>${P.kept}</b>`:''}<small>ติ๊กออกรายการที่ต้องการเก็บไว้</small>`;
+  const g=$('#jbd-go');if(g){g.textContent=sel?`ลบใบรับคำร้อง + ${sel} รายการ`:'ลบเฉพาะใบรับคำร้อง';const i=$('#jbd-in');g.disabled=!(i&&i.value.trim().toUpperCase()===d._key.toUpperCase())}
 }
 async function jbDelRun(j,L,btn){
   const d=$('#jbDelDlg');if(!isPlanner())return;d._busy=true;btn.disabled=true;const steps=[];let fail=null;
@@ -815,13 +902,106 @@ async function jbDelRun(j,L,btn){
   if(fail){noteWriteError(fail);btn.disabled=false;btn.textContent='ลองลบส่วนที่เหลือ';
     toast(`ลบไม่ครบ: ${errText(fail)}${steps.length?` · ลบแล้ว ${steps.join(' · ')}`:''} · ใบรับคำร้องยังอยู่ กดลบอีกครั้งเพื่อลบส่วนที่เหลือ`);d.close();return}
   d.close();if($('#jbDlg').open)$('#jbDlg').close();S.anim='view';render();
-  toast(`ลบ ${jbNo(j)} แล้ว${steps.length?` · พร้อม ${steps.join(' · ')}`:''}${L.keep.length?` · เก็บแผนที่ทำงานแล้ว ${L.keep.length} แผน`:''}`);
+  toast(`ลบ ${jbNo(j)} แล้ว${steps.length?` · พร้อม ${steps.join(' · ')}`:''}${L.kept?` · เก็บไว้ตามที่เลือก ${L.kept} รายการ`:''}${L.keep.length?` · เก็บแผนที่ทำงานแล้ว ${L.keep.length} แผน`:''}`);
 }
 /* + ลงแผนรายวัน: the plan form filled from the booking (user: "แต่ละทีมวางแผนต่อจากข้อมูลต้นทางชุดเดียวกัน") */
 function planFromJob(jj){
   /* jj = the request just accepted (jbAccAsk), before the live read has the new state */
   const j=jj||(jbEdit&&jbById(jbEdit.id));if(!j||!S.canWrite||j.state!=='accepted')return;
   if($('#jbDlg').open)$('#jbDlg').close();openTask(null,{job:j,date:j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-60))?j.wantFrom:ymd(new Date()),type:j.jobType,customer:j.customer,line:j.line,period:j.period});
+}
+/* ---------- Transportation BY FLOWLAB → GA Fleet (v4.92.0, user 4 Dec 2026: "ถ้ากรอกหัวข้อ Transportation / Receive & Return ให้เพิ่มระบบ
+   การส่งข้อมูลจองรถไปให้แอป GA Fleet ด้วย"; chose a button "ส่งแผนจองรถไปที่ GA Fleet" pressed by hand · time + cargo fields · the request's
+   later changes follow by themselves). GA Fleet reads only bookings with needsGACar, so the button writes one plan a trip in Weekly Plan
+   Onsite (type อื่นๆ "รับเครื่อง (รถ GA)" / "ส่งคืนเครื่อง (รถ GA)", no team, รถ GA pattern ไปรับกลับบริษัท / ส่งอย่างเดียว, เวลารถออก =
+   the trip's time, ของต้องขน = transportCargo) with jobId + jobTrip rec | ret; the request keeps gaTrips {rec, ret: plan id, at, by}.
+   GA answers on the plan (gaCar) as for any plan. jbGaFollow: a saved / accepted / cancelled request moves its trips (date, time, cargo,
+   place, PN); BY CUSTOMER, a date cleared or the request cancelled = the trip cancelled + needGA off (GA Fleet shows แผนกยกเลิกขอรถ);
+   a trip already done is left alone */
+const JB_TRIP={rec:{th:'รับเครื่อง',type:'รับเครื่อง (รถ GA)',pat:'pickup_return',d:'receiveDate',t:'receiveTime'},ret:{th:'ส่งคืนเครื่อง',type:'ส่งคืนเครื่อง (รถ GA)',pat:'drop',d:'returnDate',t:'returnTime'}};
+const jbGaOn=j=>!!j&&j.state!=='cancelled'&&!jbIsDraft(j)&&j.transportBy==='flowlab';
+const jbGaHas=j=>!!(j&&j.gaTrips&&(j.gaTrips.rec||j.gaTrips.ret));
+const jbGaFind=id=>id?S.tasks.concat([...known.values()],ALL.data||[]).find(t=>t&&t.id===id)||null:null;
+async function jbGaGet(id){let t=jbGaFind(id);if(t)return t;try{t=await Store.get('tasks',id)}catch(e){t=null}if(t)known.set(t.id,normTask(t));return t||null}
+function jbGaCargo(j){
+  const items=(j.items||[]).filter(it=>String(it.tag||'').trim());
+  return String(j.transportCargo||'').trim()||(items.length?`เครื่องสอบเทียบ ${items.length} เครื่อง`:'เครื่องสอบเทียบ')}
+/* the fields a trip takes from its request (written on create and on every follow) */
+function jbGaFields(j,k){
+  const T=JB_TRIP[k];const items=(j.items||[]).filter(it=>String(it.tag||'').trim());const time=String(j[T.t]||'').trim();
+  return {jobType:'other',jobTypeOther:T.type,planNo:j.planNo||'',customer:j.customer||'',location:j.location||'',contact:contactMerge(j.contact,j.contactTel),contactTel:'',sale:j.sale||'',
+    line:j.line||'fm',date:j[T.d],period:'full',timeNote:time?time+' น.':'',
+    detail:[`${k==='rec'?'รับเครื่องจากลูกค้า':'ส่งเครื่องคืนลูกค้า'} ${items.length} เครื่อง · ใบรับคำร้อง ${jbNo(j)}`].concat(items.map(it=>`- ${jbItemText(it)}`),j.address?[`ที่อยู่: ${j.address}`]:[]).join('\n'),
+    needGA:true,selfDrive:false,gaPattern:T.pat,gaGo:time,gaUrgent:false,gaCargo:{size:jbGaCargo(j).slice(0,80)},gaNote:[`${T.th} · ใบรับคำร้อง ${jbNo(j)}`,j.transportNote].filter(Boolean).join(' · ').slice(0,300),
+    transport:'',jobId:j.id,jobTrip:k}}
+const JB_GA_CMP=['planNo','customer','location','contact','sale','date','timeNote','detail','needGA','gaPattern','gaGo','gaCargo','gaNote','status'];
+/* create (opt.create) / move / withdraw the trips of a request → {add, upd, off, err} */
+async function jbGaSync(j,opt){
+  opt=opt||{};const R={add:0,upd:0,off:0,err:null};if(!j||!S.canWrite)return R;
+  const tr={rec:(j.gaTrips||{}).rec||'',ret:(j.gaTrips||{}).ret||''};const on=jbGaOn(j);const now=new Date().toISOString();
+  try{
+    for(const k of ['rec','ret']){
+      const want=on&&JB_YMD.test(String(j[JB_TRIP[k].d]||''));let t=tr[k]?await jbGaGet(tr[k]):null;
+      if(!t){tr[k]='';if(want&&opt.create){const id=newId('t');
+          await Store.set('tasks',id,Object.assign({staffIds:[],guests:[],prep:[],calItems:[],insItems:[],teamNeed:0,color:'',request:'',status:'planned',statusNote:''},jbGaFields(j,k),{sample:false,createdAt:now,createdBy:S.me||null},meta()));
+          tr[k]=id;R.add++}continue}
+      if(t.status==='done')continue;/* the trip happened: a record */
+      if(want){const d=Object.assign(jbGaFields(j,k),{status:'planned',statusNote:''});
+        if(JB_GA_CMP.some(f=>JSON.stringify(t[f]??'')!==JSON.stringify(d[f]??''))){await Store.update('tasks',t.id,Object.assign(d,meta()));R.upd++}}
+      else if(t.needGA||t.status!=='cancelled'){
+        const why=j.state==='cancelled'?`ยกเลิกใบรับคำร้อง${j.cancelReason?' · '+j.cancelReason:''}`:j.transportBy!=='flowlab'?'เปลี่ยนเป็น BY CUSTOMER (ลูกค้ารับ / ส่งเอง)':`ไม่มี${JB_TRIP[k].th==='รับเครื่อง'?'วันที่รับเครื่อง':'วันที่ส่งคืน'}ในใบรับคำร้อง`;
+        await Store.update('tasks',t.id,Object.assign({needGA:false,status:'cancelled',statusNote:why.slice(0,300)},meta()));R.off++}}
+  }catch(e){R.err=e;noteWriteError(e)}
+  const was=j.gaTrips||{};
+  if((tr.rec||'')!==(was.rec||'')||(tr.ret||'')!==(was.ret||'')){
+    try{await Store.update('jobs',j.id,{gaTrips:tr.rec||tr.ret?{rec:tr.rec,ret:tr.ret,at:now,by:S.me||null}:null})}catch(e){R.err=R.err||e;noteWriteError(e)}}
+  return R;
+}
+const jbGaSay=R=>[R.add?`ส่งให้ GA ${R.add} เที่ยว`:'',R.upd?`แก้ข้อมูลรถ GA ${R.upd} เที่ยว`:'',R.off?`ถอนคำขอรถ GA ${R.off} เที่ยว`:''].filter(Boolean).join(' · ');
+/* a saved / accepted / cancelled request: its trips follow (only when it has some) */
+async function jbGaFollow(j){
+  if(!jbGaHas(j))return;const R=await jbGaSync(j);const s=jbGaSay(R);
+  if(R.err)toast(`อัปเดตคำขอรถ GA ไม่สำเร็จ: ${errText(R.err)}`);else if(s)toast(`รถ GA (GA Fleet): ${s}`);
+}
+/* the box under Transportation: what was sent, GA's answer, and the button */
+function jbGaHtml(j){
+  const st=j&&j.gaTrips||{};const rows=['rec','ret'].map(k=>{const id=st[k];if(!id)return '';const t=jbGaFind(id);const T=JB_TRIP[k];
+    if(!t)return `<li data-jbga-wait="${esc(id)}"><b>${T.th}</b><span class="hint">กำลังโหลด…</span></li>`;
+    const off=t.status==='cancelled'||!t.needGA;const ans=!off&&typeof gaWaiting==='function'&&!gaWaiting(t)&&typeof gaSummary==='function'?gaSummary(t):'';
+    const stx=t.status==='done'?'<span class="c ok">เสร็จแล้ว</span>':off?'<span class="c bad">ถอนคำขอรถแล้ว</span>':ans?`<span class="c ok">GA จัดรถแล้ว</span>`:'<span class="c wait">รอ GA จัดรถ</span>';
+    return `<li><b>${T.th}</b><span>${esc(fmtDay(t.date))}${t.gaGo?` · ${esc(t.gaGo)} น.`:''}</span>${stx}${ans?`<span class="jbga-ans">${esc(ans)}</span>`:''}<button type="button" class="lnk" data-edit="${esc(t.id)}">เปิดแผน</button></li>`}).join('');
+  /* the open form's choice (BY FLOWLAB / BY CUSTOMER) once it is drawn, else the stored one (v4.92.2) */
+  const rb=jbEdit&&jbEdit.live?document.querySelector('#jbBody input[name="jb-transportBy"]:checked'):null;const by=rb?rb.value:(j&&j.transportBy)||'';
+  const can=!!j&&!jbIsDraft(j)&&j.state!=='cancelled'&&S.canWrite&&by==='flowlab';const has=jbGaHas(j);
+  return `<div class="jbga">
+    ${rows?`<ul class="jbga-l">${rows}</ul>`:''}
+    ${can?`<div class="jbga-act"><button type="button" class="btn sm${has?'':' primary'}" data-jb-ga>${has?'ส่งข้อมูลรถให้ GA Fleet อีกครั้ง':'🚚 ส่งแผนจองรถไปที่ GA Fleet'}</button><a class="lnk" href="${esc(GA_FLEET_URL)}" target="_blank" rel="noopener">เปิด GA Fleet</a></div>
+      <small class="hint">${has?'แก้วันที่ / เวลา / ของที่ขนแล้วกดบันทึกใบรับคำร้อง คำขอรถใน GA Fleet แก้ตามให้เอง · BY CUSTOMER หรือยกเลิกใบ = ถอนคำขอรถ':'BY FLOWLAB + วันที่รับเครื่อง / ส่งคืน → ส่งเป็นแผนขอรถ GA (ไปรับกลับบริษัท / ส่งอย่างเดียว) เข้า Weekly Plan Onsite และ GA Fleet'}</small>`
+      :!j||jbIsDraft(j)?'<small class="hint">ส่งใบรับคำร้องก่อน จึงส่งแผนจองรถไปที่ GA Fleet ได้</small>':by!=='flowlab'&&has&&S.canWrite&&j.state!=='cancelled'?'<small class="hint">เลือก BY CUSTOMER แล้ว · กดบันทึกใบรับคำร้องเพื่อถอนคำขอรถใน GA Fleet</small>':''}
+  </div>`;
+}
+function jbGaRedraw(){const b=$('#jbGa');const j=jbEdit&&jbEdit.id?jbById(jbEdit.id):null;if(b&&$('#jbDlg').open)b.innerHTML=jbGaHtml(j)}
+async function jbGaLoad(j){if(!jbGaHas(j))return;await Promise.all(['rec','ret'].map(k=>j.gaTrips[k]?jbGaGet(j.gaTrips[k]):null));if(jbEdit&&jbEdit.id===j.id)jbGaRedraw()}
+/* the button: the form's Transportation values are written to the request first (when they differ), then the trips */
+async function jbGaSend(btn){
+  const j0=jbEdit&&jbEdit.id?jbById(jbEdit.id):null;if(!j0||jbIsDraft(j0)||j0.state==='cancelled'||!S.canWrite)return;
+  const v=jbEdit.ed?jbRead():{};const keys=['transportBy','receiveDate','returnDate','receiveTime','returnTime','transportCargo','transportNote'];
+  const j=Object.assign({},j0);if(jbEdit.ed)keys.forEach(k=>{if(k in v)j[k]=v[k]});
+  if(j.transportBy!=='flowlab'){jbErr('เลือก Transportation = BY FLOWLAB ก่อน (BY CUSTOMER = ลูกค้ารับ / ส่งเครื่องเอง ไม่ต้องใช้รถ)');return}
+  const trips=['rec','ret'].filter(k=>JB_YMD.test(String(j[JB_TRIP[k].d]||'')));
+  if(!trips.length){jbErr('ใส่วันที่รับเครื่อง หรือวันที่ส่งคืน อย่างน้อย 1 วัน');const el=$('#jb-receiveDate');if(el)el.focus();return}
+  if(j.receiveDate&&j.returnDate&&j.returnDate<j.receiveDate){jbErr('วันที่ส่งคืนต้องไม่ก่อนวันที่รับเครื่อง');return}
+  jbErr('');
+  const lines=trips.map(k=>`• ${JB_TRIP[k].th} ${fmtDay(j[JB_TRIP[k].d])}${j[JB_TRIP[k].t]?` · รถออก ${j[JB_TRIP[k].t]} น.`:' · ยังไม่ระบุเวลา'} · ${k==='rec'?'ไปรับกลับบริษัท':'ส่งอย่างเดียว'}`).join('\n');
+  if(!await askConfirm(jbGaHas(j)?'ส่งข้อมูลรถให้ GA Fleet อีกครั้ง?':'ส่งแผนจองรถไปที่ GA Fleet?',`${jbNo(j)} · ${j.customer||''}\n${lines}\nของที่ขน: ${jbGaCargo(j)}\nระบบลงแผน "รับ / ส่งคืนเครื่อง (รถ GA)" ใน Weekly Plan Onsite ให้ GA Fleet เห็นคำขอรถ`,jbGaHas(j)?'ส่งอีกครั้ง':'ส่งให้ GA'))return;
+  if(btn)btn.disabled=true;
+  try{
+    const ch=jbEdit.ed?keys.filter(k=>String(j[k]||'')!==String(j0[k]||'')):[];
+    if(ch.length){const now=new Date().toISOString();await Store.update('jobs',j.id,Object.assign(Object.fromEntries(ch.map(k=>[k,j[k]])),{updatedAt:now,updatedBy:S.me||null}))}
+    const R=await jbGaSync(j,{create:true});
+    if(R.err)toast(`ส่งให้ GA ไม่ครบ: ${errText(R.err)}`);else toast(jbGaSay(R)?`รถ GA (GA Fleet): ${jbGaSay(R)}`:'ข้อมูลรถใน GA Fleet ตรงกับใบรับคำร้องแล้ว');
+    jbEdit.snap0=JSON.stringify(jbRead());/* the transport fields are saved: closing does not ask about them */
+  }finally{if(btn)btn.disabled=false;setTimeout(jbGaRedraw,300)}
 }
 /* FLS-F-018 printed from the booking (A4 landscape, the team's own layout) */
 /* the number in file names / titles: PN, else JB, else a draft named by its customer */
@@ -842,6 +1022,8 @@ function jbOnScreen(){
   /* a new request not sent yet (user, 27 Nov 2026: "เวลา Sale กรอกใบรับคำร้อง เพิ่มปุ่มพิมพ์หน้าใบรับคำร้อง"): what is typed, marked ฉบับร่าง —
      no JB number, PN or QR until it is sent */
   if(!j)return jbEdit&&jbEdit.ed&&$('#jbDlg').open?Object.assign(jbRead(),{id:null,jobNo:'',planNo:'',bookedAt:'',draft:true}):null;
+  /* a saved ฉบับร่าง (v4.91.0) prints the same way: no number, no QR */
+  if(jbIsDraft(j))return Object.assign({},j,jbEdit.ed&&$('#jbDlg').open?jbRead():{},{id:null,jobNo:'',planNo:'',bookedAt:'',draft:true});
   return jbEdit.ed&&$('#jbDlg').open?Object.assign({},j,jbRead(),{id:j.id,jobNo:j.jobNo,planNo:j.planNo,bookedAt:j.bookedAt}):j;
 }
 /* a new request has just been sent: offer its print / PDF at once (with its real JB number) */
@@ -878,6 +1060,77 @@ function jbAccAsk(j){
     <div class="confirm-act"><button type="button" class="btn" data-jbacc="later">ไว้ทีหลัง</button>${site?'<button type="button" class="btn primary" data-jbacc="plan">ลงแผน Weekly Plan Onsite</button>'
       :`${k.n?'<button type="button" class="btn" data-jbacc="mp">เปิด Master Plan</button>':''}<button type="button" class="btn primary" data-jbacc="lab">เปิดหน้า Lab</button>`}</div></div>`;
   d.showModal();setTimeout(()=>{const b=d.querySelector('.confirm-act .primary');if(b)b.focus()},30);
+}
+/* ---------- ฉบับร่าง: closing a new / draft form with changes asks to keep it (v4.91.0); deleting a draft ---------- */
+function jbCloseAsk(){
+  if(!jbEdit||!jbEdit.ed||jbEdit.saved||!$('#jbDlg').open)return false;
+  const j=jbEdit.id?jbById(jbEdit.id):null;if(j&&!jbIsDraft(j))return false;/* a sent request closes as before */
+  return JSON.stringify(jbRead())!==jbEdit.snap0}
+function jbTryClose(){if(!jbCloseAsk()){$('#jbDlg').close();return}jbDraftAsk()}
+function jbDraftAsk(){
+  let d=$('#jbDraftDlg');
+  if(!d){d=document.createElement('dialog');d.id='jbDraftDlg';d.className='confirm-dlg';d.setAttribute('aria-labelledby','jbDraftT');document.body.appendChild(d);
+    d.addEventListener('click',async e=>{const b=e.target.closest('[data-jbdr]');if(!b)return;const k=b.dataset.jbdr;
+      if(k==='back'){d.close();return}
+      if(k==='drop'){d.close();if(jbEdit)jbEdit.saved=true;$('#jbDlg').close();return}
+      if(k==='save'){b.disabled=true;d.close();const ok=await saveJobDraft();b.disabled=false;if(!ok)$('#jbErr')&&$('#jbErr').scrollIntoView({block:'center'})}})}
+  const v=jbRead();const name=v.customer||v.customerTh;const j=jbEdit.id?jbById(jbEdit.id):null;
+  d.innerHTML=`<div class="confirm-wrap"><div class="confirm-ico" aria-hidden="true"><svg viewBox="0 0 24 24" style="width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg></div>
+    <h2 id="jbDraftT">${j?'บันทึกการแก้ไขฉบับร่างไหม?':'เก็บเป็นฉบับร่างไว้ก่อนไหม?'}</h2>
+    <p>${name?`${esc(name)} · ยังไม่ส่งให้ Planner<br>ฉบับร่างเปิดต่อได้ที่แท็บ "ฉบับร่าง" · เห็นเฉพาะคุณและ Planner`:'ใส่ชื่อลูกค้าอย่างน้อย 1 ภาษาก่อน จึงจะบันทึกร่างได้'}</p>
+    <div class="confirm-act"><button type="button" class="btn" data-jbdr="back">กลับไปกรอก</button><button type="button" class="btn" data-jbdr="drop">${j?'ไม่บันทึกที่แก้':'ไม่เก็บ'}</button>${name?'<button type="button" class="btn primary" data-jbdr="save">บันทึกร่าง</button>':''}</div></div>`;
+  d.showModal();setTimeout(()=>{const b=d.querySelector('.confirm-act .primary')||d.querySelector('[data-jbdr="back"]');if(b)b.focus()},30);
+}
+async function jbDraftDelete(){
+  const j=jbEdit&&jbEdit.id?jbById(jbEdit.id):null;if(!jbIsDraft(j)||!jbDraftMine(j))return;
+  if(!await askConfirm('ลบฉบับร่าง?',`${j.customer||j.customerTh||''} · ยังไม่ได้ส่ง · ลบแล้วกู้คืนไม่ได้`,'ลบฉบับร่าง'))return;
+  try{await Store.del('jobs',j.id);jbEdit.saved=true;$('#jbDlg').close();toast('ลบฉบับร่างแล้ว')}catch(err){jbErr(errText(err));noteWriteError(err)}
+}
+/* Esc on the form = ปิด (asks the same way) */
+document.addEventListener('cancel',e=>{if(e.target&&e.target.id==='jbDlg'&&jbCloseAsk()){e.preventDefault();jbDraftAsk()}},true);
+/* ---------- ใบรับคำร้องมีการแก้ไข pop-up (v4.90.0, user: "เวลา ส่งใบคำร้องไปแล้ว แล้วมีการแก้ไขให้แจ้งเตือนด้วยว่า ใบคำร้องมีการแก้ไขเป็น Pop Up";
+   chose Planner + Engineer Lab + the request's Sale / sender · a box in the middle of the screen until รับทราบ · every field + the meters).
+   notify.js keeps jbEdSig per request in its snapshot (per browser, nothing written): a different signature saved by someone else → bell
+   notice + jbEdPush. The signature leaves out what has its own notices or is not a change of the request (state, PN, accept, review,
+   cancel, Master Plan inbox, JOB No. / เปิด JOB / ขอเปิด JOB). The lines come from the request's ISO history after the last look */
+const JB_ED_SKIP=new Set(['id','dept_id','state','planNo','jobNo','acceptedAt','acceptedBy','acceptNote','review','reviewedAt','reviewedBy','cancelReason','cancelledAt','cancelledBy',
+  'history','updatedAt','updatedBy','createdAt','createdBy','bookedAt','bookedBy','mpIn','mpAck','sample','src','draft','gaTrips']);
+const JB_ED_ISKIP=new Set(['jobNo','jobOpen','jobReq']);
+function jbEdSig(j){
+  /* empty values left out: a field new to the form ('' on the next save of an older request) is not an edit (v4.90.1) */
+  const blank=x=>x==null||x===''||(Array.isArray(x)&&!x.length);
+  const o={};Object.keys(j).sort().forEach(k=>{if(JB_ED_SKIP.has(k)||k.startsWith('_')||blank(j[k]))return;
+    o[k]=k==='items'?(j.items||[]).map(it=>{const x={};Object.keys(it).sort().forEach(f=>{if(!JB_ED_ISKIP.has(f)&&!blank(it[f]))x[f]=it[f]});return x}):j[k]});
+  const s=JSON.stringify(o);let h=5381;for(let i=0;i<s.length;i++)h=(Math.imul(h,33)^s.charCodeAt(i))>>>0;return h.toString(36)+'.'+s.length.toString(36)}
+const jbLastAt=j=>{const h=asArr(j.history);return h.length?h[h.length-1].at||'':''};
+/* the changed fields after `since` by someone else: [{at, by, c:[name, from, to]}] */
+function jbEdLines(j,since){
+  const nm=k=>typeof isoFieldName==='function'?isoFieldName(k):k;const skip=new Set([...JB_ED_SKIP].map(nm));
+  const own=new RegExp(`·\\s*(${[...JB_ED_ISKIP].map(k=>((typeof ISO_ITEM_F==='object'&&ISO_ITEM_F[k])||k).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')})$`);
+  return asArr(j.history).filter(h=>h&&h.a==='edit'&&(!since||h.at>since)&&ntfByOther(h.by))
+    .flatMap(h=>asArr(h.ch).filter(c=>Array.isArray(c)&&!skip.has(c[0])&&!own.test(String(c[0]))).map(c=>({at:h.at,by:h.by,c})))}
+const jbEdSum=L=>{const n=[...new Set(L.map(x=>String(x.c[0]).split(' · ')[0]))];return n.length?n.slice(0,3).join(', ')+(n.length>3?` และอีก ${n.length-3} เรื่อง`:''):'ดูรายละเอียดในใบ'};
+const JBED={q:new Map()};/* request id → {at, by, lines} until รับทราบ (this browser, this session) */
+function jbEdPush(j,L){const o=JBED.q.get(j.id);
+  JBED.q.set(j.id,{at:j.updatedAt||new Date().toISOString(),by:j.updatedBy||(L.length?L[L.length-1].by:''),lines:(o?o.lines:[]).concat(L)});jbEdShow()}
+function jbEdShow(){
+  if(!JBED.q.size)return;let d=$('#jbEdDlg');
+  if(!d){d=document.createElement('dialog');d.id='jbEdDlg';d.className='confirm-dlg jbed-dlg';d.setAttribute('aria-labelledby','jbEdT');document.body.appendChild(d);
+    d.addEventListener('cancel',e=>e.preventDefault());/* stays until รับทราบ (user chose) */
+    d.addEventListener('click',e=>{const o=e.target.closest('[data-jbed-open]');
+      if(o){const id=o.dataset.jbedOpen;JBED.q.delete(id);if(JBED.q.size)jbEdShow();else d.close();if(typeof ntfReadRef==='function')ntfReadRef('job',id);goView('jobs');if(jbById(id))openJob(id);return}
+      if(e.target.closest('[data-jbed-ok]')){[...JBED.q.keys()].forEach(id=>{if(typeof ntfReadRef==='function')ntfReadRef('job',id)});JBED.q.clear();d.close()}})}
+  const MAXL=12;const who=b=>b?esc(String(b).split('@')[0]):'—';
+  const rows=[...JBED.q.entries()].map(([id,x])=>{const j=jbById(id);if(!j)return '';const L=x.lines;
+    const li=L.slice(-MAXL).map(l=>`<li><b>${esc(l.c[0])}</b> <span class="jbed-v">${esc(l.c[1]||'—')} → ${esc(l.c[2]||'—')}</span></li>`).join('');
+    return `<li class="jbed-r"><div class="jbed-h"><b class="mono">${esc(jbNo(j))}</b><span>${esc(j.customer||'')}</span><button type="button" class="btn sm" data-jbed-open="${esc(id)}">เปิดใบคำร้อง</button></div>
+      <small>แก้โดย ${who(x.by)} · ${esc(jbWhen(x.at))}</small>${L.length?`<ul class="jbed-l">${li}</ul>${L.length>MAXL?`<small>และอีก ${L.length-MAXL} รายการ · ดูทั้งหมดในประวัติการแก้ไขของใบ</small>`:''}`:'<small>ดูรายละเอียดที่ใบคำร้อง</small>'}</li>`}).join('');
+  if(!rows){JBED.q.clear();if(d.open)d.close();return}
+  d.innerHTML=`<div class="confirm-wrap"><div class="confirm-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></div>
+    <h2 id="jbEdT">ใบรับคำร้องมีการแก้ไข${JBED.q.size>1?` · ${JBED.q.size} ใบ`:''}</h2>
+    <ul class="jbed-list">${rows}</ul>
+    <div class="confirm-act"><button type="button" class="btn primary" data-jbed-ok>รับทราบ</button></div></div>`;
+  if(!d.open)d.showModal();setTimeout(()=>{const b=d.querySelector('[data-jbed-ok]');if(b)b.focus()},30);
 }
 async function jbPdf(j,all,btn){
   await qrReady();const docs=[jbPdfDoc(j)].concat(all&&j.id?jbSheets(j).map(csPdfDoc):[]);const n=jbFileNo(j);
@@ -916,7 +1169,7 @@ function jbPrintHtml(j){
       ${['customer','excise','wm','customs'].map(k=>`<td class="c">${tick(w.includes(k))}</td>`).join('')}<td class="c">${tick(!w.length)}</td><td class="c">${tick(w.includes('other'))}</td>
       <td class="c">${tick(/^Q/i.test(rd))}</td><td class="c">${tick(/^A/i.test(rd))}</td><td class="c nw">${esc(it.refer)}</td><td></td><td class="c" style="white-space:nowrap">${esc(it.jobNo||'')}</td></tr>`}).join('');/* JOB No. (v4.56.0); CAL.DATE still left for the lab */
   const v=(k,txt)=>`<span class="v">${txt}</span>`;
-  const extra=[j.detail,j.note].filter(Boolean).join(' · ');
+  const extra=String(j.detail||'').trim();/* v4.89.3: หมายเหตุถึง Planner (note) stays in the app, not on the paper */
   const L=(x,cls)=>`<span class="ln l${cls?' '+cls:''}">${x?esc(x):'&nbsp;'}</span>`;/* a value on its line, left-aligned, as wide as its cell */
   const when=j.draft?'':j.bookedAt?jbWhen(j.bookedAt):'';
   /* v4.61.0 (user, 29 Nov 2026: "ปรับ layout ของ ใบรับคำร้องใหม่"; chose an A4 sheet in the middle of the screen · bigger text · a new head
@@ -932,7 +1185,7 @@ html{background:#d5dce6}body{margin:0;padding:12px 12px 28px;font:9px/1.3 "IBM P
 b{font-weight:700}.mono{font-family:"IBM Plex Mono",monospace}
 .ln{display:inline-block;border-bottom:1px solid #43536b;min-width:60px;padding:0 4px;text-align:center;line-height:1.3}.ln.l{text-align:left;display:block;min-width:0;min-height:12px}
 .hd{display:grid;grid-template-columns:auto minmax(0,1fr) 92mm;gap:12px;align-items:center;padding-bottom:5px;border-bottom:2px solid #0b1b33}
-.hl{display:flex;align-items:center;gap:10px}.hl .qr img,.hl img{max-height:46px}
+.hl{display:flex;align-items:center;gap:10px}.hl img:not(.qr){max-height:46px}
 .ht h1{font-size:21px;line-height:1.2;margin:0;font-weight:700}.ht p{margin:2px 0 0;font-size:9px;letter-spacing:.08em;color:#4a5b75;font-weight:600}
 .rq{border:1.5px solid #0b1b33;border-radius:3px;padding:4px 9px 5px}.rq.draft{border-style:dashed}
 .rq-top{display:flex;justify-content:space-between;font-size:8.4px;font-weight:700;color:#4a5b75;letter-spacing:.04em}
@@ -960,11 +1213,11 @@ table.u td.c{text-align:center}table.u td.nw{white-space:nowrap}table.u tr.r td{
 .sg p{margin:6px 0;display:flex;gap:4px;align-items:baseline}.sg .ln{flex:1}
 .pol{margin-top:5px;border:1px solid #0b1b33;padding:3px 9px;font-size:9.8px;font-weight:700;font-style:italic}
 .ft{display:flex;justify-content:space-between;gap:16px;border:1px solid #0b1b33;border-top:0;padding:2px 9px;font-size:8px;color:#34496b}.ft span+span{margin-left:14px}
-@media print{html{background:#fff;zoom:.91}body{padding:0}.bar{display:none}.sheet{width:auto;padding:0;box-shadow:none;zoom:1}}${typeof isoPageCss==='function'?isoPageCss('jobs'):''}</style>
+@media print{html{background:#fff;zoom:.91}body{padding:0}.bar{display:none}.sheet{width:auto;padding:0 2px 0 1px;box-shadow:none;zoom:1}}${typeof isoPageCss==='function'?isoPageCss('jobs'):''}</style>
 ${sheetZoom(1123)/* fit + zoom bar on phones, no text boosting (export.js, v4.67.3) */}</head><body>
 <div class="bar">${printBackHtml()}<button onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button><span>A4 แนวนอน · FLS-F-018-REV.12</span></div>
 <div class="sheet">
-<div class="hd"><div class="hl">${j.id?qrBlock(qrLink('job',j.id),[j.planNo||'รอ PN']):''/* QR opens this request (js/features/qr.js) */}${orgLogo(46)}</div>
+<div class="hd"><div class="hl">${j.id?qrBlock(qrLink('job',j.id),[j.planNo||'รอ PN'],50/* square (v4.89.7: the logo's max-height used to squash it to 62 × 46) */):''/* QR opens this request (js/features/qr.js) */}${orgLogo(46)}</div>
  <div class="ht"><h1>ใบรับคำร้องขอรับบริการสอบเทียบ</h1><p>CALIBRATION SERVICE REQUEST FORM</p></div>
  <div class="rq${j.draft?' draft':''}"><div class="rq-top"><span>REQUEST No.</span><span>Page 1 of 1</span></div>
   <div class="rq-no">${j.planNo?esc(j.planNo):j.draft?'<i>ฉบับร่าง · ยังไม่ได้ส่งให้ Planner</i>':'<i>รอออก PN</i>'}</div>
@@ -972,7 +1225,7 @@ ${sheetZoom(1123)/* fit + zoom bar on phones, no text boosting (export.js, v4.67
 </div></div>
 <div class="sec"><div class="sh"><span>ส่วนที่ 1 · สำหรับ SALE ลงข้อมูล</span></div><div class="s1g"><table class="f"><tbody>
  <tr><th>ความต้องการงานสอบเทียบ</th><td colspan="5"><span class="ck"><span>${box(jbSvcHas(j,'inhouse'))} In-house calibration (งานสอบเทียบในห้องปฏิบัติการ)</span><span>${box(jbSvcHas(j,'onsite'))} On-site calibration (งานสอบเทียบนอกสถานที่)</span><span>${box(jbSvcHas(j,'mobile'))} Mobile calibration (งานสอบเทียบเคลื่อนที่)</span></span></td></tr>
- <tr><th>บริษัท / Customer</th><td style="width:40%">${L(j.customer)}</td><th>ผู้ติดต่อ / Contact</th><td>${L(contactName(contactOf(j)))}</td><th>โทร / Tel</th><td style="width:13%">${L(contactPhones(contactOf(j)))}</td></tr>
+ <tr><th>บริษัท / Customer</th><td style="width:40%">${L([j.customer,j.customerTh].map(x=>String(x||'').trim()).filter(Boolean).join(' / '))/* English / ไทย (v4.90.2) */}</td><th>ผู้ติดต่อ / Contact</th><td>${L(contactName(contactOf(j)))}</td><th>โทร / Tel</th><td style="width:13%">${L(contactPhones(contactOf(j)))}</td></tr>
  <tr><th>ที่อยู่ / Address</th><td colspan="3">${L([j.address,j.location?'สถานที่ '+j.location:''].filter(Boolean).join(' · '))}</td><th>Email</th><td>${L(j.email)}</td></tr>
  <tr><th>ชื่อ / ที่อยู่ใน Cert</th><td colspan="5"><span class="ck"><span>${box(j.certSame!==false)} ใช้ชื่อและที่อยู่เดียวกับที่ระบุด้านบน (As Above)</span><span>${box(j.certSame===false)} ระบุตามชื่อที่อยู่ด้านล่าง (เขียนด้วยตัวบรรจง) (As Specified below, Capital Letters)</span></span></td></tr>
  <tr><th>ชื่อใน Cert (As Specified)</th><td colspan="3">${L(j.certSame===false?[j.certName,j.certAddress].filter(Boolean).join(' · '):'')}</td><th>วันที่ / Date</th><td>${L(j.draft?dShort(new Date()):[dShort(j.bookedAt),j.bookedAt&&!isNaN(new Date(j.bookedAt))?pad(new Date(j.bookedAt).getHours())+':'+pad(new Date(j.bookedAt).getMinutes()):''].filter(Boolean).join(' '))}</td></tr>
@@ -994,7 +1247,7 @@ ${sheetZoom(1123)/* fit + zoom bar on phones, no text boosting (export.js, v4.67
   <div><div><h4>MATERIAL &nbsp;<span style="font-weight:400">${box(j.materialBy==='flowlab')} BY FLOWLAB &nbsp;${box(j.materialBy==='customer')} BY CUSTOMER</span></h4>${JB_MATERIALS.map(x=>`<p>${box(has(j.materials,x))} ${x.toUpperCase()} ${ln('','56px')}</p>`).join('')}</div>
    <div><h4>LET FLOWLAB ADJUST TO METER</h4><p>${box(j.adjust==='accept')} ACCEPT &nbsp; ${box(j.adjust==='notaccept')} NOT ACCEPT</p><p>AS FOUND ${ln('','56px')} Point</p><p>POINTS ${ln(j.adjustPoints||'','56px')} <small>(Point cal ที่ต้องการปรับ)</small></p></div></div>
   <div><div><h4>DISCONNECT &amp; INSTALL</h4><p>${box(j.installBy==='flowlab')} BY FLOWLAB &nbsp;${box(j.installBy==='customer')} BY CUSTOMER</p><p>Disconnect ${ln(dMon(j.disconnectDate))} Time ${ln('','36px')}</p><p>Install ${ln(dMon(j.installDate))} Time ${ln('','36px')}</p></div>
-   <div><h4>TRANSPORTATION / RECEIVE &amp; RETURN</h4><p>${box(j.transportBy==='flowlab')} BY FLOWLAB &nbsp;${box(j.transportBy==='customer')} BY CUSTOMER</p><p>Receive ${ln(dMon(j.receiveDate))} Time ${ln('','36px')}</p><p>Return ${ln(dMon(j.returnDate))} Time ${ln('','36px')}</p></div>
+   <div><h4>TRANSPORTATION / RECEIVE &amp; RETURN</h4><p>${box(j.transportBy==='flowlab')} BY FLOWLAB &nbsp;${box(j.transportBy==='customer')} BY CUSTOMER</p><p>Receive ${ln(dMon(j.receiveDate))} Time ${ln(j.receiveTime||'','36px')}</p><p>Return ${ln(dMon(j.returnDate))} Time ${ln(j.returnTime||'','36px')}</p></div>
    <div><h4>HIGH PRESSURE FLOW METER</h4><p>${box(!j.highPressure)} No &nbsp; ${box(!!j.highPressure)} Yes : Item ${ln('','56px')}</p></div></div></div></div></div>
 <div class="end">
  <div class="sec terms"><div class="sh"><span>เงื่อนไขและข้อตกลงงานบริการห้องปฏิบัติการสอบเทียบ บ.โฟลว์แล็บ แอนด์ เซอร์วิส จำกัด</span></div><div class="bd">${JB_TERMS.map((t,i)=>t?`<p>${i+1}) ${esc(t)}</p>`:'').join('')}</div></div>
@@ -1035,8 +1288,11 @@ document.addEventListener('click',e=>{
   const rv=e.target.closest('[data-job-review]');if(rv){reviewJob(rv.dataset.jobReview==='push');return}
   if(e.target.closest('[data-job-cancel]')){cancelJob();return}
   if(e.target.closest('[data-job-plan]')){planFromJob();return}
+  {const gb=e.target.closest('[data-jb-ga]');if(gb){jbGaSend(gb);return}}
   const dl=e.target.closest('#jbDel');if(dl){deleteJob(dl);return}
-  if(e.target.closest('[data-jb-close]'))$('#jbDlg').close();
+  if(e.target.closest('[data-jb-close]'))jbTryClose();
+  if(e.target.closest('#jbDraft')){saveJobDraft();return}
+  if(e.target.closest('#jbDraftDel')){jbDraftDelete();return}
   const pl=e.target.closest('#jbDlg [data-edit]');if(pl)$('#jbDlg').close();/* a plan in the list: the drawer opens (events.js) */
 });
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='jb-q'){S.jbF.q=t.value;fillJobs();return}
@@ -1054,6 +1310,10 @@ document.addEventListener('click',e=>{
   const pb=e.target.closest('#jbPdf,#jbPdfAll');if(pb){const j=jbOnScreen();if(j)jbPdf(j,pb.id==='jbPdfAll',pb)}
 });
 document.addEventListener('change',e=>{const t=e.target;if(!jbEdit)return;
+  /* Calibration interval list (v4.89.6): อื่นๆ shows a text box beside it (kept open per meter in jbEdit.ivo) */
+  if(t.dataset&&t.dataset.jbiv!=null){const i=Number(t.dataset.jbiv);const it=jbEdit.items[i];if(!it)return;const oth=t.value==='__other';jbEdit.ivo=jbEdit.ivo||new Set();
+    if(oth){jbEdit.ivo.add(it.id);if(JB_INTERVALS.includes(jbIvCanon(it.interval)))it.interval=''}else{jbEdit.ivo.delete(it.id);it.interval=t.value}
+    const box=$('#jbItems');if(box){box.innerHTML=jbItemsHtml();const f=box.querySelector(oth?`[data-jbit="${i}|interval"]`:`[data-jbiv="${i}"]`);if(f)f.focus()}return}
   if(t.dataset&&t.dataset.jbit){const [i,k]=t.dataset.jbit.split('|');const it=jbEdit.items[i];if(!it)return;it[k]=t.value;
     /* a lab picked: no number any more (v4.71.0: "เปิด JOB" issues it); an open JOB's lab part follows (v4.56.0) */
     if(k==='lab'&&t.value&&String(it.jobNo||'').trim()){it.jobNo=jbJobNoLab(it.jobNo,t.value);jbItemsRedraw(Number(i))}
@@ -1067,6 +1327,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!jbEdit)return;
   if(t.dataset&&t.dataset.jbitw){const [i,k]=t.dataset.jbitw.split('|');const it=jbEdit.items[i];if(it){const w=new Set(it.witness||[]);t.checked?w.add(k):w.delete(k);it.witness=[...w]}return}
   if(t.id==='jb-certSame'){const c=document.querySelector('#jbBody .jb-cert');if(c)c.hidden=t.checked}
   if(t.id==='jb-wantFrom'||t.id==='jb-receiveDate'){const b=$('#jbItems');if(b)b.innerHTML=jbItemsHtml()}/* the meters' due dates follow */
+  if(t.name==='jb-transportBy')jbGaRedraw();/* BY CUSTOMER hides the GA Fleet button, BY FLOWLAB brings it back (v4.92.2) */
   if(t.id==='jb-workYear'){const s=$('#jbPnShow');if(s&&!(jbEdit.id&&(jbById(jbEdit.id)||{}).planNo))s.innerHTML=`<span>ออกให้ตอนกดส่ง · เลขถัดไป <b class="mono">${esc(nextPlanNo(t.value))}</b></span>`}
 });
 document.addEventListener('change',e=>{
@@ -1113,8 +1374,9 @@ function jbxItem(get){
     else if(k==='accr')v=/^(y|yes|ใช่|✓|1)/i.test(v)?'yes':/^(n|no|ไม่)/i.test(v)?'no':'';
     else if(k==='round'){const r=CAL_ROUNDS.find(x=>mdKey(x)===mdKey(v)||x.charAt(0).toUpperCase()===v.charAt(0).toUpperCase()&&v.length<=2);v=r||v}
     else if(k==='witness'){it.witness=v.split(/[,;/|]+/).map(s=>{const t=mdKey(s);const w=JB_WITNESS.find(([id,l])=>mdKey(l)===t||id===t||(id==='wm'&&/w.?m|ชั่ง/i.test(s)));return w&&w[0]}).filter(Boolean);return}
-    else if(k==='lab')v=v.replace(/^lab\s*/i,'').replace(/^ins\.?\s*7$/i,'Ins.7');
+    else if(k==='lab')v=labCanon(v);
     else if(k==='size')v=v.replace(/\s*(inch|in|")\s*$/i,'');
+    else if(k==='interval')v=jbIvCanon(v);/* "12 เดือน" → 1 ปี (v4.89.6) */
     else if(k==='jobNo')v=v.toUpperCase();
     else if(k==='remove'||k==='cal'||k==='install')v=jbxDate(raw);
     if(v)it[k]=v});
@@ -1136,7 +1398,7 @@ function jbxParse(X,wb){
 async function jbxRead(file){
   let X;try{X=await loadXLSX()}catch(e){toast('โหลดตัวอ่าน Excel ไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่');return}
   try{const wb=X.read(await file.arrayBuffer(),{type:'array',cellDates:true});const p=jbxParse(X,wb);
-    if(!p||!p.rows.length){toast('ไม่พบตารางรายการเครื่องในไฟล์ · ต้องมีหัวคอลัมน์ TAG No. (ดาวน์โหลดแม่แบบดูได้)');return}
+    if(!p||!p.rows.length){toast('ไม่พบตารางรายการเครื่องในไฟล์ · ต้องมีหัวคอลัมน์ TAG No. (ดูได้จากปุ่ม ดาวน์โหลดฟอร์ม Excel)');return}
     JBX.rows=p.rows.slice(0,200);JBX.file=file.name;JBX.sheet=p.sheet;JBX.cols=p.cols;JBX.more=p.rows.length-JBX.rows.length;jbxShow()}
   catch(e){toast('อ่านไฟล์ไม่สำเร็จ: '+(e&&e.message||e))}
 }
@@ -1197,27 +1459,43 @@ const JBX_HELP={kind:['ทั้งคู่','เลือก FM = Flow Meter �
   tag:['ทั้งคู่','ต้องกรอกทุกแถว · แถวที่ไม่มี TAG ระบบข้าม · TAG ซ้ำในไฟล์นับครั้งเดียว'],
   product:['ทั้งคู่','ว่างไว้ = Flowmeter / Instrument ตามชนิด'],type:['ทั้งคู่','FM เลือกจากรายการ · INS เช่น PT, TT, DPT (พิมพ์เองได้)'],
   size:['Flow Meter','ขนาดท่อ (นิ้ว) เลือกจากรายการ'],cls:['Flow Meter','เช่น 150#, 300#'],output:['ทั้งคู่','เลือกหรือพิมพ์ เช่น 4-20 mA, Pulse, HART'],
-  range:['ทั้งคู่','ช่วงวัด / Set Point พร้อมหน่วย'],points:['ทั้งคู่','จุดสอบเทียบ คั่นด้วย ,'],acc:['ทั้งคู่','เช่น 0.5%'],interval:['ทั้งคู่','เช่น 1 ปี, 6 เดือน'],
+  range:['ทั้งคู่','ช่วงวัด / Set Point พร้อมหน่วย'],points:['ทั้งคู่','จุดสอบเทียบ คั่นด้วย ,'],acc:['ทั้งคู่','เช่น 0.5%'],interval:['ทั้งคู่','เลือกจากรายการ 1 เดือน … 3 ปี · ค่าอื่นพิมพ์เองได้ เช่น 18 เดือน'],
   method:['ทั้งคู่','1–4 · Flow Meter ใช้ 1–2 · Instrument ใช้ 3–4\n'+JB_METHODS.join('\n')],accr:['ทั้งคู่','ISO/IEC 17025 Accredit: YES / NO'],
-  round:['ทั้งคู่','เลือกจากรายการ'],witness:['ทั้งคู่','พิมพ์ได้หลายค่า คั่นด้วย , : Customer, Excise, W&M, Customs, Other'],
+  round:['ทั้งคู่','เลือกจากรายการ'],witness:['ทั้งคู่','เลือกจากรายการ (ค่าเดียว หรือคู่ที่ใช้บ่อย) · None = ไม่มี Witness · ชุดอื่นพิมพ์เองได้ คั่นด้วย , เช่น Excise, Customs'],
   plant:['Instrument','Plant / พื้นที่ของเครื่อง'],remove:['Instrument','วันที่ถอด (วัน/เดือน/ปี ค.ศ.)'],cal:['Instrument','วันที่สอบเทียบ (วัน/เดือน/ปี ค.ศ.)'],
   install:['Instrument','วันที่ติดตั้ง (วัน/เดือน/ปี ค.ศ.)'],bu:['Instrument','BU1, BU2, R, I'],rs:['Instrument','วิธีรับ / ส่งเครื่อง เลือกจากรายการ'],
   lab:['ทั้งคู่','Lab ที่สอบเทียบ LAB1 … INS7'],jobNo:['ทั้งคู่','เว้นว่างได้ · ระบบนำเข้าเฉพาะเมื่อ Planner / Engineer นำเข้า · รูปแบบ JB26-LAB3-0001'],
   refer:['ทั้งคู่','JOB No. ของการสอบเทียบครั้งก่อน (ถ้ามี)']};
+/* Witness dropdown (v4.89.5, user: "แม่แบบ excel ให้เป็น Drop Down ในช่อง witness"; chose one column + common pairs): a cell holds one
+   value, so the list = None, each witness, then the pairs used most; any other set is typed ("Excise, Customs") — the list warns, never stops.
+   The import (jbxItem) splits on , and reads the names; None = no witness */
+const JBX_WIT=['None','Customer','Excise','W&M','Customs','Other','Customer, Excise','Customer, W&M','Customer, Customs','Excise, W&M','Excise, Customs','Customer, Excise, W&M'];
 /* dropdowns: field → [list, strict]; strict = only the list (others warn and allow typing) */
 const jbxLists=()=>({kind:[['FM','INS'],1],type:[CAL_TYPES.filter(x=>x!=='None').concat(JB_INS_TYPES),0],size:[CAL_SIZES,0],output:[JB_OUTPUTS,0],
-  method:[['1','2','3','4'],1],accr:[['YES','NO'],1],round:[CAL_ROUNDS,0],lab:[CAL_LABS.map(jbLabCode),0],bu:[['BU1','BU2','R','I'],0],rs:[JB_INS_RS,0]});
+  method:[['1','2','3','4'],1],accr:[['YES','NO'],1],round:[CAL_ROUNDS,0],interval:[JB_INTERVALS,0],witness:[JBX_WIT,0],lab:[CAL_LABS.map(jbLabCode),0],bu:[['BU1','BU2','R','I'],0],rs:[JB_INS_RS,0]});
+/* the request open in the form → the template's reference boxes (v4.89.5, user: "เวลา sale กรอกข้อมูลไปแล้ว … เพิ่มไฟล์ UUT ที่มีข้อมูลของ
+   Request No., ชื่อลูกค้าอยู่แล้ว"; chose the next PN marked when none is issued yet). Read from the screen, so typed-but-unsent values count */
+function jbxRefOf(){
+  if(!jbEdit||!$('#jbDlg')||!$('#jbDlg').open)return null;
+  const j=jbEdit.id?jbById(jbEdit.id):null;const g=k=>{const el=$('#jb-'+k);return el?String(el.value||'').trim():''};
+  const pn=j&&j.planNo?j.planNo:'';const next=pn?'':nextPlanNo(g('workYear')||jbYearOf(''));
+  const at=j&&j.bookedAt?new Date(j.bookedAt):new Date();
+  return {pn,next,cust:g('customer')||(j&&j.customer)||'',custTh:g('customerTh')||(j&&j.customerTh)||'',sale:g('sale')||(j&&j.sale)||'',date:new Date(at.getFullYear(),at.getMonth(),at.getDate())};
+}
+const jbxFileName=ref=>{if(!ref)return 'FLS-F-018_UUT_template.xlsx';
+  const part=s=>String(s||'').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+  return [ref.pn||'FLS-F-018',part(ref.cust),'UUT'].filter(Boolean).join('_')+'.xlsx'};
 async function jbxTemplate(btn){
-  btn.disabled=true;
+  btn.disabled=true;const ref=jbxRefOf();const fname=jbxFileName(ref);
   try{let EX=null;try{EX=await loadLib(EXJS_LIB,'ExcelJS')}catch(e){}
-    if(EX)await saveFile('FLS-F-018_UUT_template.xlsx',await jbxBook(EX),'ดาวน์โหลดแม่แบบแล้ว · กรอกแผ่น UUT แล้วกด นำเข้าจาก Excel');
+    if(EX)await saveFile(fname,await jbxBook(EX,ref),ref&&(ref.pn||ref.cust)?`ดาวน์โหลดฟอร์ม Excel แล้ว (ใส่ ${[ref.pn||ref.next,ref.cust].filter(Boolean).join(' · ')} ให้แล้ว) · กรอกแผ่น UUT แล้วกด นำเข้าจาก Excel`:'ดาวน์โหลดฟอร์ม Excel แล้ว · กรอกแผ่น UUT แล้วกด นำเข้าจาก Excel');
     else{/* no ExcelJS (offline CDN): the plain heads */
       const X=await loadXLSX();const wb=X.utils.book_new();const ws=X.utils.aoa_to_sheet([JB_X.map(x=>x[1]),...JBX_EX.map(o=>JB_X.map(([k])=>o[k]||''))]);
       ws['!cols']=JB_X.map(([k])=>({wch:JBX_W[k]||12}));X.utils.book_append_sheet(wb,ws,'UUT');
-      await saveFile('FLS-F-018_UUT_template.xlsx',X.write(wb,{type:'array',bookType:'xlsx'}))}}
-  catch(e){toast('สร้างแม่แบบไม่สำเร็จ')}finally{btn.disabled=false}
+      await saveFile(fname,X.write(wb,{type:'array',bookType:'xlsx'}))}}
+  catch(e){toast('สร้างฟอร์ม Excel ไม่สำเร็จ')}finally{btn.disabled=false}
 }
-async function jbxBook(EX){
+async function jbxBook(EX,info){
   const F='Tahoma',N=50,R0=7,HEAD=6;const wb=new EX.Workbook();wb.creator='BU1 LabOps';wb.created=new Date();
   const fields=JBX_GROUPS.flatMap(g=>g[3]);const nc=fields.length+1;const name=k=>JBX_HEAD[k]||(JB_X.find(x=>x[0]===k)||[])[1]||k;
   const grpOf=k=>JBX_GROUPS.find(g=>g[3].includes(k));const colL=i=>{let s='';for(let n=i;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
@@ -1236,12 +1514,19 @@ async function jbxBook(EX){
   ws.mergeCells(`D1:${colL(nc-4)}1`);put('D1','รายการเครื่องที่ส่งสอบเทียบ · UUTs List and Calibration Requirements',{font:font({size:16,bold:true}),alignment:{vertical:'middle'}});
   ws.mergeCells(`D2:${colL(nc-4)}2`);put('D2','แนบกับใบรับคำร้องขอรับบริการสอบเทียบ (FLS-F-018) · หนึ่งแถวต่อหนึ่งเครื่อง · ชี้ที่หัวคอลัมน์เพื่อดูวิธีกรอก · ตัวอย่างอยู่ที่แผ่น "วิธีกรอก"',{font:font({size:9,color:{argb:'FF4A5B75'}}),alignment:{vertical:'middle'}});
   ws.mergeCells(`${colL(nc-2)}1:${L}1`);put(colL(nc-2)+'1','FLS-F-018',{font:font({size:13,bold:true,color:{argb:'FF0B6FB8'}}),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
-  ws.mergeCells(`${colL(nc-2)}2:${L}2`);put(colL(nc-2)+'2','แม่แบบนำเข้า · UUT',{font:font({size:8,color:{argb:'FF4A5B75'}}),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
+  ws.mergeCells(`${colL(nc-2)}2:${L}2`);put(colL(nc-2)+'2','ฟอร์มนำเข้า · UUT',{font:font({size:8,color:{argb:'FF4A5B75'}}),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
   /* row 3: reference boxes (not read by the import) */
   const ref=[['D3','Request No. (PN)','E3:F3'],['G3','ลูกค้า','H3:K3'],['L3','Sale / ผู้ส่ง','M3:N3'],['O3','วันที่ส่ง','P3:Q3']];
   ref.forEach(([a,l,r])=>{put(a,l,{font:font({size:9,bold:true,color:{argb:'FF34496B'}}),alignment:{horizontal:'right',vertical:'middle'}});ws.mergeCells(r);
     const c=ws.getCell(r.split(':')[0]);c.fill=fill('FFF8DC');c.border={bottom:line('8A979C')};c.font=font({bold:true});c.alignment={vertical:'middle'}});
   ws.getCell('P3').numFmt='dd/mm/yyyy';
+  /* filled from the open request (v4.89.5): PN, or the next PN with a note; customer; Sale; the day it was sent (today for a new one) */
+  if(info){const pn=ws.getCell('E3');
+    if(info.pn)pn.value=info.pn;
+    else if(info.next){pn.value={richText:[{text:info.next,font:font({bold:true})},{text:'\nเลขถัดไป · ยืนยันเมื่อส่ง',font:font({size:7.5,italic:true,color:{argb:'FFB45309'}})}]};
+      pn.alignment={vertical:'middle',wrapText:true};ws.getRow(3).height=32}
+    if(info.cust||info.custTh)ws.getCell('H3').value=[info.cust,info.custTh].filter(Boolean).join(' / ');/* English / ไทย (v4.90.2) */if(info.sale)ws.getCell('M3').value=info.sale;if(info.date)ws.getCell('P3').value=info.date;
+    ['E3','H3','M3','P3'].forEach(a=>{const c=ws.getCell(a);c.alignment=Object.assign({},c.alignment,{vertical:'middle',wrapText:true})})}
   put('R3','← ไว้อ้างอิง ระบบไม่อ่านแถวนี้',{font:font({size:8,italic:true,color:{argb:'FF8A979C'}}),alignment:{vertical:'middle'}});
   /* row 5 = group bands, row 6 = heads */
   ws.mergeCells(`A${HEAD-1}:A${HEAD}`);put('A'+(HEAD-1),'#',{font:font({bold:true,color:{argb:'FFFFFFFF'}}),fill:fill('0B1B33'),alignment:{horizontal:'center',vertical:'middle'},border:box('0B1B33')});
@@ -1269,7 +1554,7 @@ async function jbxBook(EX){
   /* sheet 2: วิธีกรอก + the examples */
   const hs=wb.addWorksheet('วิธีกรอก',{properties:{tabColor:{argb:'FF0E8A6A'}},views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0}});
   hs.columns=[{width:30},{width:22},{width:13},{width:9},{width:58},{width:22},{width:22}];
-  hs.mergeCells('A1:G1');Object.assign(hs.getCell('A1'),{value:'วิธีกรอกแม่แบบรายการเครื่องที่ส่งสอบเทียบ',font:font({size:15,bold:true})});hs.getRow(1).height=28;
+  hs.mergeCells('A1:G1');Object.assign(hs.getCell('A1'),{value:'วิธีกรอกฟอร์มรายการเครื่องที่ส่งสอบเทียบ',font:font({size:15,bold:true})});hs.getRow(1).height=28;
   const steps=['กรอกแผ่น "UUT" หนึ่งแถวต่อหนึ่งเครื่อง · มี 50 แถว เพิ่มแถวต่อท้ายได้ (นำเข้าได้ครั้งละไม่เกิน 200 เครื่อง)',
     'ทุกแถวต้องมี TAG No. · เลือกชนิด FM หรือ INS · กลุ่มสีชมพู "เฉพาะ Instrument" ไม่ต้องกรอกสำหรับ Flow Meter',
     'ช่องที่มีปุ่มลูกศรลงเมื่อคลิก เลือกจากรายการได้ · ชี้ที่หัวคอลัมน์เพื่อดูคำอธิบาย',

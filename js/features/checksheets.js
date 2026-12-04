@@ -435,7 +435,7 @@ function csPrintHtml(c){
       ${items(s)}${tbl(s.table)}${tbl(s.table2)}${kv(s.fields||[])}${sigs(s)}</div>`};
   const st=csSt(c);
   /* QR on the head = a link that opens this sheet (js/features/qr.js); FLS-F-122 is laid out like the paper form */
-  const jn=csJobNo(c);const qr=qrBlock(qrLink('cs',c.id),[c.planNo,jn,c.no].filter(Boolean));
+  const jn=csJobNo(c);const qr=qrBlock(qrLink('cs',c.id),[c.planNo,jn,c.no].filter(Boolean),50);/* square 50 px (v4.89.7; .pk-lg img max-height squashed the 62 px QR) */
   const head=df?`<div class="df-hd"><div class="df-qr">${qr||`<b>${esc(c.planNo||'')}</b><span>${esc(c.no)}</span>`}</div><h1>DATA FLOW METER CHECK SHEET</h1><div class="df-org">${orgLogo(34)}</div></div>`
     :pkHead({qr,title:esc(F.name),sub:esc(F.sub||''),logo:42,box:{label:esc(F.code),no:esc(c.no),rows:[['Request No.',esc(c.planNo||'—')]].concat(jn?[['JOB No.',`<b>${esc(jn)}</b>`]]:[])/* no status / approval row (v4.77.0) */}});
   const body=df?csDataBody(c):`<div class="pk-sec"><div class="pk-sh"><span>ข้อมูลทั่วไป</span></div>${kv(F.head)}</div>${F.secs.map(sec).join('')}`;

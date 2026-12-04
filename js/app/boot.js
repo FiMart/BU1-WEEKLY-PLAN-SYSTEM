@@ -19,7 +19,7 @@ function startLocal(){
   L.config.set('main',{sales:[{name:'Sale ตัวอย่าง',tel:'08x-xxx-0001'}]});
   [{jobType:'disconnect',planNo:'PN-26-09001',jobId:'j1',customer:'ลูกค้าตัวอย่าง',location:'ชลบุรี',date:D(0),period:'full',timeNote:'ถึงหน้างาน 08.30 น.',detail:'Work Order: WO-001\nTag No. FT-101',transport:'1กข-1234',staffIds:['s1','s2'],status:'planned',
      calItems:[{id:'c1',tag:'FT-101',size:'2"',type:'Magnetic meter',fluid:'Liquid',range:'0–40 m³/h',points:'10%, 25%, 50%, 75%, 100%',round:'A (Excise)',lab:'1',status:'add',result:'pass',detail:''},
-       {id:'c2',tag:'FT-102',size:'3"',type:'Turbine meter',fluid:'Gas/Steam',range:'5–120 m³/h',points:'20%, 50%, 100%',round:'Customer',lab:'3.1',status:'add',result:'',detail:'มี flange มาด้วย'}]},
+       {id:'c2',tag:'FT-102',size:'3"',type:'Turbine meter',fluid:'Gas/Steam',range:'5–120 m³/h',points:'20%, 50%, 100%',round:'Q (Local Excise)',lab:'3.1',status:'add',result:'',detail:'มี flange มาด้วย'}]},
    {jobType:'installation',planNo:'PN-26-09001',jobId:'j1',customer:'ลูกค้าตัวอย่าง',location:'ชลบุรี',date:D(1),period:'full',detail:'ติดตั้ง Flowmeter คืน',transport:'1กข-1234',staffIds:['s1','s2'],status:'planned'},
    {jobType:'calonsite',line:'ins',contact:'K.Suphamit',sale:'Rungnapa',
     insItems:[{id:'i1',reqNo:'R-S1-2608061',lab:'1',plant:'HD4',tag:'ตามเอกสารแนบ',type:'PT,TT,TE',range:'Point Cal ตามเอกสารแนบ',remove:D(0),cal:D(1),install:D(1),bu:'-',plan:'3',actual:'7',remark:'Completed',
@@ -39,7 +39,7 @@ function startLocal(){
    const ago=(days,h)=>{const d=new Date();d.setDate(d.getDate()-days);d.setHours(h,15,0,0);return d.toISOString()};
    L.jobs.set('j1',{jobNo:'JB-26-09001',state:'accepted',svcType:'inhouse',customer:'ลูกค้าตัวอย่าง',address:'99 ถ.ตัวอย่าง อ.เมือง จ.ชลบุรี',email:'somchai@example.com',certSame:true,location:'ชลบุรี',contact:'K.Somchai',contactTel:'08x-xxx-1111',sale:'Sale ตัวอย่าง',jobType:'disconnect',line:'fm',
      items:[{id:'u1',tag:'FT-101',product:'Flowmeter',type:'Magnetic meter',size:'2',cls:'150#',output:'4-20 mA',range:'0–40 m³/h',points:'10%, 25%, 50%, 75%, 100%',acc:'0.5%',interval:'1 ปี',method:'1',witness:['excise'],round:'A (Excise)',refer:''},
-       {id:'u2',tag:'FT-102',product:'Flowmeter',type:'Turbine meter',size:'3',cls:'300#',output:'Pulse',range:'5–120 m³/h',points:'20%, 50%, 100%',acc:'0.5%',interval:'1 ปี',method:'1',witness:[],round:'Customer',refer:''}],
+       {id:'u2',tag:'FT-102',product:'Flowmeter',type:'Turbine meter',size:'3',cls:'300#',output:'Pulse',range:'5–120 m³/h',points:'20%, 50%, 100%',acc:'0.5%',interval:'1 ปี',method:'1',witness:[],round:'Q (Local Excise)',refer:''}],
      reports:['Calibration certificate','Before calibration result'],materialBy:'flowlab',materials:['Gasket'],adjust:'accept',installBy:'flowlab',disconnectDate:D(0),installDate:D(1),transportBy:'flowlab',receiveDate:D(0),returnDate:D(1),
      wantFrom:D(0),wantTo:D(1),period:'full',teamNeed:2,qty:'Flowmeter 2 ตัว',poNo:'QT-26-0901',detail:'Remove Flowmeter FT-101, FT-102 ส่ง Cal ที่ Lab แล้ว Install คืน',note:'',urgent:false,
      bookedAt:ago(9,9),bookedBy:'sale@example.com',planNo:'PN-26-09001',acceptedAt:ago(9,14),acceptedBy:'planner@example.com',acceptNote:'',createdAt:ago(9,9),updatedAt:ago(9,14),sample:true});

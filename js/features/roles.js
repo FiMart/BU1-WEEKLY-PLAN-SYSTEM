@@ -8,7 +8,7 @@ const LEVELS=[
   {id:'admin',th:'ผู้ดูแลระบบ',en:'Admin',desc:'ทำได้ทุกอย่าง: แผนงาน ข้อมูลหลัก ลบแผน นำเข้าข้อมูล และจัดการผู้ใช้ของแผนก',perm:{edit:1,status:1,del:1,master:1,users:1,import:1,ga:1}},
   {id:'planer',th:'ผู้วางแผน',en:'Planer',desc:'เพิ่ม แก้ และลบแผนงานของทุกคน แก้ข้อมูลหลัก และนำเข้าข้อมูล · จัดการผู้ใช้ไม่ได้',perm:{edit:1,status:1,del:1,master:1,import:1,ga:1}},
   {id:'engineer',th:'วิศวกร',en:'Engineer',desc:'เพิ่มและแก้แผนงาน เปลี่ยนสถานะ แนบรูปและไฟล์ แผนกำลังคนโปรเจกต์ · แก้ข้อมูลหลักและลบแผนไม่ได้',perm:{edit:1,status:1,ga:1}},
-  {id:'sale',th:'ฝ่ายขาย',en:'Sale',desc:'เพิ่มและแก้แผนงาน เปลี่ยนสถานะ ค้นหา และดาวน์โหลดรายงาน · แก้ข้อมูลหลักและลบแผนไม่ได้',perm:{edit:1,status:1,ga:1}},
+  {id:'sale',th:'ฝ่ายขาย',en:'Sale',desc:'เพิ่มและแก้แผนงาน เปลี่ยนสถานะ ค้นหา และดาวน์โหลดรายงาน · Master Plan ดูอย่างเดียว · แก้ข้อมูลหลักและลบแผนไม่ได้',perm:{edit:1,status:1,ga:1}},
   {id:'ga',th:'GA',en:'GA',desc:'จัดรถรายวัน · สรุปการใช้รถ · ดูแผนงาน (ดูอย่างเดียว) · จัดรถในแอป GA Fleet',perm:{ga:1}},
   {id:'viewer',th:'ดูอย่างเดียว',en:'Viewer',desc:'เปิดดูแผนงาน เปลี่ยนสถานะงาน และแนบเอกสารหลังจบงานได้ · ดูคำขออบรม Safety และติ๊กอบรมแล้ว / ทำข้อสอบแล้วของตัวเองได้ · แก้รายละเอียดแผนไม่ได้',perm:{work:1}},
 ];
@@ -25,6 +25,11 @@ const can=k=>S.backend==='supabase'&&isReadOnly()?false:k==='ga'?!!S.perm.ga&&(S
 /* Safety Training page: every level. ดูอย่างเดียว sees only the คำขออบรม tab, read only, and may tick อบรมแล้ว / ทำข้อสอบแล้ว on
    their own line (v4.89.1, user 4 Dec 2026; until then the page was hidden from Viewer, 8 Oct 2026) */
 const safetyOk=()=>true;
+/* Master Plan page: only Admin / Planner / Engineer edit (v4.91.1, user 4 Dec 2026); Sale, GA and ดูอย่างเดียว view only.
+   No level (offline / local) = can('edit') as before. Rows the system writes when a request is sent (mp-jobs.js jbToMp,
+   mpjRenamePn, jobNoLink) still follow can('edit'), so a Sale's request still reaches Master Plan. Delete stays can('del') */
+const MP_EDIT_LEVELS=new Set(['admin','planer','engineer']);
+const mpCanEdit=()=>can('edit')&&(!S.level||MP_EDIT_LEVELS.has(S.level));
 const sfViewer=()=>S.backend==='supabase'&&S.level==='viewer';
 /* work on an existing plan without editing it (user, 8 Oct 2026): status (with its NCR for ไม่เสร็จ) and เอกสารหลังจบงาน —
    every level that may edit, plus ดูอย่างเดียว (perm.work, central database only) */

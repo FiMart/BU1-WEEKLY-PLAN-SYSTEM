@@ -24,15 +24,28 @@ const MP_DL={size:'dl-mpSize',type:'dl-mpType',sale:'dl-mpSale',lab:'dl-mpLab',b
 const MPI_DL={remark:'dl-insRemark'};/* Type = dl-mpType for every row: Flow Meter + Instrument types (v4.83.0) */
 
 /* ---------- the timeline ---------- */
+const MPT_DW=33,MPT_WMAX=136;/* default day width (css --dw) · widest a day column may grow (v4.89.2) */
+/* the Request No. line's day text: every code joined by "/", cut with "…" past 18 letters (was the first two codes only) */
+function mpAggTxt(toks){let t='';for(const x of toks){const nx=t?t+'/'+x:x;if(nx.length>18)return (t||x.slice(0,17))+'…';t=nx}return t}
 function mpTlHtml(list,ed,lgd){
   const days=mpDays();const today=ymd(new Date());const G=mpGroups(list);const all=mpSorted().filter(mpKindOk);const hasIns=all.some(r=>mpKind(r)==='ins');
   const [y,m]=mpMonth().split('-').map(Number);
   const dc=d=>{const k=ymd(d);return [isOffDay(d)?'off':'',holidayOf(k)?'hol':'',k===today?'today':''].filter(Boolean).join(' ')};
   if(!G.length)return `<div class="jbl-empty"><b>ไม่พบ Request No. ที่ตรงกับตัวกรอง</b><span>ลองเปลี่ยนตัวกรองด้านบนหรือคำค้น</span></div>`;
   const anyOpen=G.some(g=>g.pn&&!S.mp.fold.has(g.pn));
+  /* v4.89.2 (user: "ปรับไทม์ไลน์ … ให้โชว์รหัสงานให้เพียงพอ"): a day column is as wide as its longest code — every meter cell of the
+     list (folded groups too, so folding does not move the columns) and the Request No. line — up to MPT_WMAX px; other days stay --dw */
+  const isNum=v=>/^\d+(\.\d+)?$/.test(v);
+  const aggToks=vals=>mpCodeSort([...new Set(vals.flatMap(v=>mpTokens(v)).map(x=>MP_CANON[x]||x))]);
+  const wide=days.map(d=>{const n=d.getDate();let w=0;
+    G.forEach(g=>{const vals=g.rows.map(r=>String((r.days||{})[n]||'').trim()).filter(Boolean);if(!vals.length)return;
+      vals.forEach(v=>{w=Math.max(w,v.length*6.4+12)});
+      if(g.pn&&!vals.every(isNum))w=Math.max(w,mpAggTxt(aggToks(vals)).length*6.1+(vals.length>1?String(vals.length).length*5.5+3:0)+17)});
+    return w>MPT_DW?Math.min(MPT_WMAX,Math.ceil(w)):0});
+  const xw=wide.reduce((a,w)=>a+w,0),nw=wide.filter(Boolean).length;
   const head=`<tr class="mpt-hd"><th class="mpt-l" scope="col"><div class="mpt-lh"><span><b>${G.filter(g=>g.pn).length}</b> Request · <b>${list.length}</b> เครื่อง</span>
       ${G.some(g=>g.pn)?`<button type="button" class="mpt-foldall" data-mpt-foldall="">${anyOpen?'ย่อทั้งหมด':'ขยายทั้งหมด'}</button>`:''}</div></th>
-    ${days.map(d=>`<th class="mpt-d ${dc(d)}" scope="col"${holidayOf(ymd(d))?` title="${esc(holidayOf(ymd(d)))}"`:''}><small>${TH_DAY[d.getDay()]}</small><b>${d.getDate()}</b></th>`).join('')}</tr>`;
+    ${days.map((d,i)=>`<th class="mpt-d ${dc(d)}${wide[i]?' wide':''}" scope="col"${wide[i]?` style="width:${wide[i]}px"`:''}${holidayOf(ymd(d))?` title="${esc(holidayOf(ymd(d)))}"`:''}><small>${TH_DAY[d.getDay()]}</small><b>${d.getDate()}</b></th>`).join('')}</tr>`;
   /* the day totals under the head: FM = C and W of the whole month's rows (like the team's sheet), INS = the count */
   const per=f=>days.map(d=>all.reduce((a,r)=>a+f((r.days||{})[d.getDate()]),0));
   const sumRow=(lbl,cls,a,tip)=>`<tr class="mpt-sum ${cls}"><th class="mpt-l" scope="row" title="${esc(tip)}">${lbl}<b>${a.reduce((x,y)=>x+y,0)}</b></th>${a.map((n,i)=>`<td class="mpt-d ${dc(days[i])}">${n||''}</td>`).join('')}</tr>`;
@@ -50,7 +63,7 @@ function mpTlHtml(list,ed,lgd){
   const meterRow=(r,no,loose)=>{const ins=mpKind(r)==='ins';const sub=ins?[r.jobNo||'',r.lab?jbLabCode(r.lab):'',r.type].filter(Boolean):[r.jobNo||'',r.size?r.size+'"':'',r.type].filter(Boolean);
     const sel=on&&on.k==='r'&&on.id===r.id;
     return `<tr class="mpt-r${ins?' kind-ins':''}${loose?' loose':''}${sel?' on':''}${r.sample?' sample':''}" data-mp-row="${esc(r.id)}"><th class="mpt-l" scope="row">
-      <button type="button" class="mpt-rn" data-mpt-side="r|${esc(r.id)}" title="ดูและแก้รายละเอียด"><span class="no">${esc(no)}</span>${ins?'<i class="mp-kb" title="Instrument">INS</i>':''}<span class="mpt-rt"><b class="mono">${esc(loose?(r.tag||r.cust||'แถวใหม่'):(r.tag||'(ยังไม่มี Tag)'))}</b>
+      <button type="button" class="mpt-rn" data-mpt-side="r|${esc(r.id)}" title="ดูและแก้รายละเอียด"><span class="no">${esc(no)}</span><span class="mpt-rt"><span class="mpt-tg"><b class="mono">${esc(loose?(r.tag||r.cust||'แถวใหม่'):(r.tag||'(ยังไม่มี Tag)'))}</b>${ins?'<i class="mp-kb" title="Instrument">INS</i>':''}</span>
         <small>${loose?'<em>ยังไม่มี Request No.</em>':r.jobNo?'':'<em class="nojob">ยังไม่เปิด JOB</em>'+(sub.length?' · ':'')}${sub.map(esc).join(' · ')}</small></span></button></th>${cells(r,no)}</tr>`};
   const body=G.map((g,gi)=>{
     if(!g.pn)return meterRow(g.rows[0],String(gi+1),true);
@@ -63,8 +76,8 @@ function mpTlHtml(list,ed,lgd){
       if(!vals.length)return `<td class="mpt-d ${dc(d)}"></td>`;
       const nums=vals.filter(v=>/^\d+(\.\d+)?$/.test(v));if(nums.length===vals.length){const t=nums.reduce((a,v)=>a+mpNum(v),0);return `<td class="mpt-d ${dc(d)}"><span class="mpt-a cnt bad" title="${n} ${TH_MON[m-1]}: ${t} เครื่อง · ${MP_BAD_TIP}">${t}</span></td>`}
       const bad=vals.some(mpBadDay)?' bad':'';
-      const toks=mpCodeSort([...new Set(vals.flatMap(v=>mpTokens(v)).map(x=>MP_CANON[x]||x))]);
-      const c=MPT_RANK.find(k=>vals.some(v=>mpTlCls(v)===k))||'x';const txt=toks.length>2?toks.slice(0,2).join('/')+'…':toks.join('/');
+      const toks=aggToks(vals);
+      const c=MPT_RANK.find(k=>vals.some(v=>mpTlCls(v)===k))||'x';const txt=mpAggTxt(toks);
       return `<td class="mpt-d ${dc(d)}"><span class="mpt-a ${c}${bad}" title="${esc(`${n} ${TH_MON[m-1]}: ${toks.join(', ')} · ${vals.length} เครื่อง${bad?' · มีช่องที่ไม่ใช่รหัสงาน':''}`)}">${esc(txt)}${vals.length>1?`<sup>${vals.length}</sup>`:''}</span></td>`}).join('');
     const sel=on&&on.k==='g'&&on.id===g.pn;
     return `<tr class="mpt-g svc-${s}${open?' open':''}${nw?' is-new':''}${sel?' on':''}" data-mp-grp-row="${esc(g.pn)}"><th class="mpt-l" scope="row"><div class="mpt-gl">
@@ -75,7 +88,7 @@ function mpTlHtml(list,ed,lgd){
   }).join('');
   return `<section class="mp-card mpt-card"><header class="mpt-cap"><div><h3>${S.mp.kind?MP_KIND[S.mp.kind]:'Master Plan'} · ${TH_MON_FULL[m-1]} ${y+543}</h3>
       <p>${ed?'กดช่องวันที่เพื่อเลือกรหัสงาน (หรือพิมพ์ได้เลย ลูกศรเลื่อนช่อง Delete ล้าง) · กดชื่อเครื่อง / Request No. เพื่อดูและแก้รายละเอียด':'กดชื่อเครื่อง / Request No. เพื่อดูรายละเอียด'}</p></div>${mpLegendDots()}${hasIns&&all.some(r=>Object.values(r.days||{}).some(v=>/^\s*\d+(\.\d+)?\s*$/.test(String(v))))?mpTlKeyIns():''}${mpBadList(all).length?'<span class="mpr-key"><i class="bad"></i>กรอบแดง = ไม่ใช่รหัสงาน ต้องแก้เป็นตัวย่อ</span>':''}</header>
-    <div class="mpt-scroll" id="mptScroll"><table class="mpt" style="--n:${days.length}"><thead>${head}${sums}</thead><tbody>${body}</tbody></table></div></section>${lgd||''}`;
+    <div class="mpt-scroll" id="mptScroll"><table class="mpt" style="--n:${days.length};--nw:${nw};--xw:${xw}px"><thead>${head}${sums}</thead><tbody>${body}</tbody></table></div></section>${lgd||''}`;
 }
 const mpTlKeyIns=()=>`<span class="mpr-key"><i class="cnt"></i>ตัวเลข = จำนวนที่สอบเทียบ (Instrument แบบเดิม)</span>`;
 /* draw into #mpBody keeping the focused day (a live read or a save redraws the timeline while someone moves with the arrow keys) */
@@ -97,7 +110,7 @@ document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='mptScroll')MP
 
 /* ---------- a day's value ---------- */
 function mpSetDay(id,n,raw){
-  const r=(S.mpRows||[]).find(x=>x.id===id);if(!r)return;if(!can('edit')){toast('บัญชีนี้แก้ Master Plan ไม่ได้');return}
+  const r=(S.mpRows||[]).find(x=>x.id===id);if(!r)return;if(!mpCanEdit()){toast('บัญชีนี้แก้ Master Plan ไม่ได้');return}
   const p=mpCodeParse(raw);if(p.bad.length){toast(mpBadMsg(p.bad));return false}/* v4.84.1: work codes only */
   const v=p.v;
   const days=Object.assign({},r.days||{});if(v)days[n]=v;else delete days[n];
@@ -108,7 +121,7 @@ function mpSetDay(id,n,raw){
 /* ---------- the code menu ---------- */
 function mpPopEl(){let p=$('#mpPop');if(!p){p=document.createElement('div');p.id='mpPop';p.className='mpp';p.setAttribute('role','dialog');p.hidden=true;document.body.appendChild(p)}return p}
 function mpPopOpen(btn,typed){
-  const [id,n]=btn.dataset.mptC.split('|');const r=(S.mpRows||[]).find(x=>x.id===id);if(!r||!can('edit'))return;
+  const [id,n]=btn.dataset.mptC.split('|');const r=(S.mpRows||[]).find(x=>x.id===id);if(!r||!mpCanEdit())return;
   /* v4.83.0: the work codes for every row; an older Instrument count (a number) can still be typed / kept */
   const ins=false,old=mpBadDay((r.days||{})[n]);/* v4.84.1: a saved value that is not work codes */const [y,m]=mpMonth().split('-').map(Number);const d=new Date(y,m-1,Number(n));
   const cur=typed!=null?typed:String((r.days||{})[n]||'');MPT.pop={id,n,key:mpTlKey(),anchor:btn};
@@ -194,7 +207,7 @@ function mpTlClose(){mpPopClose(false);if(MPT.side){const a=$('#mpSide');MPT.sid
 function mpSideDraw(fresh){
   const s=MPT.side;if(!s)return;
   if(s.key!==mpTlKey()||S.view!=='mplan'||!S.mpRows){mpTlClose();return}
-  const a=mpSideEl();const ed=can('edit');let html='';/* v4.83.0: the kind is the row's own (a group = Instrument when every row is) */
+  const a=mpSideEl();const ed=mpCanEdit();let html='';/* v4.83.0: the kind is the row's own (a group = Instrument when every row is) */
   if(s.k==='r'){const r=S.mpRows.find(x=>x.id===s.id);if(!r){mpTlClose();return}html=mpSideRow(r,ed,mpKind(r)==='ins')}
   else{const g=mpGroups(mpSorted()).find(x=>x.pn===s.id);if(!g){mpTlClose();return}html=mpSideGrp(g,ed,g.rows.every(r=>mpKind(r)==='ins'))}
   const same=!fresh&&a.dataset.k===s.k+'|'+s.id;a.dataset.k=s.k+'|'+s.id;
@@ -231,7 +244,7 @@ function mpKindPick(r,ed){
   return `<select class="mps-kind ${k}" data-mp-kindset="${esc(r.id)}" aria-label="ชนิดเครื่อง">${['fm','ins'].map(x=>`<option value="${x}"${x===k?' selected':''}>${MP_KIND[x]}</option>`).join('')}</select>`;
 }
 document.addEventListener('change',e=>{const t=e.target;if(!t.matches||!t.matches('select[data-mp-kindset]'))return;
-  if(!can('edit')){toast('บัญชีนี้แก้ Master Plan ไม่ได้');return}
+  if(!mpCanEdit()){toast('บัญชีนี้แก้ Master Plan ไม่ได้');return}
   const r=(S.mpRows||[]).find(x=>x.id===t.dataset.mpKindset);if(!r||r._ent==='mpins')return;const k=t.value==='ins'?'ins':'';
   if((r.kind||'')===k)return;mpSave(r.id,{kind:k});fillMp();toast(`${r.tag||'แถวนี้'} · ${MP_KIND[k||'fm']}`);
 });

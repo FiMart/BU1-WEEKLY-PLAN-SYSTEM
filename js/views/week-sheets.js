@@ -98,7 +98,7 @@ function wsFilterHtml(all,tab){
   const on=Object.entries(f).some(([k,v])=>v&&!(tab==='ins'&&k==='res'));
   return `${sel('cust','ลูกค้า',uniq(r=>r.cust).map(v=>[v,v,r=>r.cust===v]))}
     ${sel('sale','Sale',uniq(r=>r.sale).map(v=>[v,v,r=>r.sale===v]))}
-    ${sel('lab','Lab',uniq(r=>r.lab).map(v=>[v,tab==='fm'?'Lab '+v:v,r=>r.lab===v]).concat([['-','ยังไม่เลือก Lab',r=>!r.lab]]))}
+    ${sel('lab','Lab',uniq(r=>r.lab).map(v=>[v,labDisp(v),r=>r.lab===v]).concat([['-','ยังไม่เลือก Lab',r=>!r.lab]]))}
     ${sel('loc','Location Cal',WS_LOC.map(([v,l])=>[v,l,r=>r.loc===v]).concat([['-','ยังไม่ระบุ',r=>!r.loc]]))}
     ${tab==='fm'?sel('st','สถานะ',CAL_STATUS.map(s=>[s.id,s.th,r=>calStId(r.status)===s.id])):''}
     ${on?'<button type="button" class="btn sm ghost" data-ws-clear>ล้างตัวกรอง</button>':''}`;

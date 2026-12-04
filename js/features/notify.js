@@ -111,7 +111,11 @@ function ntfClashes(tasks){
 function ntfLiveOf(tasks,clashes){
   const L=[];const off=c=>!ntfCatOn(c);const td=ymd(new Date()),tm=ymd(addDays(new Date(),1));
   const add=(cat,id,title,body,ref,m)=>{if(!off(cat))L.push({id:`live:${cat}:${id}`,cat,title,body,ref,live:true,...(m?{m}:{})})};
-  if(S.jobsReady)S.jobs.forEach(j=>{const jm={pn:j.planNo||'',cu:j.customer||''};
+  if(S.jobsReady)S.jobs.forEach(j=>{const jm={pn:j.planNo||'',cu:j.customer||j.customerTh||''};
+    /* ฉบับร่าง left > JB_DRAFT_OLD days (v4.91.0): its creator only */
+    if(j.state==='draft'){const age=Math.floor((Date.now()-new Date(j.updatedAt||j.createdAt||Date.now()))/864e5);
+      if(typeof JB_DRAFT_OLD==='number'&&age>JB_DRAFT_OLD&&ntfMe()&&norm(j.createdBy)===ntfMe())add('job','draft:'+j.id,'ฉบับร่างยังไม่ได้ส่ง',`${j.customer||j.customerTh||''} · แก้ล่าสุด ${age} วันก่อน · ส่งหรือลบฉบับร่าง`,{t:'job',id:j.id},jm);
+      return}
     if(j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())){const f=acceptFlow(j);if(f&&f[0]==='delay')add('job','acc:'+j.id,'ใบรับคำร้องรอรับเกินกำหนด',`Sale ${j.sale||'—'} · รอ Planner รับงานและออก PN`,{t:'job',id:j.id},jm)}
     /* ไปหน้างาน (On-site / Mobile = Master Plan "ไปหน้างานด้วย", user 29 Nov 2026) with no Weekly Plan plan of its PN yet, wanted within ±14 days */
     if(isPlanner()&&j.state==='accepted'&&j.planNo&&jbSvcSite(j)&&j.wantFrom&&j.wantFrom>=ymd(addDays(new Date(),-14))&&j.wantFrom<=ymd(addDays(new Date(),14))
@@ -195,8 +199,12 @@ async function ntfTick(force,soft){
         if(ch.length)add('plan','ed:'+t.id,`แผนงานถูกแก้ ${ch.join(', ')}`,t.updatedBy?'โดย '+ntfWho(t.updatedBy):'',ref,m)}}
     /* ใบรับคำร้องขอรับบริการสอบเทียบ */
     if(look&&snap.j&&S.jobsReady)for(const j of S.jobs){const p=snap.j[j.id];const ref={t:'job',id:j.id};const mineJ=(!!ntfMe()&&norm(j.bookedBy)===ntfMe())||ntfMySale(j.sale);const jm={pn:j.planNo||'',cu:j.customer||'',d:j.wantFrom||''};
-      if(!p){if(j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())&&ntfByOther(j.bookedBy))add('job','new:'+j.id,'ใบรับคำร้องใหม่ · รอรับงาน',`Sale ${j.sale||'—'}${j.wantFrom?' · ต้องการ '+fmtDay(j.wantFrom):''}`,ref,jm);continue}
+      if(!p||p.s==='draft'){/* a draft sent = a new request (v4.91.0); a draft itself tells no one */if(j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())&&ntfByOther(j.bookedBy))add('job','new:'+j.id,'ใบรับคำร้องใหม่ · รอรับงาน',`Sale ${j.sale||'—'}${j.wantFrom?' · ต้องการ '+fmtDay(j.wantFrom):''}`,ref,jm);continue}
       if(p.s!=='accepted'&&j.state==='accepted'&&mineJ&&ntfByOther(j.acceptedBy))add('job','acc:'+j.id,`Planner รับงานแล้ว · ออก ${j.planNo||'PN'}`,j.acceptedBy?'โดย '+ntfWho(j.acceptedBy):'',ref,jm);
+      /* a sent request edited by someone else (v4.90.0): Planner, Engineer Lab, its Sale / sender → bell + the box in the middle (jobs.js).
+         Snapshots from before have no e and are skipped once */
+      if(p.e&&typeof jbEdSig==='function'&&j.state!=='cancelled'&&ntfByOther(j.updatedBy)&&(isPlanner()||(typeof jbLabEng==='function'&&jbLabEng())||mineJ)&&p.e!==jbEdSig(j)){
+        const L=jbEdLines(j,p.h);add('job','ed:'+j.id,'ใบรับคำร้องมีการแก้ไข',`${jbEdSum(L)}${j.updatedBy?' · โดย '+ntfWho(j.updatedBy):''}`,ref,jm);if(ntfCatOn('job'))jbEdPush(j,L)}
       if(!p.r&&jbNeedsReview(j)&&isPlanner()&&ntfByOther(j.review&&j.review.by))add('job','rev:'+j.id,'Sale แก้ใบรับคำร้องหลังออก PN',`${j.planNo?j.planNo+' · ':''}โดย ${ntfWho(j.review&&j.review.by)}`,ref,jm);
       if(p.s!=='cancelled'&&j.state==='cancelled'&&(isPlanner()||mineJ)&&ntfByOther(j.cancelledBy))add('job','can:'+j.id,'ใบรับคำร้องถูกยกเลิก',j.cancelReason?'เหตุผล: '+j.cancelReason:'',ref,jm);
       /* my ขอเปิด JOB ก่อนกำหนด answered (v4.71.0); snapshots made before have no q and are skipped once */
@@ -221,7 +229,7 @@ async function ntfTick(force,soft){
     const first=!NTF.snap;const freshLive=first?[]:NTF.live.filter(x=>!NTF.seen.has(x.id));
     NTF.live.forEach(x=>NTF.seen.add(x.id));
     if(changed||first)NTF.snap={t:Object.fromEntries(tasks.map(t=>[t.id,tSnap(t)])),
-      j:S.jobsReady?Object.fromEntries(S.jobs.map(j=>{const q={};(j.items||[]).forEach(it=>{if(it.jobReq&&it.jobReq.st)q[it.id]=it.jobReq.st});return [j.id,{s:j.state,r:jbNeedsReview(j)?1:0,q}]})):snap.j,
+      j:S.jobsReady?Object.fromEntries(S.jobs.map(j=>{const q={};(j.items||[]).forEach(it=>{if(it.jobReq&&it.jobReq.st)q[it.id]=it.jobReq.st});return [j.id,{s:j.state,r:jbNeedsReview(j)?1:0,q,...(typeof jbEdSig==='function'?{e:jbEdSig(j),h:jbLastAt(j)}:{})}]})):snap.j,
       c:S.checksReady?Object.fromEntries(S.checks.map(c=>[c.id,{s:c.state}])):snap.c,
       n:S.ncrReady?Object.fromEntries(S.ncr.map(n=>[n.id,{s:n.state}])):snap.n,
       r:(typeof sfnSnap==='function'&&sfnSnap())||snap.r};
@@ -269,9 +277,14 @@ function ntfPhoneBar(items){
 }
 function ntfAnnounce(items){
   if(!items.length)return;
-  if(ntfPhone())ntfPhoneBar(items);else ntfPops(items);
+  /* ใบรับคำร้องมีการแก้ไข has its own box in the middle of the screen (jobs.js jbEdShow, v4.90.0): no corner pop on top of it */
+  const pop=items.filter(x=>!String(x.id).startsWith('job:ed:'));
+  if(pop.length){if(ntfPhone())ntfPhoneBar(pop);else ntfPops(pop)}
   ntfSys(items);
 }
+/* the bell's ใบรับคำร้องมีการแก้ไข notices of one request → read (รับทราบ / เปิดใบคำร้อง in jbEdShow) */
+function ntfReadRef(t,id){let n=0;NTF.list.forEach(x=>{if(x.ref&&x.ref.t===t&&x.ref.id===id&&String(x.id).startsWith(t+':ed:')&&!NTF.read.has(x.id)){NTF.read.add(x.id);n++}});
+  if(n){ntfSave();ntfBadges();if(NTF.open)ntfDrawPanel()}}
 /* Windows / phone notification: only while this page is in the background, after the person allowed it.
    ⚙ "แจ้งบน Windows / มือถือ" = every notice · ด่วน + ต้องทำ · ด่วนเท่านั้น (NTF.prefs.sys). Up to 3 one by one (ด่วน first, ด่วน stays
    until clicked), more = one summary that opens the bell. */

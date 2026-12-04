@@ -98,7 +98,7 @@ function sheetHead(paper,margin,accent){
   return `<style>html{background:#d5dce6}html body{margin:0;padding:12px 12px 28px;max-width:none}html body>.bar{max-width:${w}mm;margin:0 auto 10px}
 .sheet{width:${w}mm;min-height:${h}mm;margin:0 auto;background:#fff;padding:${margin}mm;box-shadow:0 3px 18px rgba(11,27,51,.22);zoom:var(--fit,1)}
 .pk-hd{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding-bottom:6px;border-bottom:2px solid #0b1b33;margin-bottom:8px}
-.pk-lg{display:flex;align-items:center;gap:10px}.pk-lg img{max-height:50px}
+.pk-lg{display:flex;align-items:center;gap:10px}.pk-lg img:not(.qr){max-height:50px}
 .pk-tt small{display:block;font-size:.8em;font-weight:600;letter-spacing:.06em;color:${ac};text-transform:uppercase}.pk-tt h1{margin:1px 0 0;font-size:1.7em;line-height:1.22}.pk-tt p{margin:2px 0 0;color:#4a5b75}
 .pk-box{border:1.5px solid #0b1b33;border-radius:3px;padding:4px 10px 6px;min-width:52mm}.pk-box>span{display:block;font-size:.78em;font-weight:700;color:#4a5b75;letter-spacing:.05em}
 .pk-no{font:700 1.55em/1.3 "IBM Plex Mono",monospace;color:${ac};white-space:nowrap}.pk-box dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1px 10px;margin:3px 0 0}.pk-box dt{font-weight:600;color:#4a5b75}.pk-box dd{margin:0}

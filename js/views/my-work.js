@@ -28,7 +28,7 @@ function renderMy(){
   const nextPlans=plans.length?[]:pool.filter(t=>t.date>range[1]).slice(0,5);/* none in the chosen days: the next ones (up to 30 days ahead) */
   const live=NTF.live;const name=S.account&&S.account.name||(S.me?String(S.me).split('@')[0]:'');
   const me=ntfMe();
-  const myJobs=canBook()||isPlanner()?S.jobs.filter(j=>j.state!=='cancelled'&&((me&&norm(j.bookedBy)===me)||ntfMySale(j.sale))).sort((a,b)=>String(b.bookedAt).localeCompare(String(a.bookedAt))).slice(0,8):[];
+  const myJobs=canBook()||isPlanner()?S.jobs.filter(j=>j.state!=='cancelled'&&(typeof jbSeen!=='function'||jbSeen(j))&&((me&&norm(j.bookedBy||j.createdBy)===me)||ntfMySale(j.sale))).sort((a,b)=>String(b.bookedAt||b.updatedAt||'').localeCompare(String(a.bookedAt||a.updatedAt||''))).slice(0,8):[];
   const waitJobs=isPlanner()?S.jobs.filter(j=>j.state==='pending'||jbNeedsReview(j)):typeof jbCanAccept==='function'&&jbCanAccept()?S.jobs.filter(j=>j.state==='pending'):[];
   const myCs=me?S.checks.filter(c=>c.state!=='approved'&&(norm(c.createdBy)===me||norm(c.submittedBy)===me)).slice(0,8):[];
   const jobRow=j=>{const f=jobFlow(j);return `<button type="button" class="my-row" data-job-open="${esc(j.id)}"><span class="my-pt"><b>${esc(jbNo(j))}</b><span>${esc(j.customer||'—')}${j.sale?' · Sale '+esc(j.sale):''}${j.wantFrom?' · ต้องการ '+esc(fmtDay(j.wantFrom)):''}</span></span>${f?flowChip(f):''}<span class="badge">${esc((JB_STATE[j.state]||{}).th||j.state)}</span></button>`};

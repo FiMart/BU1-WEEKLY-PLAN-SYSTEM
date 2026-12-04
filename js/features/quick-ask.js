@@ -152,9 +152,19 @@ function qaPanel(on){
 function qaSync(){
   const on=qaOn();document.body.classList.toggle('qa-on',on);let f=$('#qaFab');
   if(on&&!f){f=document.createElement('button');f.type='button';f.id='qaFab';f.className='aa-fab';f.setAttribute('data-qa-open','');f.setAttribute('aria-expanded','false');f.title='ถามด่วน: ค้นข้อมูลในระบบ';
-    f.innerHTML='<span aria-hidden="true">⚡</span><b>ถามด่วน</b>';document.body.appendChild(f)}
+    f.setAttribute('aria-label','ถามด่วน');f.innerHTML='<span aria-hidden="true">⚡</span><b>ถามด่วน</b>';document.body.appendChild(f)}
   if(f)f.hidden=!on;if(!on&&QA.open)qaPanel(false);
 }
+/* while the page scrolls the button folds to its ⚡ icon, and opens again 1.5 s after scrolling stops (v4.92.4, user 4 Dec 2026:
+   "เวลา scroll หน้า website และ mobile ให้ปุ่มถามด่วนหุบให้เหลือแต่ icon") — any scrolling box counts (capture), dialogs / the panel do not */
+/* v4.92.5: body.fab-fold folds BOTH corner buttons (ถามด่วน + เลือกหลายแผน #pickFab) to round icons, stacked on one right edge */
+let qaFoldT=0;
+document.addEventListener('scroll',e=>{
+  if(typeof QA!=='undefined'&&QA.open)return;const t=e.target;
+  if(t&&t.closest&&(t.closest('dialog,.aa-panel,.aa-fab,.pick-fab')))return;/* the label shrinking inside a button scrolls too */
+  const b=document.body;if(!b.classList.contains('fab-fold'))b.classList.add('fab-fold');
+  clearTimeout(qaFoldT);qaFoldT=setTimeout(()=>b.classList.remove('fab-fold'),1500);
+},{capture:true,passive:true});
 document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;
   if(t.closest('[data-qa-open]')){if(typeof AA!=='undefined'&&AA.open)aaPanel(false);qaPanel(true);return}
   if(!t.closest('#qaPanel'))return;

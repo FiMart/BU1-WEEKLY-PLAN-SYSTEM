@@ -142,7 +142,7 @@ const AA_TOOLS={
   async find_requests(x){
     if(!S.jobsReady)return {count:0,note:'ยังโหลดใบรับคำร้องไม่เสร็จ ลองอีกครั้ง'};
     const st=x.state||'any';const f=aaD(x.date_from),to=aaD(x.date_to);
-    const hit=S.jobs.filter(j=>(st==='any'||(st==='review'?jbNeedsReview(j):j.state===st))
+    const hit=S.jobs.filter(j=>j.state!=='draft'&&(st==='any'||(st==='review'?jbNeedsReview(j):j.state===st))
       &&(!f||ymd(new Date(j.bookedAt||0))>=f)&&(!to||ymd(new Date(j.bookedAt||0))<=to)
       &&aaHas([j.jobNo,j.planNo,j.customer,j.sale,j.location,j.detail,j.note].join(' '),x.text))
       .sort((a,b)=>String(b.bookedAt||'').localeCompare(String(a.bookedAt||'')));

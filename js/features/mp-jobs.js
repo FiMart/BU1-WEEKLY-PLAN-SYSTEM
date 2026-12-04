@@ -29,7 +29,7 @@ const mpjSvcMerge=(t,s)=>{const l=jbSvcList(t);if(s==='cal')return 'inhouse';
 const mpjSvcType=s=>s==='cal'?'inhouse':s==='site'?'onsite':s==='both'?'inhouse,onsite':'';
 const mpjPn=v=>String(v||'').trim().toUpperCase();
 function mpJobSoon(row,tab){
-  if(!row||!can('edit'))return;const pn=mpjPn(row.reqNo);if(!pn)return;
+  if(!row||!mpCanEdit())return;const pn=mpjPn(row.reqNo);if(!pn)return;
   if(!PLAN_RE.test(pn)){if(!MPJ.warned.has(pn)){MPJ.warned.add(pn);toast(`Request No. "${row.reqNo}" ไม่ใช่รูปแบบ PN-YY-NNNN · ไม่ได้ส่งไปใบรับคำร้อง`)}return}
   /* v4.83.0: one Master Plan — gathered per PN (both kinds at once, so a new request is made once with all its meters) */
   const k='sync|'+pn;clearTimeout(MPJ.wait.get(k));MPJ.wait.set(k,setTimeout(()=>{MPJ.wait.delete(k);mpJobSync(pn)},1500));
@@ -215,7 +215,7 @@ const mpInOpen=j=>!!(j&&j.mpIn&&j.mpIn.at&&j.state!=='cancelled'&&(!j.mpAck||Str
 const mpInList=()=>(S.jobs||[]).filter(mpInOpen).sort((a,b)=>String(b.mpIn.at).localeCompare(String(a.mpIn.at)));
 const mpInKind=j=>j.mpIn.kind==='new'?'ใบใหม่':`เพิ่ม ${(Number(j.mpIn.fm)||0)+(Number(j.mpIn.ins)||0)} เครื่อง`;
 async function mpInAck(ids){
-  if(!can('edit'))return;const now=new Date().toISOString();let n=0;
+  if(!mpCanEdit())return;const now=new Date().toISOString();let n=0;
   for(const id of ids){const j=jbById(id);if(!mpInOpen(j))continue;
     try{await Store.update('jobs',id,{mpAck:{at:now,by:S.me||null}});n++}catch(err){toast(errText(err));noteWriteError(err);break}}
   if(n){toast(`รับทราบใบรับคำร้อง ${n} ใบแล้ว`);render()}
@@ -231,7 +231,7 @@ function mpInGo(tab,month,pn){
     else if(++n>40)clearInterval(mpInGoT)},250);
 }
 function mpInboxHtml(){
-  const list=mpInList();if(!list.length)return '';const ed=can('edit');
+  const list=mpInList();if(!list.length)return '';const ed=mpCanEdit();
   const when=at=>{const d=new Date(at);return isNaN(d)?'':`${fmtShort(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
   const row=j=>{const m=j.mpIn;const fm=Number(m.fm)||0,ins=Number(m.ins)||0;const [y,mo]=String(m.month||'').split('-').map(Number);
     return `<li><span class="mpi-k ${m.kind==='new'?'new':'add'}">${esc(mpInKind(j))}</span>
@@ -244,7 +244,7 @@ function mpInboxHtml(){
 /* the "ใหม่" chip on a group row */
 const mpInTag=pn=>{const j=mpInList().find(x=>String(x.planNo||'').toUpperCase()===pn);
   return j&&((Number(j.mpIn.fm)||0)+(Number(j.mpIn.ins)||0))?`<span class="mpi-tag" title="${esc(mpInKind(j))} · ยังไม่มีใครกดรับทราบ">ใหม่</span>`:''};
-function mpInBadge(){const n=can('edit')?mpInList().length:0;['#mpBadge','#mpBadgeM'].forEach(s=>{const b=$(s);if(b){b.hidden=!n;b.textContent=n}})}
+function mpInBadge(){const n=mpCanEdit()?mpInList().length:0;['#mpBadge','#mpBadgeM'].forEach(s=>{const b=$(s);if(b){b.hidden=!n;b.textContent=n}})}
 /* bell (notify.js live items, category job): for the Planner */
 function mpInNotices(add){if(!isPlanner())return;
   mpInList().forEach(j=>{const m=j.mpIn;add('job','mpin:'+j.id+':'+m.at,m.kind==='new'?'ใบรับคำร้องเข้า Master Plan ใหม่':'ใบรับคำร้องเพิ่มเครื่องเข้า Master Plan',
@@ -298,7 +298,7 @@ async function mpjRenamePn(oldPn,newPn,month){
 /* PN No. typed in the open Master Plan (Request No. cell, or the head row of a group): the request with that PN fills this month of the
    sheet with its meters — v4.83.0: both kinds (tab null), the typed row takes the first meter of its own kind first */
 async function mpPullJob(v,tab,rowId){
-  const pn=mpjPn(v);if(!PLAN_RE.test(pn)||!can('edit')||!S.mpRows)return;
+  const pn=mpjPn(v);if(!PLAN_RE.test(pn)||!mpCanEdit()||!S.mpRows)return;
   const j=S.jobs.find(x=>x.state!=='cancelled'&&mpjPn(x.planNo)===pn);if(!j)return;/* no request yet: mpJobSync makes one from the sheet */
   const has=kd=>(j.items||[]).some(it=>String(it.tag||'').trim()&&jbItemKind(it,j)===kd);
   const own=rowId?mpKind(S.mpRows.find(x=>x.id===rowId)):'fm';

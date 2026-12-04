@@ -27,6 +27,7 @@ const PAGES={
 };
 const VIEW_FN=()=>({plan:renderPlan,my:renderMy,jobs:renderJobs,checks:renderChecks,lab:renderLab,booking:renderBooking,odoc:renderOdoc,mrep:renderMrep,gareq:renderGareq,gasum:renderGasum,mplan:renderMp,mplanins:renderMp,wsheet:renderWsheet,safety:renderSafety,people:renderPeople,projects:renderProjects,search:renderSearch,dash:renderDash,ncr:renderNcr,settings:renderSettings,help:renderHelp});
 function render(){
+  if(typeof labsSync==='function')labsSync();/* Lab list from ข้อมูลหลัก › Lab (v4.94.0) */
   /* GA level (user, 30 Oct 2026; redone 2 Nov 2026): only GA_VIEWS, first page จัดรถรายวัน (js/features/ga-requests.js) */
   {const ga=typeof isGA==='function'&&isGA();document.body.classList.toggle('role-ga',ga);if(ga){gqPfOnce();if(!GA_VIEWS.has(S.view))S.view='gareq'}else if(S.level&&GA_ONLY.has(S.view)){S.view='plan';rememberView('plan')}}/* จัดรถรายวัน / สรุปการใช้รถ are GA's pages only */
   /* one Master Plan page for both kinds (v4.83.0): the older Instrument page id (links, notices, a remembered view) opens it filtered to Instrument */

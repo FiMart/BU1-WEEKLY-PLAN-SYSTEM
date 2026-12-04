@@ -18,13 +18,24 @@ const CAL_ST=Object.fromEntries(CAL_STATUS.map(s=>[s.id,s]));
 /* statuses saved before these lists: shown with their old names, read as ADD in the counts */
 const CAL_ST_OLD={waiting:'รอสอบเทียบ',progress:'กำลังสอบเทียบ',done:'สอบเทียบเสร็จ'};
 const CAL_RESULT=[{id:'pass',th:'PASS'},{id:'fail',th:'FAIL'}];
-const CAL_LABS=['1','3','3.1','3.2','3.3','4','Ins.7'];
+/* v4.94.0 (user: "เพิ่ม Ins.V, Ins.1, Ins.3, Mob.LG มาด้วย และเพิ่มในการจัดการข้อมูลด้วย"): the Lab list is master data — S.cfg.labs
+   [{v, active}] in order (ข้อมูลหลัก › Lab, js/views/mp-labs.js labSection; per-day capacity stays in S.cfg.labCap {lab: n}); until it is
+   saved the defaults below are used. CAL_LABS keeps its identity (every select / list reads it) and is refilled with the active Labs by
+   labsSync() at the start of every render(). A stored value no longer in the list stays shown on its own row (listOpts). */
+const LAB_DEFAULT=['1','3','3.1','3.2','3.3','4','Ins.7','Ins.V','Ins.1','Ins.3','Mob.LG'];
+const CAL_LABS=LAB_DEFAULT.slice();
+const labCfgList=()=>{const L=S.cfg&&Array.isArray(S.cfg.labs)&&S.cfg.labs.length?S.cfg.labs:LAB_DEFAULT.map(v=>({v,active:true}));return L.filter(x=>x&&String(x.v||'').trim())};
+function labsSync(){const a=labCfgList().filter(x=>x.active!==false).map(x=>String(x.v).trim());if(a.join('\u0001')!==CAL_LABS.join('\u0001'))CAL_LABS.splice(0,CAL_LABS.length,...a)}
+/* shown name: a bare number = "Lab 3.1", anything else as typed (Ins.7, Mob.LG) */
+const labDisp=v=>{v=String(v||'').trim();return !v?'':/^\d/.test(v)?'Lab '+v:v};
 const INS_LABS=CAL_LABS;/* Weekly plan instrument: the same LAB list (user, 6 Oct 2026); its Status / Pass/Fail lists are not used there */
 /* the team's choice lists (user, 6 Oct 2026): Size · Type · Process Fluid · Round (Sale names: DEFAULT_SALES) */
 const CAL_SIZES=['1/8"','1/4"','1/2"','3/4"','1"','1-1/2"','2"','2-1/2"','3"','4"','6"','8"','10"','12"'];
 const CAL_TYPES=['None','Coriolis meter','Magnetic meter','Rotameter','Turbine meter','Ultrasonics meter','Vortex meter','Thermal Mass','Positive Displacement'];
 const CAL_FLUIDS=['Liquid','Gas/Steam','High pressure'];
-const CAL_ROUNDS=['None','A (Excise)','Q (Local Excise)','W&M','Customer'];
+/* v4.89.4 (user: "Round จะมีแค่ A กับ Q"): None / W&M / Customer left the list (as on the paper FLS-F-018, columns Q · A);
+   a meter that already holds one keeps it as an extra option on its own row (listOpts / jbItemsHtml append an unknown value) */
+const CAL_ROUNDS=['A (Excise)','Q (Local Excise)'];
 const CAL_FIELDS=['reqNo','tag','size','type','fluid','range','points','round','lab','status','result','detail','jobNo','locCal','locText'];/* jobNo / locCal / locText: set from Weekly Cal / Ins (v4.66.0) */
 const CAL_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 13l3.5-3.5M8 4h8M12 4v1.5"/></svg>';
 const calOf=t=>(Array.isArray(t&&t.calItems)?t.calItems:[]).filter(x=>x&&typeof x==='object')
@@ -51,7 +62,7 @@ function calChip(t){
 function calLines(t){
   const l=calOf(t);if(!l.length)return [];const s=calStats(l);
   return [`🧪 สอบเทียบ Flow Meter : ${s.n} เครื่อง${s.pass?` · PASS ${s.pass}`:''}${s.fail?` · FAIL ${s.fail}`:''}${s.problem?` · Problem ${s.problem}`:''}${s.postponed?` · เลื่อน ${s.postponed}`:''}${s.cancelled?` · ยกเลิก ${s.cancelled}`:''}`]
-    .concat(l.map((x,i)=>`${i+1}. ${[x.tag||'(ไม่มี Tag/SN)',x.size,x.type,x.fluid,x.points?`Point ${x.points}`:'',x.round&&x.round!=='None'?`Round ${x.round}`:'',x.lab?`Lab ${x.lab}`:''].filter(Boolean).join(' · ')}${calStId(x.status)!=='add'?` · ${calStTh(x.status)}`:''}${x.result?` · ${calResTh(x.result)}`:''}`));
+    .concat(l.map((x,i)=>`${i+1}. ${[x.tag||'(ไม่มี Tag/SN)',x.size,x.type,x.fluid,x.points?`Point ${x.points}`:'',x.round&&x.round!=='None'?`Round ${x.round}`:'',x.lab?labDisp(x.lab):''].filter(Boolean).join(' · ')}${calStId(x.status)!=='add'?` · ${calStTh(x.status)}`:''}${x.result?` · ${calResTh(x.result)}`:''}`));
 }
 
 /* ---------- plan form: one card per meter ---------- */

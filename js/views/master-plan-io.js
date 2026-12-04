@@ -97,7 +97,7 @@ function mpxScore(ws){const aoa=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,d
 
 /* ---------- import: pick a file → preview → write ---------- */
 function mpImportPick(){
-  if(!can('edit')){toast('บัญชีนี้แก้ Master Plan ไม่ได้');return}
+  if(!mpCanEdit()){toast('บัญชีนี้แก้ Master Plan ไม่ได้');return}
   const inp=document.createElement('input');inp.type='file';inp.accept='.xlsx,.xls,.xlsm,.csv';
   inp.onchange=()=>{const f=inp.files&&inp.files[0];if(f)mpImportFile(f)};inp.click();
 }
@@ -158,7 +158,7 @@ function mpxFill(){
   $('#mpxGo').disabled=!ok;if(!MPX.busy)$('#mpxGo').textContent=P.ok&&P.rows.length?`นำเข้า ${P.rows.length} แถว`:'นำเข้า';
 }
 async function mpxRun(){
-  const P=MPX.parsed;if(!P||!P.ok||!P.rows.length||MPX.busy||!can('edit'))return;
+  const P=MPX.parsed;if(!P||!P.ok||!P.rows.length||MPX.busy||!mpCanEdit())return;
   const replace=MPX.mode==='replace'&&can('del');const old=replace?(MPX.have||[]):[];
   if(replace&&old.length&&!await askConfirm(`แทนที่ Master Plan ทั้งเดือน?`,`ลบแถวเดิม ${old.length} แถว แล้วใช้ ${P.rows.length} แถวจากไฟล์ ${MPX.file} แทน · ลบแล้วกู้คืนไม่ได้`,'แทนที่'))return;
   const now=new Date().toISOString();/* v4.83.0: every row into the one store (mpfm), kind from the row */

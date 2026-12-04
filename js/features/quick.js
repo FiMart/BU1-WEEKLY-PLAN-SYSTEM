@@ -24,7 +24,7 @@ function qkFind(q){
   [...plans.values()].filter(t=>has(t.planNo,t.customer,t.location,typeLabel(t),(t.staffIds||[]).map(staffName).join(' '),jn(t)))
     .sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,8)
     .forEach(t=>out.push({k:'task',id:t.id,t:[t.planNo,typeLabel(t)].filter(Boolean).join(' · ')||'แผนงาน',s:`แผนงาน · ${fmtDay(t.date)}${t.customer?' · '+t.customer:''}${t.location?' · '+t.location:''}`,c:planColor(t)}));
-  S.jobs.filter(j=>has(j.jobNo,j.planNo,j.customer,j.sale,j.location,(j.items||[]).map(i=>[i.tag,i.jobNo].join(' ')).join(' '))).slice(0,5)
+  S.jobs.filter(j=>(typeof jbSeen!=='function'||jbSeen(j))&&has(j.jobNo,j.planNo,j.customer,j.sale,j.location,(j.items||[]).map(i=>[i.tag,i.jobNo].join(' ')).join(' '))).slice(0,5)
     .forEach(j=>{const it=(j.items||[]).find(i=>i.jobNo&&mdKey(i.jobNo).includes(k));out.push({k:'job',id:j.id,t:jbNo(j)+(it?` · ${it.jobNo}`:''),s:`ใบรับคำร้องขอรับบริการสอบเทียบ · ${it?'เครื่อง '+(it.tag||'')+' · ':''}${j.customer||''}${j.sale?' · Sale '+j.sale:''}`})});
   S.checks.filter(c=>has(c.no,c.planNo,c.title,(c.h||{}).customer,(c.h||{}).tag,typeof csJobNo==='function'?csJobNo(c):'')).slice(0,5)
     .forEach(c=>out.push({k:'check',id:c.id,t:`${c.no} · ${(CS_FORMS[c.form]||{}).name||''}`,s:`Check Sheet · ${c.title||c.planNo||''}`}));
