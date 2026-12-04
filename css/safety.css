@@ -1,4 +1,4 @@
-/* BU1 Weekly Plan · Safety Training pages and forms (js/views/safety-pages.js, js/features/safety-forms.js) */
+﻿/* BU1 Weekly Plan · Safety Training pages and forms (js/views/safety-pages.js, js/features/safety-forms.js) */
 body:not(.central) [data-view="safety"],body.no-safety [data-view="safety"]{display:none!important}/* no-safety = level ดูอย่างเดียว (Viewer) */
 #sfBody,.sf-top{min-width:0;max-width:100%}/* grid children: never let a no-wrap row widen the page */
 .sf-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
@@ -492,3 +492,71 @@ table.list.sf-table{min-width:560px}/* .list is 1040px for the full-width lists;
 .sfr-phdlg .grow{flex:1}
 @media (max-width:760px){.sf-photos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){.sfr-ph.is-load .sfr-phb{animation:none}.sfr-phi img{transition:none}}
+/* ---------- after training · cancel with a reason · sent back for edits (v4.88.0) ---------- */
+.sfr-ban{display:grid;gap:6px;margin:4px 0 12px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:12px;background:var(--surface);font-size:13px}
+.sfr-ban>b{font-size:14px}
+.sfr-ban p{margin:0}
+.sfr-ban small{color:var(--muted);font-size:11.5px}
+.sfr-ban.is-can{border-left-color:var(--crit-ink)}
+.sfr-ban.is-ret{border-left-color:var(--crit);background:color-mix(in srgb,var(--crit) 6%,var(--surface))}
+.sfr-ban textarea,.sfr-ban input,.sfr-ban select{width:100%;box-sizing:border-box}
+.sfr-ban .lbl{font-size:12.5px;margin-top:2px}
+.sfr-why{display:flex;flex-wrap:wrap;gap:6px}
+.sfr-steps{margin:0;padding-left:20px;display:grid;gap:2px;font-size:12.5px;color:var(--muted)}
+.sfr-dform{border-left-color:var(--accent)}
+.sfr-dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px 12px}
+.sfr-dgrid .field{display:grid;gap:3px;margin:0}
+.sfr-dgrid .field.wide{grid-column:1/-1}
+.sfr-rqoff.is-ret{border-color:color-mix(in srgb,var(--crit) 45%,var(--line));color:var(--crit-ink)}
+.sfr-atth{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--accent) 7%,transparent);font-size:12.5px}
+.sfr-atth>b{font-size:13px}
+.sfr-atth small{flex-basis:100%}
+.sf-people.sfr-att li{flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:10px}
+.sf-people.sfr-att li>span:first-child{flex:1 1 160px;min-width:0}
+.sfr-tk{display:inline-flex;flex-wrap:wrap;gap:6px}
+.sfr-tk.is-ch{outline:2px dashed color-mix(in srgb,var(--accent) 60%,transparent);outline-offset:3px;border-radius:8px}
+.sfr-tick{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;font-size:12.5px;cursor:pointer;user-select:none;background:var(--surface-2)}
+.sfr-tick input{width:16px;height:16px;margin:0;accent-color:var(--good);flex:none}
+.sfr-tick.on{border-color:color-mix(in srgb,var(--good) 55%,var(--line));background:color-mix(in srgb,var(--good) 10%,var(--surface));font-weight:600}
+.sfr-tick.ro{cursor:default;opacity:.85}
+.sfr-tick.ro:not(.on){opacity:.6}
+.sfr-tick:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.sfr-attc{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0;font-size:12px;color:var(--muted)}
+.sfr-attc b{color:var(--ink)}
+.sfr-attc.all b{color:var(--good-ink)}
+.sfr-attc em{font-style:normal;color:var(--warn-ink)}
+@media (max-width:760px){.sfr-tick{min-height:36px}.sf-people.sfr-att li{align-items:flex-start}}
+
+/* ---------- หนังสือยินยอมอบรม / ไฟล์แนบ of a request (v4.89.0) ---------- */
+@container (min-width:900px){.sfr-rf{grid-template-areas:"a p" "d p" "x x" "c c" "n n"}.sfr-rf>.rf-c{grid-area:c}}
+.sfx-drop{display:grid;gap:8px;padding:10px;border:1.5px dashed var(--line);border-radius:12px;background:var(--surface-2);transition:border-color .15s,background .15s}
+.sfx-drop.is-over{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.sfx-btns{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.sfx-btns .btn{cursor:pointer}
+.sfx-btns .btn.is-off{opacity:.5;pointer-events:none}
+.sfx-dh{font-size:12px}
+.sfx-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.sfx-it{display:grid;grid-template-columns:56px minmax(0,1fr) auto;align-items:center;gap:10px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.sfx-th{width:56px;height:56px;border-radius:8px;border:1px solid var(--line);background:var(--sunken);display:grid;place-items:center;overflow:hidden;padding:0;font:inherit;color:var(--muted)}
+button.sfx-th{cursor:pointer}
+.sfx-th img{width:100%;height:100%;object-fit:cover;display:block}
+.sfx-th b{font-size:11px;letter-spacing:.03em}
+.sfx-ld{width:18px;height:18px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:sfxspin 1s linear infinite}
+@keyframes sfxspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sfx-ld{animation:none}}
+.sfx-meta{display:grid;gap:3px;min-width:0}
+.sfx-meta>b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sfx-meta small{font-size:11.5px;color:var(--muted)}
+.sfx-sel{display:flex;flex-wrap:wrap;gap:6px}
+.sfx-sel select{width:auto;flex:1 1 130px;min-width:0;font-size:12.5px;padding:4px 8px;min-height:30px}
+.sfx-x{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;font:inherit}
+.sfx-x:hover{color:var(--crit-ink);border-color:var(--crit)}
+.sfx-act{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.sfx-tag{display:inline-block;padding:0 7px;border-radius:999px;background:var(--sunken);font-size:11px;color:var(--ink-2)}
+.sfx-tag.c{background:color-mix(in srgb,var(--good) 14%,var(--surface));color:var(--good-ink);font-weight:600}
+.sfx-list.done{margin-bottom:8px}
+.sfx-more{margin:4px 0 10px}
+.sfx-more>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);padding:4px 0}
+.sfx-more>.sfx-drop{margin-top:6px}
+.sfx-go{display:flex;gap:8px;margin-top:8px}
+@media (max-width:760px){.sfx-it{grid-template-columns:48px minmax(0,1fr) auto}.sfx-th{width:48px;height:48px}.sfx-act{grid-column:2/-1;justify-content:flex-start}.sfx-dh{display:none}.sfx-btns .btn{min-height:40px}}
