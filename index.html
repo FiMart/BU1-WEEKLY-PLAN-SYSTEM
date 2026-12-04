@@ -48,18 +48,18 @@
         add("link", {
           rel: "icon",
           type: "image/svg+xml",
-          href: "assets/favicon.svg?v=4.89.1",
+          href: "assets/favicon.svg?v=4.94.0",
         });
         add("link", {
           rel: "icon",
           type: "image/png",
           sizes: "32x32",
-          href: "assets/favicon-32.png?v=4.89.1",
+          href: "assets/favicon-32.png?v=4.94.0",
         });
         add("link", {
           rel: "apple-touch-icon",
           sizes: "180x180",
-          href: "assets/apple-touch-icon.png?v=4.89.1",
+          href: "assets/apple-touch-icon.png?v=4.94.0",
         });
         add("meta", { name: "theme-color", content: "#0D46B5" });
       })();
@@ -86,7 +86,7 @@
       })();
     </script>
     <noscript
-      ><link rel="icon" type="image/png" href="assets/favicon-32.png?v=4.89.1"
+      ><link rel="icon" type="image/png" href="assets/favicon-32.png?v=4.94.0"
     /></noscript>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -134,7 +134,7 @@
         <span class="sb-mark">BU1</span
         ><span class="org-chip"
           ><img
-            src="assets/flowlab-logo.png?v=4.89.1"
+            src="assets/flowlab-logo.png?v=4.94.0"
             alt="FLOWLAB &amp; SERVICE"
             width="480"
             height="240" /></span
@@ -477,7 +477,7 @@
           data-action="about"
           title="เกี่ยวกับระบบ · ประวัติเวอร์ชัน"
         >
-          v4.89.1 · BU1 Lab
+          v4.94.0 · BU1 Lab
         </button>
       </div>
     </aside>
@@ -491,7 +491,7 @@
         <span class="sb-mark">BU1</span
         ><span class="org-chip"
           ><img
-            src="assets/flowlab-logo.png?v=4.89.1"
+            src="assets/flowlab-logo.png?v=4.94.0"
             alt="FLOWLAB &amp; SERVICE"
             width="480"
             height="240" /></span
@@ -509,6 +509,20 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="11" cy="11" r="6.5" />
           <path d="m20 20-4.2-4.2" />
+        </svg>
+      </button>
+      <!-- สแกน QR on phones (user, 4 Dec 2026, added in v4.92.3): js/features/qr.js qrScan — opens a Check Sheet / request / plan from its QR -->
+      <button
+        type="button"
+        class="sb-theme mt-ic mt-qr"
+        data-qr-scan
+        aria-label="สแกน QR code"
+        title="สแกน QR code บนหัวกระดาษ / ป้าย JOB No."
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"
+          />
         </svg>
       </button>
       <!-- จองรถส่วนกลาง GA beside ค้นหา on phones (user, 18 Nov 2026); was in #bnSheet -->
@@ -1032,7 +1046,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
           <path d="m8 12.5 3 3 5.5-6" /></svg
-        >เลือกหลายแผน
+        ><b class="fab-l">เลือกหลายแผน</b>
       </button>
     </div>
 
@@ -1963,6 +1977,8 @@
         <footer class="ncr-foot">
           <button type="button" class="btn danger" id="jbDel" hidden>
             ลบใบรับคำร้อง</button
+          ><button type="button" class="btn danger" id="jbDraftDel" hidden>
+            ลบฉบับร่าง</button
           ><button
             type="button"
             class="btn"
@@ -1987,8 +2003,19 @@
             title="ใบรับคำร้อง + Check Sheet ทุกใบของงานนี้ รวมเป็นไฟล์ PDF เดียว"
           >
             PDF ทั้งชุด</button
+          ><button
+            type="button"
+            class="btn"
+            id="jbPlanBtn"
+            data-job-plan
+            hidden
+            title="ลงแผนรายวันใน Weekly Plan Onsite จากใบรับคำร้องนี้ (กรอกลูกค้า สถานที่ วันที่ และเครื่องให้)"
+          >
+            + ลงแผนรายวัน</button
           ><span class="grow"></span
           ><button type="button" class="btn ghost" data-jb-close>ปิด</button
+          ><button type="button" class="btn" id="jbDraft" hidden title="เก็บไว้กรอกต่อ · ยังไม่ส่งให้ Planner และยังไม่ออกเลข PN">
+            บันทึกร่าง</button
           ><button type="submit" class="btn primary" id="jbSave">
             บันทึกใบรับคำร้อง
           </button>
@@ -2174,7 +2201,7 @@
         <div class="auth-brand">
           <span class="org-chip"
             ><img
-              src="assets/flowlab-logo.png?v=4.89.1"
+              src="assets/flowlab-logo.png?v=4.94.0"
               alt="FLOWLAB &amp; SERVICE"
               width="480"
               height="240" /></span
@@ -2221,7 +2248,7 @@
           <div class="auth-brand mobile">
             <span class="org-chip"
               ><img
-                src="assets/flowlab-logo.png?v=4.89.1"
+                src="assets/flowlab-logo.png?v=4.94.0"
                 alt="FLOWLAB &amp; SERVICE"
                 width="480"
                 height="240" /></span
@@ -2554,6 +2581,7 @@
     <script src="js/views/master-plan.js"></script>
     <script src="js/views/master-plan-io.js"></script>
     <script src="js/views/master-plan-tl.js"></script>
+    <script src="js/views/mp-labs.js"></script>
     <script src="js/views/week-sheets.js"></script>
     <script src="js/views/dash-master.js"></script>
     <script src="js/views/dash-util.js"></script>

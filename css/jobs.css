@@ -557,3 +557,71 @@ input.jb-new{box-shadow:0 0 0 3px color-mix(in srgb,var(--good) 45%,transparent)
   .jbq-f .jb-acf{flex:1 1 100%}
   .jbq-wrap .confirm-act .btn{flex:1 1 auto}
 }
+/* หมายเหตุถึง Planner (v4.89.3): shown on the list card and the รับงาน dialog, never printed */
+.jb-pnote{margin:6px 0 0;padding:5px 9px;border-left:3px solid #d97706;border-radius:6px;background:color-mix(in srgb,#f59e0b 12%,var(--surface));font-size:12.5px;line-height:1.4;color:var(--ink);white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.jb-pnote b{color:#b45309;font-weight:700}
+.jbq-wrap .jb-pnote{-webkit-line-clamp:unset;display:block}
+:root[data-theme="dark"] .jb-pnote b{color:#fbbf24}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .jb-pnote b{color:#fbbf24}}
+/* Calibration interval: list + อื่นๆ typed beside it (v4.89.6) */
+.jbi-grid .jb-iv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+
+/* ใบรับคำร้องมีการแก้ไข pop-up (v4.90.0) */
+.confirm-dlg.jbed-dlg{width:min(560px,calc(100vw - 24px))}
+.jbed-dlg .confirm-ico{background:color-mix(in srgb,#d97706 14%,var(--surface));color:#b45309}
+.jbed-dlg .confirm-ico svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.jbed-list{list-style:none;margin:0;padding:0;width:100%;display:grid;gap:10px;max-height:min(56vh,520px);overflow:auto;text-align:left}
+.jbed-r{border:1px solid var(--line);border-left:4px solid #d97706;border-radius:10px;padding:10px 12px;display:grid;gap:4px;background:var(--surface)}
+.jbed-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.jbed-h span{flex:1;min-width:0;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jbed-r>small{color:var(--ink-2)}
+.jbed-l{margin:2px 0 0;padding-left:18px;display:grid;gap:2px;font-size:12.5px}
+.jbed-l b{font-weight:600}.jbed-v{color:var(--ink-2);overflow-wrap:anywhere}
+
+/* หมายเหตุ under Material / Adjust / Disconnect & Install / Transportation — not printed (v4.90.1) */
+.jbf-sec .jb-hnote{display:grid;gap:3px;margin-top:8px;font-weight:400}
+.jbf-sec .jb-hnote>span{font-size:11.5px;color:var(--ink-2)}.jbf-sec .jb-hnote small{color:var(--muted)}
+.jbf-sec .jb-hnote textarea{min-height:38px;resize:vertical;width:100%}
+
+/* ฉบับร่าง ใบรับคำร้อง (v4.91.0) */
+.jbl-card.st-draft{border-style:dashed;border-color:color-mix(in srgb,var(--c,#64748b) 55%,var(--line,#cbd5e1));background:color-mix(in srgb,var(--c,#64748b) 4%,var(--panel,#fff))}
+.jbl-card.st-draft.old{border-color:#d97706}
+.jbl-card.st-draft header .c.bad{color:#b91c1c;background:color-mix(in srgb,#dc2626 10%,transparent)}
+.jbl-card.st-draft header .c.ok{color:#15803d;background:color-mix(in srgb,#16a34a 10%,transparent)}
+.jbl-card.st-draft .jbl-info small.bad{display:block;color:#b45309;font-weight:600}
+.jbl-card footer.jbl-draft{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;margin-top:auto;padding-top:8px;border-top:1px dashed var(--line,#cbd5e1);font-size:12px;color:var(--muted,#64748b)}
+#jbDraftDlg .jbdr-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:14px}
+/* Transportation BY FLOWLAB → GA Fleet (v4.92.0) */
+.jbga{display:grid;gap:6px;margin-top:6px}
+.jbga-l{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.jbga-l li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--sky-soft);color:var(--ink);font-size:13px}
+.jbga-l li .c{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px}
+.jbga-l li .c.ok{color:#15803d;background:color-mix(in srgb,#16a34a 12%,transparent)}
+.jbga-l li .c.bad{color:#b91c1c;background:color-mix(in srgb,#dc2626 12%,transparent)}
+.jbga-l li .c.wait{color:#b45309;background:color-mix(in srgb,#d97706 14%,transparent)}
+.jbga-l li .lnk{margin-left:auto}
+.jbga-ans{flex-basis:100%;color:var(--muted,#64748b);font-size:12.5px}
+.jbga-act{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+/* + ลงแผนรายวัน in the request footer = green, so it stands apart from พิมพ์ / PDF (v4.92.7) */
+#jbPlanBtn{background:color-mix(in srgb,var(--good) 13%,transparent);border-color:color-mix(in srgb,var(--good) 55%,transparent);color:var(--good-ink);font-weight:700}
+#jbPlanBtn:hover{background:color-mix(in srgb,var(--good) 22%,transparent);border-color:var(--good)}
+#jbPlanBtn:focus-visible{outline:2px solid var(--good);outline-offset:2px}
+
+/* request cards show just enough (v4.92.8): name ≤ 2 lines, Thai name / place 1 line each, notes 2 lines as running text.
+   Notes use transparent top / bottom borders instead of padding: a line-clamped box clips at its padding edge, so the
+   next line showed half inside the bottom padding. Full text stays in the title tooltip and the form. */
+.jbl-cust1 b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.jbl-cust1 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jbl-cust1 span.loc{font-size:12px}
+.jbl-info dd.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jbl-card .jbl-det{white-space:normal;line-height:1.45}
+.jbl-card .jb-pnote{margin:0;padding:0 9px;border-top:5px solid transparent;border-bottom:5px solid transparent;white-space:normal;-webkit-line-clamp:2;line-height:1.45}
+
+/* delete a request: pick what goes with it (v4.92.9) */
+.jbd-g ul.ck{list-style:none;padding-left:0}
+.jbd-g ul.ck label,.jbd-all{display:flex;align-items:flex-start;gap:8px;padding:3px 4px;border-radius:6px;cursor:pointer}
+.jbd-g ul.ck label:hover,.jbd-all:hover{background:var(--surface-2)}
+.jbd-g ul.ck input,.jbd-all input{width:16px;height:16px;flex:none;margin:2px 0 0;accent-color:#b42323}
+.jbd-g ul.ck label:has(input:not(:checked)) span{color:var(--muted);text-decoration:line-through}
+.jbd-all{margin:0 0 2px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.jbd-n.part{background:var(--surface-2);color:var(--ink-2)}
+.jbd-sum small{display:block;margin-top:2px;font-size:12px;font-weight:500;opacity:.85}

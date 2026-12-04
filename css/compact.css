@@ -1407,3 +1407,21 @@ body.role-ga .aa-fab{display:none!important}
 .pd-title .pk-day{margin:0 0 0 6px;vertical-align:1px}
 body.has-pickbar .app{padding-bottom:220px}
 @media (max-width:760px){.pickbar{width:calc(100vw - 16px);max-height:calc(100vh - 170px);gap:6px}.pk-lb{min-width:0;text-align:left;flex-basis:100%}.pk-grp select{min-width:0;flex:1 1 100%}.pk-tab{padding:0 9px;font-size:12px}body.has-pickbar .app{padding-bottom:300px}}@media (max-width:760px){.pk-tabs{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:none}.pk-tab{flex:none}.pk-panel .pk-hint{display:none}.pickbar>.pk-hint{display:none}}
+/* สแกน QR on the phone top bar (v4.92.3); GA's pages have no Check Sheet / request to open */
+body.role-ga .mtop .mt-qr{display:none}
+.mtop .mt-ic{flex:none}
+/* corner buttons (v4.92.5, user 4 Dec 2026: "แก้ไขการแสดงผลเวลา scroll แนะนำการจัดเรียงหน่อย"): ⚡ ถามด่วน at the bottom, เลือกหลายแผน
+   stacked above it on the SAME right edge with a 10 px gap; while the page scrolls (body.fab-fold, quick-ask.js) both fold to equal
+   round icons, so the pair reads as one neat column; they open again 1.5 s after scrolling stops */
+.pick-fab{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+body.qa-on .pick-fab{bottom:calc(72px + env(safe-area-inset-bottom,0px))}/* 18 + 44 + 10 */
+.aa-fab b,.pick-fab .fab-l{display:inline-block;max-width:140px;overflow:hidden;white-space:nowrap;font:inherit;transition:max-width .2s ease,opacity .15s ease}
+.aa-fab,.pick-fab{transition:width .2s ease,padding .2s ease,gap .2s ease,border-color .15s}
+body.fab-fold .aa-fab,body.fab-fold .pick-fab{width:44px;min-height:44px;height:44px;padding:0;gap:0;justify-content:center}
+body.fab-fold .aa-fab b,body.fab-fold .pick-fab .fab-l{max-width:0;opacity:0}
+@media (max-width:760px){
+  .pick-fab{right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  body.qa-on .pick-fab{bottom:calc(136px + env(safe-area-inset-bottom,0px))}/* 84 + 42 + 10 */
+  body.fab-fold .aa-fab,body.fab-fold .pick-fab{width:42px;min-height:42px;height:42px}
+}
+@media (prefers-reduced-motion:reduce){.aa-fab,.pick-fab,.aa-fab b,.pick-fab .fab-l{transition:none}}
