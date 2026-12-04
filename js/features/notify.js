@@ -17,7 +17,7 @@ const NTF_CATS=[
   ['mrep','รายงานแผนตอนเช้า','<path d="M12 3v2M5.6 5.6 7 7M3 12h2M17 7l1.4-1.4M19 12h2"/><path d="M7.5 16a4.5 4.5 0 0 1 9 0"/><path d="M3 19.5h18"/><path d="m10 11.5 1.5 1.5 3-3"/>'],
   ['odoc','เอกสาร Onsite ค้าง','<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5"/><path d="M14 3v5h5v3M8.5 9h3M8.5 12.5h5"/><circle cx="17" cy="17" r="3.6"/><path d="M17 15.3v1.9l1.2.8"/>'],
   ['lab','Lab · Report / เครื่องมือมาตรฐาน','<path d="M9.5 3.5h5M10.5 3.5v6L5.2 18.2A1.6 1.6 0 0 0 6.6 20.5h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 9.5v-6"/><path d="M7.8 14.5h8.4"/>'],
-  ['safety','บัตร Safety','<path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>'],
+  ['safety','Safety Training · บัตร / คำขออบรม','<path d="M12 3 5 6v5.5c0 4.3 2.9 8 7 9.5 4.1-1.5 7-5.2 7-9.5V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>'],
 ];
 const NTF_CAT=Object.fromEntries(NTF_CATS.map(([k,l,i])=>[k,{l,i}]));
 /* GA level (user, 2 Nov 2026: "การแจ้งเตือนในส่วนของ GA ถ้าไม่เกี่ยวข้องไม่ต้องแจ้งเตือน"): only the car requests (new / changed /
@@ -52,7 +52,9 @@ function ntfLevel(x){
     if(c==='lab')return sub==='over'||sub==='exp'||sub==='use'?'crit':'act';/* Report เลยกำหนด · เครื่องมือหมดอายุ (js/features/lab.js) */
     if(c==='mrep')return /:late$|^live:mrep:miss/.test(id)?'crit':'act';
     if(c==='gareq')return d===td?'crit':'act';
+    if(c==='safety')return sub==='tr'&&d===td?'crit':'act';/* อบรม Safety วันนี้ (js/features/safety-notify.js) */
     return 'act'}
+  if(c==='safety')return sub==='sch'||sub==='can'?'act':'info';/* นัดอบรม / เปลี่ยนวัน / ยกเลิก = ต้องเตรียม */
   if(c==='ga')return /ยกเลิก/.test(x.title||'')&&d&&d>=td&&d<=tm?'crit':'info';
   if(c==='gareq')return /ด่วน/.test(x.title||'')?'crit':sub==='info'?'info':'act';
   if(c==='plan'&&sub==='st'&&/เลื่อน|ยกเลิก|ไม่เสร็จ/.test(x.title||''))return d&&d>=td&&d<=tm?'crit':'act';
@@ -143,6 +145,7 @@ function ntfLiveOf(tasks,clashes){
     if(r.status==='follow')add('odoc','over:'+t.id,'เอกสาร Onsite เลย Final แล้ว',`เลยมา ${r.over} วัน · ขาด ${miss}`,ref,m);
     else if(r.status==='wait'&&r.left<=1)add('odoc','soon:'+t.id+':'+r.final,r.left?'เอกสาร Onsite ถึง Final พรุ่งนี้':'เอกสาร Onsite ถึง Final วันนี้',`Final ${fmtDay(r.final)} · ขาด ${miss}`,ref,m)});
   if(typeof mrNotices==='function')mrNotices(tasks,add);/* รายงานแผนตอนเช้า (js/features/morning-report.js) */
+  if(typeof sfnLive==='function')sfnLive(add);/* Safety Training: อบรมวันนี้ / พรุ่งนี้ · บัตรต้องต่ออายุ · บัตรของฉัน (js/features/safety-notify.js) */
   /* GA: today / tomorrow requests still without a car, every plan (js/features/ga-requests.js) */
   if(typeof isGA==='function'&&isGA())tasks.forEach(t=>{if(isLeave(t)||!holdsTeam(t)||!gaWaiting(t)||(t.date!==td&&t.date!==tm))return;
     add('gareq','wait:'+t.id+':'+t.date,t.date===td?`วันนี้ยังไม่ได้จัดรถ${t.gaUrgent?' · ด่วน':''}`:'พรุ่งนี้ยังไม่ได้จัดรถ',gaTimes(t)||'',{t:'task',id:t.id,date:t.date},ntfM(t))});
@@ -161,6 +164,7 @@ function ntfDataSig(tasks){
   if(S.checksReady)for(const c of S.checks)s+='|c'+c.id+c.state+(c.updatedAt||'');
   if(S.ncrReady)for(const n of S.ncr)s+='|n'+n.id+n.state+(n.updatedAt||'');
   if(S.labReady)for(const r of S.lab)s+='|l'+r.id+(r.updatedAt||'');if(S.stdReady)for(const r of S.std)s+='|s'+r.id+(r.updatedAt||'');/* Lab (js/features/lab.js) */
+  if(typeof sfnSig==='function')s+=sfnSig();/* Safety Training requests (js/features/safety-notify.js) */
   return s;
 }
 async function ntfTick(force,soft){
@@ -209,6 +213,8 @@ async function ntfTick(force,soft){
     if(look&&snap.n&&S.ncrReady)for(const n of S.ncr){const p=snap.n[n.id];const ref={t:'ncr',id:n.id};const nm={pn:n.ncrNo||'',cu:n.customer||''};
       if(!p){if(n.state!=='closed'&&isPlanner()&&ntfByOther(n.createdBy))add('ncr','new:'+n.id,'เปิด NCR ใหม่',n.category||'',ref,nm);continue}
       if(p.s!=='closed'&&n.state==='closed'&&(isPlanner()||norm(n.createdBy)===ntfMe())&&ntfByOther(n.closedBy))add('ncr','cl:'+n.id,'ปิด NCR แล้ว',n.closedBy?'โดย '+ntfWho(n.closedBy):'',ref,nm)}
+    /* Safety Training requests: a step / the training date changed (js/features/safety-notify.js) */
+    if(look&&snap.r&&typeof sfnEvents==='function')sfnEvents(snap.r,add);
     /* live follow-ups + clashes */
     if(changed||!NTF.cl)NTF.cl=ntfClashes(tasks);/* clashes: the heavy part, only when the data changed */
     NTF.live=ntfLiveOf(tasks,NTF.cl);
@@ -217,7 +223,8 @@ async function ntfTick(force,soft){
     if(changed||first)NTF.snap={t:Object.fromEntries(tasks.map(t=>[t.id,tSnap(t)])),
       j:S.jobsReady?Object.fromEntries(S.jobs.map(j=>{const q={};(j.items||[]).forEach(it=>{if(it.jobReq&&it.jobReq.st)q[it.id]=it.jobReq.st});return [j.id,{s:j.state,r:jbNeedsReview(j)?1:0,q}]})):snap.j,
       c:S.checksReady?Object.fromEntries(S.checks.map(c=>[c.id,{s:c.state}])):snap.c,
-      n:S.ncrReady?Object.fromEntries(S.ncr.map(n=>[n.id,{s:n.state}])):snap.n};
+      n:S.ncrReady?Object.fromEntries(S.ncr.map(n=>[n.id,{s:n.state}])):snap.n,
+      r:(typeof sfnSnap==='function'&&sfnSnap())||snap.r};
     if(ev.length)NTF.list=ev.concat(NTF.list).slice(0,150);
     if(changed||first||ev.length||freshLive.length)ntfSave();NTF.ready=true;
     ntfAnnounce(ev.concat(freshLive));ntfBadges();
@@ -315,7 +322,8 @@ async function ntfOpen(ref){
   if(ref.t==='job'){goView('jobs');if(jbById(ref.id))openJob(ref.id);return}
   if(ref.t==='check'){if(csById(ref.id))openCs(ref.id);else goView('checks');return}
   if(ref.t==='ncr'){goView('ncr');if(S.ncr.some(n=>n.id===ref.id))openNcr(ref.id);return}
-  if(ref.t==='view'){if(ref.v==='lab'&&typeof S.lb==='object')S.lb.tab=ref.tab||'rep';goView(ref.v)}
+  if(ref.t==='sfreq'&&typeof sfnOpen==='function'){sfnOpen(ref.id);return}/* คำขออบรม Safety */
+  if(ref.t==='view'){if(ref.v==='lab'&&typeof S.lb==='object')S.lb.tab=ref.tab||'rep';if(ref.v==='safety'&&typeof S.sf==='object')S.sf.tab=ref.tab||'dash';goView(ref.v)}
 }
 
 /* ---------- the panel (bell) ---------- */
@@ -335,7 +343,8 @@ function ntfActs(x){const r=x.ref||{};const id=String(x.id);const A=[];
   else if(r.t==='job'){const j=typeof jbById==='function'?jbById(r.id):null;A.push(['open',j&&j.state==='pending'&&(typeof jbCanAccept==='function'?jbCanAccept():isPlanner())?'เปิดรับงาน':j&&isPlanner()&&jbNeedsReview(j)?'เปิด review':'เปิดใบรับคำร้อง'])}
   else if(r.t==='check'){const c=typeof csById==='function'?csById(r.id):null;A.push(['open',c&&c.state==='submitted'&&canApprove(c)?'เปิดอนุมัติ':c&&c.state==='rejected'?'เปิดแก้ไข':'เปิด Check Sheet'])}
   else if(r.t==='ncr')A.push(['open','เปิด NCR']);
-  else if(r.t==='view'&&!A.length)A.push(['open',r.v==='mrep'?'ดูรายงานเช้า':'เปิดหน้า']);
+  else if(r.t==='sfreq')A.push(['open','เปิดคำขออบรม']);
+  else if(r.t==='view'&&!A.length)A.push(['open',r.v==='mrep'?'ดูรายงานเช้า':r.v==='safety'?'เปิด Safety Training':'เปิดหน้า']);
   return A.slice(0,2)}
 const ntfFind=id=>NTF.list.concat(NTF.live).find(y=>y.id===id)||null;
 function ntfRedraw(){if(NTF.open)ntfDrawPanel();if(S.view==='my'&&!document.querySelector('#view :focus'))render()}

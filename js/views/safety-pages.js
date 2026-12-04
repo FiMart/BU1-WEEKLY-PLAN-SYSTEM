@@ -333,8 +333,9 @@ async function loadReqs(){
   const reqs=await safePages(()=>sfDb().from('training_requests').select('*, areas(name), cert_types(name)').eq('dept_id',DEPT()),'requested_at');
   const ids=reqs.map(r=>r.id);
   const people=await sfChunkIn(ids,part=>sfDb().from('request_people').select('request_id,emp_code').in('request_id',part)).catch(()=>[]);
-  const n=new Map();people.forEach(p=>n.set(p.request_id,(n.get(p.request_id)||0)+1));
-  return reqs.map(r=>Object.assign({},r,{areaName:(r.areas||{}).name||r.requested_area_name||null,certName:(r.cert_types||{}).name||null,peopleCount:n.get(r.id)||0}))
+  const n=new Map();people.forEach(p=>{if(!n.has(p.request_id))n.set(p.request_id,[]);n.get(p.request_id).push(p.emp_code)});
+  /* emps = HR codes in the request (notices for the people in it, js/features/safety-notify.js) */
+  return reqs.map(r=>Object.assign({},r,{areaName:(r.areas||{}).name||r.requested_area_name||null,certName:(r.cert_types||{}).name||null,peopleCount:(n.get(r.id)||[]).length,emps:n.get(r.id)||[]}))
     .sort((a,b)=>String(b.requested_at).localeCompare(String(a.requested_at)));
 }
 const RQ_C={ok:'var(--good)',warn:'var(--warn)',info:'var(--accent)',none:'var(--muted)',bad:'var(--crit)'};
@@ -432,7 +433,7 @@ async function rqCancel(){
   if(!confirm(`ยกเลิกคำขอ ${reqCode(r.request_no,r.requested_at,r.id)} ใช่ไหม?`))return;
   try{const {error}=await sfDb().from('training_requests').update({status:'cancelled'}).eq('id',r.id);if(error)throw error;
     await sfDb().from('training_request_events').insert({request_id:r.id,action:'cancelled'});
-    r.status='cancelled';toast('ยกเลิกคำขอแล้ว');openRequest(r.id);sfLoad('reqs',loadReqs,true)}
+    r.status='cancelled';if(typeof SFN==='object')SFN.self.add(r.id);/* not announced back here */toast('ยกเลิกคำขอแล้ว');openRequest(r.id);sfLoad('reqs',loadReqs,true)}
   catch(err){toast('ยกเลิกไม่สำเร็จ: '+((err&&err.message)||err))}
 }
 async function rqDelete(){
