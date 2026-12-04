@@ -10,7 +10,7 @@ const LEVELS=[
   {id:'engineer',th:'วิศวกร',en:'Engineer',desc:'เพิ่มและแก้แผนงาน เปลี่ยนสถานะ แนบรูปและไฟล์ แผนกำลังคนโปรเจกต์ · แก้ข้อมูลหลักและลบแผนไม่ได้',perm:{edit:1,status:1,ga:1}},
   {id:'sale',th:'ฝ่ายขาย',en:'Sale',desc:'เพิ่มและแก้แผนงาน เปลี่ยนสถานะ ค้นหา และดาวน์โหลดรายงาน · แก้ข้อมูลหลักและลบแผนไม่ได้',perm:{edit:1,status:1,ga:1}},
   {id:'ga',th:'GA',en:'GA',desc:'จัดรถรายวัน · สรุปการใช้รถ · ดูแผนงาน (ดูอย่างเดียว) · จัดรถในแอป GA Fleet',perm:{ga:1}},
-  {id:'viewer',th:'ดูอย่างเดียว',en:'Viewer',desc:'เปิดดูแผนงาน เปลี่ยนสถานะงาน และแนบเอกสารหลังจบงานได้ · แก้รายละเอียดแผนไม่ได้',perm:{work:1}},
+  {id:'viewer',th:'ดูอย่างเดียว',en:'Viewer',desc:'เปิดดูแผนงาน เปลี่ยนสถานะงาน และแนบเอกสารหลังจบงานได้ · ดูคำขออบรม Safety และติ๊กอบรมแล้ว / ทำข้อสอบแล้วของตัวเองได้ · แก้รายละเอียดแผนไม่ได้',perm:{work:1}},
 ];
 const PERM_KEYS=['edit','status','del','master','users','import','ga','work'];
 const levelOf=id=>LEVELS.find(l=>l.id===String(id||'').trim().toLowerCase())||null;
@@ -22,8 +22,10 @@ function applyLevel(level){
 }
 /* can('master') etc.: edit-type permissions also need S.canWrite, which turns off when the database refuses a write */
 const can=k=>S.backend==='supabase'&&isReadOnly()?false:k==='ga'?!!S.perm.ga&&(S.canWrite||S.backend==='supabase'):S.canWrite&&!!S.perm[k];
-/* Safety Training page: every level except ดูอย่างเดียว (user, 8 Oct 2026); the plan's area-card badges stay */
-const safetyOk=()=>!(S.backend==='supabase'&&S.level==='viewer');
+/* Safety Training page: every level. ดูอย่างเดียว sees only the คำขออบรม tab, read only, and may tick อบรมแล้ว / ทำข้อสอบแล้ว on
+   their own line (v4.89.1, user 4 Dec 2026; until then the page was hidden from Viewer, 8 Oct 2026) */
+const safetyOk=()=>true;
+const sfViewer=()=>S.backend==='supabase'&&S.level==='viewer';
 /* work on an existing plan without editing it (user, 8 Oct 2026): status (with its NCR for ไม่เสร็จ) and เอกสารหลังจบงาน —
    every level that may edit, plus ดูอย่างเดียว (perm.work, central database only) */
 const canWork=()=>can('status')||(S.backend==='supabase'&&!isReadOnly()&&!!S.perm.work);

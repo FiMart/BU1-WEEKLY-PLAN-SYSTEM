@@ -85,19 +85,23 @@ function sfTabBadge(id){
   else if(id==='link'&&SAFE.ready&&S.perm.master)n=S.staff.filter(p=>p.active!==false&&!SAFE.empOf.get(p.id)).length;
   return n?` <b class="lb-n sfr-n ${cls}">${n}</b>`:'';
 }
-const sfTabsHtml=()=>SF_TABS.map(([id,l])=>`<button type="button" role="tab" class="mpr-tab${S.sf.tab===id?' on':''}" data-sf-tab="${id}" aria-selected="${S.sf.tab===id}">${SF_ICO[id]}<span>${l}</span>${sfTabBadge(id)}</button>`).join('');
+/* ดูอย่างเดียว: only the คำขออบรม tab (v4.89.1) */
+const sfTabs=()=>sfViewer()?SF_TABS.filter(([id])=>id==='req'):SF_TABS;
+function sfTabFix(){if(sfViewer()&&S.sf.tab!=='req')S.sf.tab='req'}
+const sfTabsHtml=()=>sfTabs().map(([id,l])=>`<button type="button" role="tab" class="mpr-tab${S.sf.tab===id?' on':''}" data-sf-tab="${id}" aria-selected="${S.sf.tab===id}">${SF_ICO[id]}<span>${l}</span>${sfTabBadge(id)}</button>`).join('');
 function renderSafety(){
   if(S.backend!=='supabase')return emptyState('Safety Training ใช้ได้เมื่อเชื่อมฐานข้อมูลกลาง','ข้อมูลบัตรและคำขออบรมอยู่ในระบบ Safety ของบริษัท เปิดผ่านเว็บที่ต่อ Supabase กลางแล้วล็อกอินด้วยบัญชี BU1','','!');
+  sfTabFix();
   return `<div class="sfr"><section class="jbl-bar sfr-bar">
       <div class="sfr-top"><div class="mpr-tabs sfr-tabs" role="tablist" aria-label="หน้า Safety">${sfTabsHtml()}</div><span class="grow"></span>
-        <button type="button" class="btn primary" data-sf="request"${sfCanWrite()?'':` title="${esc(isReadOnly()?SF_RO_MSG:'ไม่มีสิทธิ์')}"`}>+ ขออบรม</button></div>
+        ${sfViewer()?'':`<button type="button" class="btn primary" data-sf="request"${sfCanWrite()?'':` title="${esc(isReadOnly()?SF_RO_MSG:'ไม่มีสิทธิ์')}"`}>+ ขออบรม</button>`}</div>
       <div id="sfHead" class="sfr-head"></div></section>
     <div id="sfBody" class="sfr-body">${loading()}</div></div>`;
 }
 /* #sfHead + #sfBody of the open tab */
 function sfPut(head,body){const h=$('#sfHead');if(h)h.innerHTML=head||'';const b=$('#sfBody');if(b)b.innerHTML=body}
 function fillSafety(){
-  if(!$('#sfBody'))return;
+  if(!$('#sfBody'))return;sfTabFix();
   const tb=$('.sfr-tabs');if(tb){const h=sfTabsHtml();if(tb._h!==h){tb.innerHTML=h;tb._h=h}}
   ({dash:drawDash,link:drawLink,req:drawReqs,back:drawBacklog,docs:drawDocs}[S.sf.tab]||drawDash)();
 }
@@ -363,8 +367,9 @@ function drawReqs(){
   const list=all.filter(x=>(!f||(f==='open'?rqOpen(x):x.status===f))&&(!q||norm([reqCode(x.request_no,x.requested_at,x.id),x.areaName,x.certName,x.course_name,x.requested_by,RQ_TYPE[x.request_type]].join(' ')).includes(q)));
   const head=`<div class="jbl-stats sfr-stats" role="group" aria-label="กรองตามขั้นตอน">${st.map(x=>sfSt('data-sf-rqf',f,x)).join('')}</div>
     <div class="jbl-tools">${sfQ('sf-rq','ค้นหารหัสคำขอ · พื้นที่ · ใบรับรอง · ผู้จอง',S.sf.rq)}</div>`;
-  sfPut(head,`<p class="jbl-meta"><b>${list.length} คำขอ</b><span>คำขออบรมที่ ${esc(DEPT())} ส่ง · สถานะเปลี่ยนโดยเจ้าหน้าที่ความปลอดภัยในแอป Safety · กดการ์ดเพื่อดูรายละเอียด แก้รายชื่อ หรือยกเลิก</span></p>
-    <div class="jbl-grid sfr-rqg" id="sfRqList">${list.map(rqCard).join('')||`<div class="jbl-empty"><b>${all.length?'ไม่มีคำขอที่ตรงกับตัวกรอง':'ยังไม่เคยส่งคำขออบรม'}</b><span>${all.length?'ลองเลือกขั้นตอนอื่น หรือล้างคำค้น':'กด "+ ขออบรม" มุมขวาบนเพื่อส่งคำขอแรก'}</span></div>`}</div>`);
+  const vw=sfViewer();
+  sfPut(head,`<p class="jbl-meta"><b>${list.length} คำขอ</b><span>คำขออบรมที่ ${esc(DEPT())} ส่ง · สถานะเปลี่ยนโดยเจ้าหน้าที่ความปลอดภัยในแอป Safety · ${vw?'กดการ์ดเพื่อดูรายละเอียด และติ๊ก อบรมแล้ว / ทำข้อสอบแล้ว ของตัวเองหลังวันอบรม':'กดการ์ดเพื่อดูรายละเอียด แก้รายชื่อ หรือยกเลิก'}</span></p>
+    <div class="jbl-grid sfr-rqg" id="sfRqList">${list.map(rqCard).join('')||`<div class="jbl-empty"><b>${all.length?'ไม่มีคำขอที่ตรงกับตัวกรอง':'ยังไม่เคยส่งคำขออบรม'}</b><span>${all.length?'ลองเลือกขั้นตอนอื่น หรือล้างคำค้น':vw?'เมื่อ Planner ส่งคำขออบรม จะแสดงที่นี่':'กด "+ ขออบรม" มุมขวาบนเพื่อส่งคำขอแรก'}</span></div>`}</div>`);
 }
 function rqCard(x){
   const k=(RQ_STATUS[x.status]||['none'])[0];const sess=RQ_SESSION[x.session];
@@ -396,7 +401,7 @@ async function openRequest(id){
 function drawRequest(){
   const r=rqOf(RQ.id);if(!r)return;
   /* people may be changed while the request is being prepared, or by the Planner when the Safety app sent it back (v4.88.0) */
-  const open=r.status==='requested'||r.status==='draft'||(r.status==='returned'&&isPlanner());const step=RQ_STEPS.indexOf(r.status);
+  const open=sfCanWrite()&&(r.status==='requested'||r.status==='draft'||(r.status==='returned'&&isPlanner()));const step=RQ_STEPS.indexOf(r.status);
   const top=$('#sfDlgBody')&&$('#sfDlg').open&&$('#sfDlg').dataset.rq===r.id?$('#sfDlgBody').scrollTop:0;
   const f=(k,v)=>v?`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`:'';
   /* links open in a new tab (http / https only), phone numbers dial (telLinks) */
@@ -429,7 +434,7 @@ function drawRequest(){
   const foot=RQ.editing?`<span class="grow"></span><button type="button" class="btn" data-sf="rq-edit-cancel">ยกเลิก</button><button type="button" class="btn primary" data-sf="rq-edit-save">บันทึกรายชื่อ</button>`
     :RQ.cancel?`<span class="grow"></span><button type="button" class="btn" data-sf="rq-cancel-back"${bz}>กลับ</button><button type="button" class="btn danger" data-sf="rq-cancel-go"${bz}>${RQ.busy?'กำลังยกเลิก…':'ยืนยันยกเลิกคำขอ'}</button>`
     :RQ.detail?`<span class="grow"></span><button type="button" class="btn" data-sf="rq-detail-back"${bz}>กลับ</button><button type="button" class="btn primary" data-sf="rq-detail-save"${bz}>${RQ.busy?'กำลังบันทึก…':'บันทึกรายละเอียด'}</button>`
-    :`<button type="button" class="btn danger" data-sf="rq-delete" title="ลบคำขอออกจากระบบถาวร">ลบถาวร</button>${rqCanCancel(r)?'<button type="button" class="btn" data-sf="rq-cancel">ยกเลิกคำขอ</button>':''}<span class="grow"></span>
+    :`${sfCanWrite()?'<button type="button" class="btn danger" data-sf="rq-delete" title="ลบคำขอออกจากระบบถาวร">ลบถาวร</button>':''}${rqCanCancel(r)?'<button type="button" class="btn" data-sf="rq-cancel">ยกเลิกคำขอ</button>':''}<span class="grow"></span>
       ${nd?`<button type="button" class="btn" data-sf="att-undo"${bz}>ล้างที่ติ๊ก</button><button type="button" class="btn primary" data-sf="att-save"${bz} title="บันทึกในระบบนี้และส่งให้แอป Safety Training">${RQ.busy?'กำลังส่ง…':`บันทึกและส่ง (${nd})`}</button>`
         :r.status==='returned'&&isPlanner()&&sfCanWrite()?`<button type="button" class="btn primary" data-sf="rq-resub"${bz}>${RQ.busy?'กำลังส่ง…':'ส่งใหม่ให้เจ้าหน้าที่'}</button>`:''}
       <button type="button" class="btn${nd||r.status==='returned'&&isPlanner()?'':' primary'}" data-sf-close>ปิด</button>`;
@@ -544,8 +549,11 @@ const SFTR_ST=['scheduled','awaiting_card','completed'];
 function sftrState(r){
   const show=SFTR_ST.includes(r.status);const d=r.training_date?String(r.training_date).slice(0,10):'';
   const early=show&&r.status==='scheduled'&&!!d&&d>sfToday();
-  return {show,early,d,can:show&&!early&&sfCanWrite()};
+  return {show,early,d,can:show&&!early&&sfCanTick()};
 }
+/* who may save ticks: every level that may write Safety, plus ดูอย่างเดียว (perm.work, own line only — v4.89.1) */
+const sfCanTick=()=>sfCanWrite()||(S.backend==='supabase'&&!isReadOnly()&&!!S.perm.work);
+function sfTickGuard(){if(sfCanTick())return true;toast(isReadOnly()?SF_RO_MSG:'บัญชีนี้ไม่มีสิทธิ์บันทึก');return false}
 const sftrMine=emp=>isPlanner()||(typeof sfnMyEmp==='function'&&!!sfnMyEmp()&&sfnMyEmp()===emp);
 /* stored value of one person, then with the staged ticks on top */
 const sftrStored=(r,emp)=>((r.att&&r.att.people)||{})[emp]||{};
@@ -560,9 +568,13 @@ function sftrChip(r){
 }
 function sftrHead(r,ppl,A){
   const c=sftrCount(r,ppl.map(p=>p.emp_code));
-  const pl=isPlanner();
+  const pl=isPlanner();const me=typeof sfnMyEmp==='function'?sfnMyEmp():'';
+  /* a person: say why nothing can be ticked (account not linked to a staff name / not in this request) */
+  const who=pl?'Planner ติ๊กได้ทุกคน':!me?'ติ๊กได้เฉพาะชื่อของคุณ — ระบบยังไม่รู้ว่าบัญชีนี้คือพนักงานคนไหน เลือก "ฉันคือพนักงาน" ในหน้างานของฉันก่อน (ชื่อต้องจับคู่กับรหัส HR แล้ว)'
+    :!ppl.some(p=>p.emp_code===me)?'ไม่มีชื่อของคุณในคำขอนี้ · ติ๊กได้เฉพาะชื่อของตัวเอง':'ติ๊กได้เฉพาะชื่อของคุณ';
+  const tell=pl||(me&&ppl.some(p=>p.emp_code===me));
   return `<div class="sfr-atth"><b>บันทึกหลังอบรม</b><span>อบรมแล้ว ${c.a}/${c.n} · ทำข้อสอบแล้ว ${c.x}/${c.n}</span>
-    ${A.early?`<small class="hint">ติ๊กได้ตั้งแต่วันอบรม ${esc(sfDate(A.d))}</small>`:A.can?`<small class="hint">${pl?'Planner ติ๊กได้ทุกคน':'ติ๊กได้เฉพาะชื่อของคุณ (ตั้ง "ฉันคือพนักงาน" ในหน้างานของฉัน)'} · กด "บันทึกและส่ง" ด้านล่าง ระบบจะส่งให้แอป Safety ด้วย</small>`:''}
+    ${A.early?`<small class="hint">ติ๊กได้ตั้งแต่วันอบรม ${esc(sfDate(A.d))}</small>`:A.can?`<small class="hint">${esc(who)}${tell?' · กด "บันทึกและส่ง" ด้านล่าง ระบบจะส่งให้แอป Safety ด้วย':''}</small>`:''}
     ${A.can&&pl&&ppl.length>1?`<span class="grow"></span><button type="button" class="btn sm" data-sfa-all="att">ติ๊กอบรมแล้วทุกคน</button><button type="button" class="btn sm" data-sfa-all="exam">ติ๊กทำข้อสอบทุกคน</button>`:''}
     ${r.att&&r.att.unsent&&!sftrChanges(r).length&&A.can?`<button type="button" class="btn sm" data-sf="att-resend">ส่งให้แอป Safety อีกครั้ง</button>`:''}</div>`;
 }
@@ -586,7 +598,7 @@ function sftrDetail(r,ppl,ch){
   return [`อบรมแล้ว ${a.length}/${all.length}${a.length?': '+a.map(nm).join(', '):''}`,`ทำข้อสอบแล้ว ${x.length}/${all.length}${x.length?': '+x.map(nm).join(', '):''}`,now&&'ครั้งนี้ '+now].filter(Boolean).join(' · ');
 }
 async function sftrSave(){
-  const r=rqOf(RQ.id);if(!r||RQ.busy||!sfGuard())return;const ch=sftrChanges(r).filter(([e])=>sftrMine(e));if(!ch.length)return;
+  const r=rqOf(RQ.id);if(!r||RQ.busy||!sfTickGuard())return;const ch=sftrChanges(r).filter(([e])=>sftrMine(e));if(!ch.length)return;
   RQ.busy=true;drawRequest();const now=new Date().toISOString(),me=S.me||'';
   try{
     let rec=null;try{rec=await Store.get('sftr',r.id)}catch(e){}/* read again: someone else may have ticked meanwhile */
@@ -601,7 +613,7 @@ async function sftrSave(){
   }catch(err){RQ.busy=false;toast('บันทึกไม่สำเร็จ: '+((err&&err.message)||err));drawRequest()}
 }
 async function sftrResend(){
-  const r=rqOf(RQ.id);if(!r||!r.att||RQ.busy||!sfGuard())return;RQ.busy=true;drawRequest();
+  const r=rqOf(RQ.id);if(!r||!r.att||RQ.busy||!sfTickGuard())return;RQ.busy=true;drawRequest();
   const ok=await sfEvent(r.id,'attendance_updated',sftrDetail(r,RQ.people,null));
   if(ok){try{await Store.update('sftr',r.id,{unsent:false})}catch(e){}r.att.unsent=false}
   RQ.busy=false;toast(ok?'ส่งให้แอป Safety แล้ว':'ยังส่งไม่สำเร็จ ลองใหม่ภายหลัง');ok?openRequest(r.id):drawRequest();
