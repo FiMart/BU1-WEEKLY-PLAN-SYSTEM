@@ -10,7 +10,7 @@
    - files: names through safeFileName() (Thai names fail with "Invalid key"); the real name is kept in attachments.note;
      downloads fetch a blob and name it here (never ?download=, Thai names break)
    Writes (requests, people, certificates, files) go to the production database: they are refused while BU1_CONFIG.readOnly is on. */
-S.sf={tab:'dash',area:'',filter:'all',q:'',dq:'',dtype:''};
+S.sf={tab:'dash',area:'',filter:'all',q:'',dq:'',dtype:'',dk:'',rqf:'',rq:'',ap:false,allRenew:false,allPlans:false};
 const SF={emps:null,reqs:null,docs:null,at:{},busy:{},err:{},again:{}};
 const sfDb=()=>sb.schema('safety'),coreDb=()=>sb.schema('core');
 const sfCanWrite=()=>S.backend==='supabase'&&!isReadOnly()&&!!S.perm.edit;
@@ -65,28 +65,57 @@ const loadEmps=()=>safePages(()=>coreDb().from('employees').select('emp_code,ful
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.view==='safety')sfRedraw()});
 setInterval(()=>{if(!document.hidden&&S.view==='safety')sfRedraw()},60000);
 
-/* ---------- page shell ---------- */
+/* ---------- page shell (v4.86.0 redesign, user 4 Dec 2026: "แก้ไข Design หน้า safety training ใหม่หมดจด"; chose every tab + the
+   ขออบรม form · area picker + one card per person · requests as cards with the 5-step road · a "ต้องต่ออายุเร็ว ๆ นี้" box and
+   "แผนที่จะเข้าพื้นที่แต่บัตรมีปัญหา"). Same look as Master Plan / Lab / ใบรับคำร้อง: one bar (.jbl-bar) = tabs (.mpr-tabs) + #sfHead
+   (each tab's counters / tools), then #sfBody. Reads and writes are unchanged. ---------- */
 const SF_TABS=[['dash','Dashboard พื้นที่'],['link','จับคู่พนักงาน'],['req','คำขอของฉัน'],['back','บันทึกย้อนหลัง'],['docs','เอกสาร / ใบรับรอง']];
+const SF_ICO={dash:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 5 6v5.5c0 4.3 3 7.6 7 9 4-1.4 7-4.7 7-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
+  link:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  req:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5v-1h6v1M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg>',
+  back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4M12 8v4l3 2"/></svg>',
+  docs:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4M10 13h5M10 16.5h3"/></svg>'};
+/* the number on a tab: people to renew · requests in progress · Team Service people not linked (admin / Planner) */
+function sfTabBadge(id){
+  let n=0,cls='';
+  if(id==='dash'&&SAFE.ready&&SF.emps){const r=sfRenew();n=r.people;cls=r.bad?'bad':'warn'}
+  else if(id==='req'&&SF.reqs)n=SF.reqs.filter(x=>!['completed','cancelled','draft'].includes(x.status)).length;
+  else if(id==='link'&&SAFE.ready&&S.perm.master)n=S.staff.filter(p=>p.active!==false&&!SAFE.empOf.get(p.id)).length;
+  return n?` <b class="lb-n sfr-n ${cls}">${n}</b>`:'';
+}
+const sfTabsHtml=()=>SF_TABS.map(([id,l])=>`<button type="button" role="tab" class="mpr-tab${S.sf.tab===id?' on':''}" data-sf-tab="${id}" aria-selected="${S.sf.tab===id}">${SF_ICO[id]}<span>${l}</span>${sfTabBadge(id)}</button>`).join('');
 function renderSafety(){
   if(S.backend!=='supabase')return emptyState('Safety Training ใช้ได้เมื่อเชื่อมฐานข้อมูลกลาง','ข้อมูลบัตรและคำขออบรมอยู่ในระบบ Safety ของบริษัท เปิดผ่านเว็บที่ต่อ Supabase กลางแล้วล็อกอินด้วยบัญชี BU1','','!');
-  return `<div class="sf-top"><div class="seg sf-tabs" role="tablist" aria-label="หน้า Safety">${SF_TABS.map(([id,l])=>`<label><input type="radio" name="sf-tab" value="${id}"${S.sf.tab===id?' checked':''}><span>${l}</span></label>`).join('')}</div>
-      <span class="grow"></span><button type="button" class="btn primary" data-sf="request"${sfCanWrite()?'':` title="${esc(isReadOnly()?SF_RO_MSG:'ไม่มีสิทธิ์')}"`}>+ ขออบรม</button></div>
-    <div id="sfBody">${loading()}</div>`;
+  return `<div class="sfr"><section class="jbl-bar sfr-bar">
+      <div class="sfr-top"><div class="mpr-tabs sfr-tabs" role="tablist" aria-label="หน้า Safety">${sfTabsHtml()}</div><span class="grow"></span>
+        <button type="button" class="btn primary" data-sf="request"${sfCanWrite()?'':` title="${esc(isReadOnly()?SF_RO_MSG:'ไม่มีสิทธิ์')}"`}>+ ขออบรม</button></div>
+      <div id="sfHead" class="sfr-head"></div></section>
+    <div id="sfBody" class="sfr-body">${loading()}</div></div>`;
 }
+/* #sfHead + #sfBody of the open tab */
+function sfPut(head,body){const h=$('#sfHead');if(h)h.innerHTML=head||'';const b=$('#sfBody');if(b)b.innerHTML=body}
 function fillSafety(){
   if(!$('#sfBody'))return;
+  const tb=$('.sfr-tabs');if(tb){const h=sfTabsHtml();if(tb._h!==h){tb.innerHTML=h;tb._h=h}}
   ({dash:drawDash,link:drawLink,req:drawReqs,back:drawBacklog,docs:drawDocs}[S.sf.tab]||drawDash)();
 }
 const sfError=msg=>`<div class="banner err"><b>โหลดข้อมูล Safety ไม่สำเร็จ</b> ${esc(msg)} · การจัดแผนงานยังใช้ได้ตามปกติ <button type="button" class="btn sm" data-sf-retry>ลองใหม่</button></div>`;
 document.addEventListener('click',e=>{if(e.target.closest('[data-sf-retry]'))sfRetry()});
+/* a counter in #sfHead: [key, label, value, note, tone] (same look as the Lab page) */
+const sfSt=(attr,cur,[k,l,v,note,tone])=>`<button type="button" class="jbl-st sfr-st s-${k||'all'}${tone?' '+tone:''}" ${attr}="${k}"${cur==null?'':` aria-pressed="${cur===k}"`}><b>${v}</b><span>${l}</span>${note?`<small>${note}</small>`:''}</button>`;
+const sfQ=(id,ph,v)=>`<label class="jbl-q"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg><input type="search" id="${id}" placeholder="${esc(ph)}" value="${esc(v||'')}" autocomplete="off" aria-label="${esc(ph)}"></label>`;
 
-/* ---------- Dashboard พื้นที่: card status of the whole team for one area ---------- */
-/* layout: area list (with how many can enter) · area header with progress · status tiles that filter · people table */
+/* ---------- card state helpers ---------- */
+const SF_ORD={bad:0,warn:1,none:2,ok:3};
+const sfLeft=(exp,day)=>exp?Math.round((parseD(String(exp).slice(0,10)).getTime()-parseD(day||sfToday()).getTime())/864e5):null;
+/* card state on a given day (the plan's date), same thresholds as certStatus */
+function sfKOn(exp,day,warn){const l=sfLeft(exp,day);return l==null?'none':l<0?'bad':l<=warn?'warn':'ok'}
+const daysLeft=exp=>{if(!exp)return '';const d=sfLeft(exp);return d<0?`เลยมา ${-d} วัน`:d===0?'หมดวันนี้':`อีก ${d} วัน`};
+/* one area: every BU1 person with their card state, most urgent first (expired → soon → none → fine) */
 function teamStatus(areaId){
   const rule=areaRule(SAFE,areaId);
   const rows=(SF.emps||[]).map(e=>{if(!rule)return {e,k:'none',exp:null};const exp=latestExpiry(SAFE,e.emp_code,rule,areaId);return {e,k:certStatus(exp,rule.warn_days_before),exp}});
-  const ord={ok:0,warn:1,bad:2,none:3};
-  rows.sort((a,b)=>ord[a.k]-ord[b.k]||String(a.exp||'').localeCompare(String(b.exp||''))||a.e.full_name.localeCompare(b.e.full_name,'th'));
+  rows.sort((a,b)=>SF_ORD[a.k]-SF_ORD[b.k]||String(a.exp||'').localeCompare(String(b.exp||''))||a.e.full_name.localeCompare(b.e.full_name,'th'));
   const n={ok:0,warn:0,bad:0,none:0};rows.forEach(r=>n[r.k]++);
   return {rule,rows,n};
 }
@@ -97,56 +126,145 @@ function dashAreas(){
   const out=[];areas.filter(a=>!a.parent_id||!ids.has(a.parent_id)).sort(byName).forEach(m=>{out.push(m);areas.filter(a=>a.parent_id===m.id).sort(byName).forEach(s=>out.push(s))});
   return out;
 }
-const daysLeft=exp=>{if(!exp)return '';const t=new Date();t.setHours(0,0,0,0);const d=Math.round((parseD(exp).getTime()-t.getTime())/864e5);return d<0?`เลยมา ${-d} วัน`:d===0?'หมดวันนี้':`อีก ${d} วัน`};
+const sfTypeName=id=>SAFE.types.get(id)||id||'—';
+const sfValidity=(rule)=>Number(rule&&rule.validity_months)||Number(((SAFE.typeRows||[]).find(t=>rule&&t.id===rule.cert_type_id)||{}).validity_months)||12;
+const SFC={};/* per-load caches */
+const sfKey=()=>`${SAFE.at}|${SF.at.emps||0}|${sfToday()}`;
+
+/* "ต้องต่ออายุเร็ว ๆ นี้": the latest card of each person × card type × area that ends within the area rule's warning days
+   (30 when the area has no rule) or ended in the last SF_RENEW_PAST days; a newer card of the same type for the area, or a
+   general one, hides an older one. Grouped by card type × area so one request covers everyone of a group. */
+const SF_RENEW_PAST=60;
+function sfRenew(){
+  const key=sfKey();if(SFC.rk===key)return SFC.renew;
+  const emps=new Map((SF.emps||[]).map(e=>[e.emp_code,e]));const best=new Map();
+  (SAFE.certs||[]).forEach(c=>{if(!emps.has(c.emp_code)||!c.expiry_date)return;const k=`${c.emp_code}|${c.cert_type_id}|${c.area_id||''}`;const b=best.get(k);if(!b||c.expiry_date>b.expiry_date)best.set(k,c)});
+  const groups=new Map();const who=new Set();let bad=0;
+  best.forEach(c=>{
+    const gen=c.area_id?best.get(`${c.emp_code}|${c.cert_type_id}|`):null;if(gen&&gen.expiry_date>=c.expiry_date)return;
+    const rule=c.area_id?SAFE.rules.find(r=>r.area_id===c.area_id&&r.cert_type_id===c.cert_type_id&&r.active!==false):null;
+    const warn=rule?Number(rule.warn_days_before)||30:30;const left=sfLeft(c.expiry_date);
+    if(left>warn||left< -SF_RENEW_PAST)return;
+    const gk=`${c.cert_type_id}|${c.area_id||''}`;if(!groups.has(gk))groups.set(gk,{type:c.cert_type_id,area:c.area_id||'',list:[]});
+    groups.get(gk).list.push({e:emps.get(c.emp_code),exp:c.expiry_date,left,k:left<0?'bad':'warn'});
+    if(!who.has(c.emp_code)){who.add(c.emp_code);if(left<0)bad++}
+  });
+  const list=[...groups.values()].map(g=>{g.list.sort((a,b)=>a.left-b.left);g.min=g.list[0].left;return g}).sort((a,b)=>a.min-b.min);
+  SFC.rk=key;SFC.renew={groups:list,people:who.size,bad};return SFC.renew;
+}
+/* "แผนที่จะเข้าพื้นที่แต่บัตรมีปัญหา": plans from today to 14 days ahead with a Safety area and someone whose card is missing,
+   ends before the plan's date or is within the warning days on it. People not linked to HR are counted apart. */
+const SF_PLAN_DAYS=14;
+function sfPlanIssues(){
+  const today=sfToday();const end=ymd(new Date(Date.now()+SF_PLAN_DAYS*864e5));
+  const src=typeof ntfTasks==='function'?ntfTasks():S.tasks;const seen=new Set();
+  return src.filter(t=>{if(seen.has(t.id))return false;seen.add(t.id);return t.areaId&&t.date>=today&&t.date<=end&&!isLeave(t)&&holdsTeam(t)}).map(t=>{
+    const rule=areaRule(SAFE,t.areaId);if(!rule)return null;const bad=[];let unk=0;
+    (t.staffIds||[]).forEach(id=>{const emp=SAFE.empOf.get(id);if(!emp){unk++;return}const exp=latestExpiry(SAFE,emp,rule,t.areaId);
+      const k=sfKOn(exp,t.date,Number(rule.warn_days_before)||30);if(k!=='ok')bad.push({id,emp,k,exp})});
+    bad.sort((a,b)=>SF_ORD[a.k]-SF_ORD[b.k]);
+    return bad.length?{t,rule,bad,unk}:null}).filter(Boolean).sort((a,b)=>a.t.date.localeCompare(b.t.date)||SF_ORD[a.bad[0].k]-SF_ORD[b.bad[0].k]);
+}
+/* areas with plans in the next 14 days (quick picks above the area) */
+function sfPlanAreas(){
+  const today=sfToday();const end=ymd(new Date(Date.now()+SF_PLAN_DAYS*864e5));const m=new Map();
+  const src=typeof ntfTasks==='function'?ntfTasks():S.tasks;const seen=new Set();
+  src.forEach(t=>{if(seen.has(t.id)||!t.areaId||t.date<today||t.date>end||isLeave(t)||!holdsTeam(t))return;seen.add(t.id);m.set(t.areaId,(m.get(t.areaId)||0)+1)});
+  return m;
+}
+const SF_KTXT={bad:'หมดอายุ',warn:'ใกล้หมด',none:'ไม่มีบัตร'};
+/* a "ขออบรม" button that opens the form filled in (area, card type, request type, people) */
+const sfAskBtn=(o,label,cls)=>sfCanWrite()?`<button type="button" class="btn sm ${cls||''}" data-sf-ask="${esc(o.area||'')}" data-sf-cert="${esc(o.cert||'')}" data-sf-type="${esc(o.type||'new')}" data-sf-emps="${esc((o.emps||[]).join(','))}">${esc(label)}</button>`:'';
+
+/* ---------- Dashboard พื้นที่ ---------- */
 function drawDash(){
-  const b=$('#sfBody');sfLoad('emps',loadEmps);loadSafety();
-  if(SF.err.emps&&!SF.emps){b.innerHTML=sfError(SF.err.emps);return}
-  if(!SAFE.ready||!SF.emps){b.innerHTML=SAFE.err?sfError(SAFE.err):loading();return}
+  sfLoad('emps',loadEmps);loadSafety();
+  if(SF.err.emps&&!SF.emps){sfPut('',sfError(SF.err.emps));return}
+  if(!SAFE.ready||!SF.emps){sfPut('',SAFE.err?sfError(SAFE.err):loading());return}
   const areas=dashAreas();
-  if(!areas.length){b.innerHTML=emptyState('ยังไม่มีพื้นที่ในระบบ Safety','เจ้าหน้าที่ความปลอดภัยเป็นผู้เพิ่มพื้นที่และกำหนดบัตรที่ต้องใช้ในแอป Safety','','!');return}
-  if(!areas.some(a=>a.id===S.sf.area))S.sf.area=areas[0].id;
-  const cur=areas.find(a=>a.id===S.sf.area);const parent=cur.parent_id&&SAFE.areas.find(a=>a.id===cur.parent_id);
-  const {rule,rows,n}=sfDashRows();const tn=rule?SAFE.types.get(rule.cert_type_id)||rule.cert_type_id:'';
-  const pct=rows.length?Math.round(n.ok/rows.length*100):0;
-  const list=areas.map(a=>{const s=teamStatus(a.id);const on=a.id===S.sf.area;
-    return `<button type="button" class="sf-area${a.parent_id?' sub':''}${on?' on':''}" data-sf-area="${esc(a.id)}" aria-pressed="${on}"><span><b>${esc(a.name)}</b><small>${esc(a.client||a.id)}</small></span>${s.rule?`<em title="เข้าได้ตอนนี้">${s.n.ok}/${s.rows.length}</em>`:'<em class="none" title="ยังไม่ได้กำหนดบัตร">—</em>'}</button>`}).join('');
-  const tile=(k,label)=>`<button type="button" class="sf-kpi k-${k}${S.sf.filter===k?' on':''}" data-sf-filter="${k}" aria-pressed="${S.sf.filter===k}"><span>${esc(label)}</span><b>${k==='all'?rows.length:n[k]}</b></button>`;
-  b.innerHTML=`<div class="sf-dash">
-    <aside class="panel sf-areas" aria-label="พื้นที่"><h3>พื้นที่ <small>${areas.length}</small></h3>
-      <select id="sf-areaSel" class="sf-areaSel" aria-label="เลือกพื้นที่">${areas.map(a=>`<option value="${esc(a.id)}"${a.id===S.sf.area?' selected':''}>${a.parent_id?'　└ ':''}${esc(a.name)}</option>`).join('')}</select>
-      <div class="sf-area-list">${list}</div></aside>
-    <div class="sf-main">
-      <section class="panel sf-hero">
-        <div class="sf-hero-t"><small>${parent?`พื้นที่รองของ ${esc(parent.name)}`:'พื้นที่หลัก'}${cur.client&&cur.client!==cur.id?` · ลูกค้า ${esc(cur.client)}`:''}</small><h3>${esc(cur.name)} <span class="mono">${esc(cur.id)}</span></h3>
-          <p>${rule?`${esc(tn)} · อายุบัตร ${esc(rule.validity_months??'—')} เดือน · เตือนล่วงหน้า ${esc(rule.warn_days_before)} วัน`:'ยังไม่ได้ตั้งค่าประเภทใบรับรองของพื้นที่นี้ ทุกคนจึงแสดงเป็น "ยังไม่เคยอบรม"'}</p></div>
-        <div class="sf-hero-n"><span>เข้าได้ตอนนี้</span><b>${n.ok}<small> / ${rows.length} คน</small></b><div class="sf-bar" role="img" aria-label="เข้าได้ ${pct}%"><i class="k-ok" style="width:${rows.length?n.ok/rows.length*100:0}%"></i><i class="k-warn" style="width:${rows.length?n.warn/rows.length*100:0}%"></i><i class="k-bad" style="width:${rows.length?n.bad/rows.length*100:0}%"></i></div></div>
-      </section>
-      <div class="sf-kpis" role="group" aria-label="กรองตามสถานะ">${tile('all','ทั้งหมด')}${tile('ok',KIND_LABEL.ok)}${tile('warn',KIND_LABEL.warn)}${tile('bad',KIND_LABEL.bad)}${tile('none',KIND_LABEL.none)}</div>
-      <section class="panel sf-list">
-        <div class="sf-list-h"><input type="search" id="sf-q" placeholder="ค้นหาชื่อหรือรหัสพนักงาน" value="${esc(S.sf.q)}" autocomplete="off" aria-label="ค้นหาพนักงาน"><span class="hint" id="sfShown"></span></div>
-        <div class="scroll-x plain"><table class="list sf-table"><thead><tr><th>ชื่อ–นามสกุล</th><th>ตำแหน่ง</th><th>บัตรหมดอายุ</th><th>สถานะ</th></tr></thead><tbody id="sfDashBody"></tbody></table></div>
-      </section>
-    </div></div>`;
+  if(!areas.length){sfPut('',emptyState('ยังไม่มีพื้นที่ในระบบ Safety','เจ้าหน้าที่ความปลอดภัยเป็นผู้เพิ่มพื้นที่และกำหนดบัตรที่ต้องใช้ในแอป Safety','','!'));return}
+  if(!areas.some(a=>a.id===S.sf.area)){const pa=sfPlanAreas();S.sf.area=([...pa.keys()].find(id=>areas.some(a=>a.id===id)))||areas[0].id}
+  const rn=sfRenew();const pl=sfPlanIssues();const warnP=rn.people-rn.bad;
+  const unl=S.staff.filter(p=>p.active!==false&&!SAFE.empOf.get(p.id)).length;
+  const head=`<div class="jbl-stats sfr-stats" role="group" aria-label="สรุป Safety ของแผนก">
+      ${sfSt('data-sf-jump',null,['sfArea','พนักงาน '+DEPT(),SF.emps.length,'ในทะเบียน HR'])}
+      ${sfSt('data-sf-jump',null,['sfRenew','บัตรใกล้หมดอายุ',warnP,'',warnP?'warnt':''])}
+      ${sfSt('data-sf-jump',null,['sfRenew','บัตรหมดอายุแล้ว',rn.bad,`ไม่เกิน ${SF_RENEW_PAST} วัน`,rn.bad?'alert':''])}
+      ${sfSt('data-sf-jump',null,['sfPlans','แผน 14 วันที่บัตรมีปัญหา',pl.length,'',pl.length?'alert':''])}
+      ${sfSt('data-sf-jump',null,['link','ยังไม่จับคู่กับ HR',unl,unl?'เช็คบัตรไม่ได้':'',unl?'warnt':''])}</div>`;
+  sfPut(head,`${sfAttHtml(rn,pl)}<section class="sfr-area" id="sfArea">${sfAreaHtml(areas)}</section>`);
   drawDashTable();
+}
+function sfAttHtml(rn,pl){
+  if(!rn.groups.length&&!pl.length)return `<div class="sfr-allok"><b>✓ ไม่มีบัตรที่ต้องต่ออายุ</b><span>และแผน ${SF_PLAN_DAYS} วันข้างหน้าที่ระบุพื้นที่ ทีมมีบัตรครบทุกคน</span></div>`;
+  const gShow=S.sf.allRenew?rn.groups:rn.groups.slice(0,4);const pShow=S.sf.allPlans?pl:pl.slice(0,4);
+  const chip=x=>`<button type="button" class="sfr-chip k-${x.k}" data-sf-emp="${esc(x.code)}" title="${esc(x.tip||'')}"><span>${esc(x.name)}</span><small>${esc(x.txt)}</small></button>`;
+  const renew=`<section class="sfr-box" id="sfRenew"><header><span class="sfr-bi is-warn" aria-hidden="true">!</span><div><h3>ต้องต่ออายุเร็ว ๆ นี้</h3><p>${rn.people?`${rn.people} คน · ${rn.groups.length} กลุ่มบัตร · ใกล้หมดตามวันเตือนของพื้นที่ หรือหมดไม่เกิน ${SF_RENEW_PAST} วัน`:'ไม่มีบัตรที่ใกล้หมดหรือเพิ่งหมด'}</p></div></header>
+    ${rn.groups.length?`<ul class="sfr-gl">${gShow.map(g=>{const codes=g.list.map(x=>x.e.emp_code);const exp=g.list.filter(x=>x.k==='bad').length;
+      return `<li class="sfr-g"><div class="sfr-gh"><div><b>${esc(sfTypeName(g.type))}</b><span>${g.area?esc(areaName(g.area)):'บัตรทั่วไป'} · ${g.list.length} คน${exp?` · <em class="bad">หมดแล้ว ${exp}</em>`:''}</span></div>
+        ${sfAskBtn({area:g.area,cert:g.type,type:'renewal',emps:codes},`ขอต่ออายุ ${g.list.length} คน`,'primary')}</div>
+        <div class="sfr-chips">${g.list.map(x=>chip({code:x.e.emp_code,name:x.e.full_name,k:x.k,txt:x.left<0?`หมดมา ${-x.left} วัน`:x.left===0?'หมดวันนี้':`อีก ${x.left} วัน`,tip:`หมดอายุ ${sfDate(x.exp)}`})).join('')}</div></li>`}).join('')}</ul>
+      ${rn.groups.length>4?`<button type="button" class="lnk sfr-more" data-sf-more="renew">${S.sf.allRenew?'แสดงน้อยลง':`แสดงทั้งหมด (${rn.groups.length} กลุ่ม)`}</button>`:''}`:''}</section>`;
+  const plans=`<section class="sfr-box" id="sfPlans"><header>${pl.length?'<span class="sfr-bi is-bad" aria-hidden="true">✕</span>':'<span class="sfr-bi is-ok" aria-hidden="true">✓</span>'}<div><h3>แผนที่จะเข้าพื้นที่แต่บัตรมีปัญหา</h3><p>${pl.length?`${pl.length} แผน · ${SF_PLAN_DAYS} วันข้างหน้า · เทียบกับวันที่ของแผน · กดแผนเพื่อเปิด`:`แผน ${SF_PLAN_DAYS} วันข้างหน้าที่ระบุพื้นที่ ทีมมีบัตรครบ`}</p></div></header>
+    ${pl.length?`<ul class="sfr-gl">${pShow.map(x=>{const t=x.t;const need=x.bad.map(b=>b.emp);
+      return `<li class="sfr-g sfr-plan"><div class="sfr-gh"><button type="button" class="sfr-pl" data-edit="${esc(t.id)}"><span class="sfr-pd"><b>${esc(fmtDay(t.date))}</b><small>${esc(sfLeft(t.date)===0?'วันนี้':sfLeft(t.date)===1?'พรุ่งนี้':`อีก ${sfLeft(t.date)} วัน`)}</small></span>
+          <span class="sfr-pt"><b>${esc(t.planNo||'—')} · ${esc(t.customer||'—')}</b><small>${esc(areaName(t.areaId))} · ${esc(sfTypeName(x.rule.cert_type_id))}</small></span></button>
+        ${sfAskBtn({area:t.areaId,cert:x.rule.cert_type_id,type:x.bad.every(b=>b.exp)?'renewal':'new',emps:need},`ขออบรม ${need.length} คน`)}</div>
+        <div class="sfr-chips">${x.bad.map(b=>chip({code:b.emp,name:staffName(b.id),k:b.k,txt:b.k==='none'?'ไม่มีบัตร':b.k==='bad'?'หมดก่อนวันงาน':`ใกล้หมด · ${sfDate(b.exp)}`,tip:b.exp?`หมดอายุ ${sfDate(b.exp)}`:'ยังไม่เคยอบรมบัตรนี้'})).join('')}${x.unk?`<span class="sfr-chip k-none is-unk">ยังไม่จับคู่ HR ${x.unk} คน</span>`:''}</div></li>`}).join('')}</ul>
+      ${pl.length>4?`<button type="button" class="lnk sfr-more" data-sf-more="plans">${S.sf.allPlans?'แสดงน้อยลง':`แสดงทั้งหมด (${pl.length} แผน)`}</button>`:''}`:''}</section>`;
+  return `<div class="sfr-att">${renew}${plans}</div>`;
+}
+function sfAreaHtml(areas){
+  const cur=areas.find(a=>a.id===S.sf.area);const parent=cur.parent_id&&SAFE.areas.find(a=>a.id===cur.parent_id);
+  const {rule,rows,n}=sfDashRows();const tn=rule?sfTypeName(rule.cert_type_id):'';const pa=sfPlanAreas();
+  const pct=x=>rows.length?x/rows.length*100:0;
+  const quick=[...pa.entries()].filter(([id])=>areas.some(a=>a.id===id)).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const list=areas.map(a=>{const s=teamStatus(a.id);const on=a.id===S.sf.area;const p=pa.get(a.id);
+    return `<button type="button" class="sfr-ai${a.parent_id?' sub':''}${on?' on':''}" data-sf-area="${esc(a.id)}" data-q="${esc(norm(a.name+' '+a.id+' '+(a.client||'')))}" aria-pressed="${on}"><span><b>${esc(a.name)}</b><small>${esc(a.client&&a.client!==a.id?a.client+' · '+a.id:a.id)}${p?` · มีแผน ${p}`:''}</small></span>${s.rule?`<em class="${s.n.bad+s.n.none?'part':''}" title="เข้าได้ตอนนี้">${s.n.ok}/${s.rows.length}</em>`:'<em class="none" title="ยังไม่ได้กำหนดบัตร">—</em>'}</button>`}).join('');
+  const tile=(k,label)=>sfSt('data-sf-filter',S.sf.filter,[k,label,k==='all'?rows.length:n[k],'',k==='bad'&&n.bad?'alert':k==='warn'&&n.warn?'warnt':'']);
+  return `<div class="sfr-ahd">
+      <div class="sfr-ap${S.sf.ap?' open':''}"><button type="button" class="sfr-apb" data-sf-ap aria-expanded="${S.sf.ap}" aria-haspopup="true"><small>พื้นที่ (${areas.length})</small><b>${esc(cur.name)}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+        <div class="sfr-app" role="dialog" aria-label="เลือกพื้นที่"${S.sf.ap?'':' hidden'}>${sfQ('sf-aq','ค้นหาพื้นที่ / ลูกค้า','')}<div class="sfr-al" id="sfAl">${list}</div></div></div>
+      ${quick.length?`<div class="sfr-qa" role="group" aria-label="พื้นที่ที่มีแผน ${SF_PLAN_DAYS} วันข้างหน้า"><span>มีแผน ${SF_PLAN_DAYS} วัน:</span>${quick.map(([id,c])=>`<button type="button" class="sfr-qc${id===S.sf.area?' on':''}" data-sf-area="${esc(id)}" aria-pressed="${id===S.sf.area}">${esc((SAFE.areas.find(a=>a.id===id)||{}).name||id)} <b>${c}</b></button>`).join('')}</div>`:''}</div>
+    <div class="sfr-hero${rule&&n.warn+n.bad+n.none?' has-ask':''}">
+      <div class="sfr-ht"><small>${parent?`พื้นที่รองของ ${esc(parent.name)}`:'พื้นที่หลัก'}${cur.client&&cur.client!==cur.id?` · ลูกค้า ${esc(cur.client)}`:''} · <span class="mono">${esc(cur.id)}</span></small><h2>${esc(cur.name)}</h2>
+        <p>${rule?`<b>${esc(tn)}</b> · อายุบัตร ${esc(rule.validity_months??'—')} เดือน · เตือนล่วงหน้า ${esc(rule.warn_days_before)} วัน`:'ยังไม่ได้ตั้งค่าประเภทใบรับรองของพื้นที่นี้ ทุกคนจึงแสดงเป็น "ยังไม่เคยอบรม"'}</p></div>
+      <div class="sfr-hn"><span>เข้าได้ตอนนี้</span><b>${n.ok}<small> / ${rows.length} คน</small></b>
+        <div class="sf-bar" role="img" aria-label="เข้าได้ ${n.ok} · ใกล้หมด ${n.warn} · หมดอายุ ${n.bad} · ไม่มีบัตร ${n.none}"><i class="k-ok" style="width:${pct(n.ok)}%"></i><i class="k-warn" style="width:${pct(n.warn)}%"></i><i class="k-bad" style="width:${pct(n.bad)}%"></i></div>
+        ${rule&&n.warn+n.bad+n.none?sfAskBtn({area:cur.id,cert:rule.cert_type_id,type:'new',emps:rows.filter(r=>r.k!=='ok').map(r=>r.e.emp_code)},`ขออบรมคนที่ยังเข้าไม่ได้ (${n.warn+n.bad+n.none})`):''}</div>
+    </div>
+    <div class="sfr-ftools"><div class="jbl-stats sfr-kpis" role="group" aria-label="กรองตามสถานะ">${tile('all','ทั้งหมด')}${tile('ok',KIND_LABEL.ok)}${tile('warn',KIND_LABEL.warn)}${tile('bad',KIND_LABEL.bad)}${tile('none',KIND_LABEL.none)}</div>
+      ${sfQ('sf-q','ค้นหาชื่อหรือรหัสพนักงาน',S.sf.q)}</div>
+    <p class="jbl-meta sfr-meta" id="sfShown"></p>
+    <div class="sfr-pg" id="sfDashBody"></div>`;
+}
+function sfPersonCard(r,rule){
+  const v=sfValidity(rule);const l=sfLeft(r.exp);const life=l==null?0:Math.max(0,Math.min(100,l/(v*30.44)*100));
+  return `<article class="sfr-pc k-${r.k}" data-sf-emp="${esc(r.e.emp_code)}" tabindex="0" role="button" aria-label="${esc(`${r.e.full_name} ${KIND_LABEL[r.k]} ดูใบรับรองทั้งหมด`)}">
+    <header><span class="avatar sm" aria-hidden="true">${esc(initialOf(r.e.full_name))}</span><div><b>${esc(r.e.full_name)}</b><small>${esc(r.e.emp_code)} · ${esc(r.e.position_code||'—')}</small></div>${sfPill(r.k,KIND_LABEL[r.k])}</header>
+    <div class="sfr-pe"><span>บัตรหมดอายุ</span><b>${r.exp?esc(sfDate(r.exp)):'—'}</b>${r.exp?`<small class="k-${r.k}">${esc(daysLeft(r.exp))}</small>`:'<small>ยังไม่เคยอบรมบัตรนี้</small>'}</div>
+    ${rule?`<div class="sfr-life" aria-hidden="true"><i style="width:${life.toFixed(1)}%"></i></div>`:''}
+    ${rule&&r.k!=='ok'?`<footer>${sfAskBtn({area:S.sf.area,cert:rule.cert_type_id,type:r.exp?'renewal':'new',emps:[r.e.emp_code]},r.exp?'ขอต่ออายุให้คนนี้':'ขออบรมให้คนนี้','ghost')}</footer>`:''}</article>`;
 }
 function drawDashTable(){
   const body=$('#sfDashBody');if(!body)return;
-  const {rows}=sfDashRows();const q=norm(S.sf.q);
+  const {rows,rule}=sfDashRows();const q=norm(S.sf.q);
   const list=rows.filter(r=>(S.sf.filter==='all'||r.k===S.sf.filter)&&(!q||norm(r.e.full_name+' '+r.e.emp_code).includes(q)));
-  body.innerHTML=list.map(r=>`<tr class="sf-row" data-sf-emp="${esc(r.e.emp_code)}" tabindex="0">
-      <td><div class="sf-who"><span class="avatar sm" aria-hidden="true">${esc(initialOf(r.e.full_name))}</span><span><b>${esc(r.e.full_name)}</b><span class="sub">${esc(r.e.emp_code)}</span></span></div></td>
-      <td class="hint">${esc(r.e.position_code||'—')}</td>
-      <td>${r.exp?`${esc(sfDate(r.exp))}<span class="sub k-${r.k}">${esc(daysLeft(r.exp))}</span>`:'<span class="hint">—</span>'}</td>
-      <td>${sfPill(r.k,KIND_LABEL[r.k])}</td></tr>`).join('')
-    ||`<tr><td colspan="4" class="hint" style="padding:22px 14px">${rows.length?'ไม่มีคนที่ตรงกับตัวกรอง':`ยังไม่มีข้อมูลทีมงานสำหรับแผนก ${esc(DEPT())}`}</td></tr>`;
-  const s=$('#sfShown');if(s)s.textContent=`แสดง ${list.length} จาก ${rows.length} คน · กดชื่อเพื่อดูใบรับรองทั้งหมด`;
-  document.querySelectorAll('[data-sf-filter]').forEach(x=>{const on=x.dataset.sfFilter===S.sf.filter;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});
+  body.innerHTML=list.map(r=>sfPersonCard(r,rule)).join('')
+    ||`<div class="jbl-empty"><b>${rows.length?'ไม่มีคนที่ตรงกับตัวกรอง':'ยังไม่มีข้อมูลทีมงาน'}</b><span>${rows.length?'ลองเลือกสถานะอื่น หรือล้างคำค้น':`ทะเบียน HR ของแผนก ${esc(DEPT())} ยังว่าง`}</span></div>`;
+  const s=$('#sfShown');if(s)s.innerHTML=`<b>${list.length} คน</b><span>จาก ${rows.length} คน · เรียงหมดก่อนขึ้นก่อน · กดการ์ดเพื่อดูใบรับรองและรูปหน้าบัตรทั้งหมด</span>`;
+  document.querySelectorAll('[data-sf-filter]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.sfFilter===S.sf.filter));
 }
+/* the area picker: open / close, search inside it without a redraw */
+function sfApSet(on){S.sf.ap=on;const w=$('.sfr-ap');if(!w)return;w.classList.toggle('open',on);const p=w.querySelector('.sfr-app');if(p)p.hidden=!on;const b=w.querySelector('[data-sf-ap]');if(b)b.setAttribute('aria-expanded',on);
+  if(on)setTimeout(()=>{const i=$('#sf-aq');if(i)i.focus();const c=w.querySelector('.sfr-ai.on');if(c)c.scrollIntoView({block:'nearest'})},20)}
+document.addEventListener('click',e=>{if(S.sf.ap&&S.view==='safety'&&!e.target.closest('.sfr-ap'))sfApSet(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sf.ap){sfApSet(false);const b=$('[data-sf-ap]');if(b)b.focus()}});
 
 /* ---------- one person: every certificate + ID-card photos ---------- */
 function sfOpen(title,sub,body,foot,wide){
   $('#sfDlgTitle').textContent=title;$('#sfDlgSub').textContent=sub||'';$('#sfDlgBody').innerHTML=body;$('#sfDlgFoot').innerHTML=foot||'<span class="grow"></span><button type="button" class="btn" data-sf-close>ปิด</button>';
-  const d=$('#sfDlg');d.classList.toggle('wide',!!wide);if(!d.open)d.showModal();
+  const d=$('#sfDlg');d.classList.toggle('wide',!!wide);d.classList.remove('rf');if(!d.open)d.showModal();
 }
 async function openPerson(code){
   const e=(SF.emps||[]).find(x=>x.emp_code===code)||{emp_code:code,full_name:code};
@@ -157,8 +275,9 @@ async function openPerson(code){
       sfDb().from('attachments').select('*').eq('emp_code',code).eq('kind','id_card_photo').order('uploaded_at',{ascending:false})]));
     if(cr.error||ph.error)throw cr.error||ph.error;
     const warn=new Map(SAFE.rules.map(r=>[`${r.area_id}|${r.cert_type_id}`,r.warn_days_before]));
-    const photos=await Promise.all((ph.data||[]).map(async a=>{const s=await sb.storage.from('safety-docs').createSignedUrl(a.storage_path,3600);return Object.assign({},a,{url:(s.data||{}).signedUrl||null})}));
+    const photos=ph.data||[];
     if(!$('#sfDlg').open)return;
+    sfPhFree();const tok=++SFPH.tok;SFPH.list=photos;
     const certs=cr.data||[];
     $('#sfDlgBody').innerHTML=`<h4 class="sf-h">ใบรับรองทั้งหมด (${certs.length})</h4>
       ${certs.map(c=>{const k=certStatus(c.expiry_date,warn.get(`${c.area_id}|${c.cert_type_id}`)??30);
@@ -166,9 +285,48 @@ async function openPerson(code){
           <small>ออก ${esc(sfDate(c.issued_date))} · หมดอายุ ${esc(sfDate(c.expiry_date))}${c.cert_number?` · เลขที่ ${esc(c.cert_number)}`:''}</small>${c.card_issued?'<small class="ok">✓ ออกบัตรแล้ว</small>':''}</div>
           <div>${sfDot(k)} ${sfPill(k,KIND_LABEL[k])}</div></div>`}).join('')||'<p class="hint">ยังไม่มีใบรับรอง</p>'}
       <h4 class="sf-h">รูปหน้าบัตรที่แนบไว้ (${photos.length})</h4>
-      ${photos.length?`<div class="sf-photos">${photos.map(p=>p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener"><img src="${esc(p.url)}" alt="รูปหน้าบัตร"><small>${esc(sfDate(p.uploaded_at))}</small></a>`:`<span class="sf-nophoto">โหลดไม่ได้</span>`).join('')}</div>`:'<p class="hint">ยังไม่มีรูปแนบ</p>'}`;
+      ${photos.length?`<div class="sf-photos">${photos.map((p,i)=>`<figure class="sfr-ph is-load" data-sf-ph="${i}"><div class="sfr-phb"><span class="sfr-phmsg">กำลังโหลดรูป…</span></div><figcaption>${esc(sfDate(p.uploaded_at))}</figcaption></figure>`).join('')}</div>`:'<p class="hint">ยังไม่มีรูปแนบ</p>'}`;
+    photos.forEach((p,i)=>sfPhLoad(p,i,tok));
   }catch(err){$('#sfDlgBody').innerHTML=sfError((err&&err.message)||String(err))}
 }
+/* ID-card photos: the bytes come through sb.storage.download (the same signed-in read as the ดาวน์โหลด button — a signed
+   link drew broken pictures), the type is read from the first bytes, then shown from a blob: URL freed when the dialog changes.
+   Pictures (JPEG / PNG / GIF / WebP, or a data:image text) show as a thumbnail that opens large; PDF opens in a new tab;
+   anything else (HEIC from iPhones, SVG, unknown) = a tile with ดาวน์โหลด (SVG is never opened: it could run script). */
+const SFPH={urls:[],tok:0,list:[],items:[]};
+function sfPhFree(){SFPH.urls.forEach(u=>URL.revokeObjectURL(u));SFPH.urls=[];SFPH.items=[]}
+async function sfPhBlob(path){
+  const {data,error}=await sfTimeout(sb.storage.from('safety-docs').download(path));if(error)throw error;
+  const h=new Uint8Array(await data.slice(0,16).arrayBuffer());const s=String.fromCharCode(...h);
+  if(s.startsWith('data:image/')&&!s.startsWith('data:image/svg')){const t=(await data.text()).trim();return {kind:'img',url:t,blob:data}}
+  const type=h[0]===0xFF&&h[1]===0xD8?'image/jpeg':s.startsWith('\x89PNG')?'image/png':s.startsWith('GIF8')?'image/gif':s.startsWith('RIFF')&&s.slice(8,12)==='WEBP'?'image/webp'
+    :s.startsWith('%PDF')?'application/pdf':s.slice(4,8)==='ftyp'&&/^(hei|hev|mif|msf|avi)/.test(s.slice(8,11))?(s.slice(8,11)==='avi'?'image/avif':'image/heic'):'';
+  if(!type||type==='image/heic')return {kind:type?'heic':'other',blob:data};
+  const url=URL.createObjectURL(new Blob([data],{type}));SFPH.urls.push(url);
+  return {kind:type==='application/pdf'?'pdf':'img',url,blob:data,type};
+}
+async function sfPhLoad(p,i,tok){
+  let r;try{r=await sfPhBlob(p.storage_path)}catch(err){r={kind:'err',msg:String((err&&err.message)||err)}}
+  if(tok!==SFPH.tok)return;SFPH.items[i]=r;
+  const f=document.querySelector(`#sfDlgBody [data-sf-ph="${i}"]`);if(!f)return;f.classList.remove('is-load');
+  const box=f.querySelector('.sfr-phb');
+  if(r.kind==='img'){box.innerHTML=`<button type="button" class="sfr-phi" data-sf-phopen="${i}" title="ดูรูปใหญ่"><img src="${esc(r.url)}" alt="รูปหน้าบัตร ${esc(sfDate(p.uploaded_at))}"></button>`;
+    const im=box.querySelector('img');im.onerror=()=>{f.classList.add('is-bad');box.innerHTML=`<span class="sfr-phmsg">เปิดรูปนี้ไม่ได้</span><button type="button" class="btn sm" data-sf-phdl="${i}">ดาวน์โหลด</button>`}}
+  else if(r.kind==='pdf')box.innerHTML=`<a class="sfr-phi pdf" href="${esc(r.url)}" target="_blank" rel="noopener"><b>PDF</b><span class="sfr-phmsg">กดเพื่อเปิด</span></a>`;
+  else if(r.kind==='err'){f.classList.add('is-bad');box.innerHTML=`<span class="sfr-phmsg">${/not.?found|denied|403|400|404/i.test(r.msg)?'ไม่มีสิทธิ์ หรือไม่พบไฟล์':'โหลดไม่สำเร็จ'}</span>`}
+  else box.innerHTML=`<span class="sfr-phmsg">${r.kind==='heic'?'รูป HEIC (iPhone) · เบราว์เซอร์แสดงไม่ได้':'ไฟล์ชนิดนี้แสดงตัวอย่างไม่ได้'}</span><button type="button" class="btn sm" data-sf-phdl="${i}">ดาวน์โหลด</button>`;
+}
+function sfPhName(i){const p=SFPH.list[i]||{};const r=SFPH.items[i]||{};const base=String(p.note||p.storage_path||'รูปหน้าบัตร').split('/').pop();
+  const ext=r.type==='image/png'?'.png':r.type==='image/jpeg'?'.jpg':r.type==='application/pdf'?'.pdf':r.kind==='heic'?'.heic':'';return /\.[a-z0-9]{2,5}$/i.test(base)?base:base+ext}
+async function sfPhDownload(i){const r=SFPH.items[i];if(!r||!r.blob)return;await (downloads||browserDownloads).save({filename:sfPhName(i),data:r.blob})}
+function sfPhOpen(i){const r=SFPH.items[i];if(!r||r.kind!=='img')return;
+  let d=$('#sfPhDlg');if(!d){d=document.createElement('dialog');d.id='sfPhDlg';d.className='sfr-phdlg';d.setAttribute('aria-label','รูปหน้าบัตร');document.body.appendChild(d);
+    d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-sfph-close]'))d.close();const b=e.target.closest('[data-sfph-dl]');if(b)sfPhDownload(+b.dataset.sfphDl)})}
+  const p=SFPH.list[i]||{};
+  d.innerHTML=`<figure><img src="${esc(r.url)}" alt="รูปหน้าบัตร ${esc(sfDate(p.uploaded_at))}"><figcaption><span>อัปโหลด ${esc(sfDate(p.uploaded_at))}</span><span class="grow"></span><button type="button" class="btn sm" data-sfph-dl="${i}">ดาวน์โหลด</button><button type="button" class="btn sm primary" data-sfph-close>ปิด</button></figcaption></figure>`;
+  if(!d.open)d.showModal();
+}
+$('#sfDlg')&&$('#sfDlg').addEventListener('close',()=>{SFPH.tok++;const p=$('#sfPhDlg');if(p&&p.open)p.close();sfPhFree()});
 
 /* ---------- คำขอของฉัน: every request this department sent ---------- */
 async function loadReqs(){
@@ -179,29 +337,36 @@ async function loadReqs(){
   return reqs.map(r=>Object.assign({},r,{areaName:(r.areas||{}).name||r.requested_area_name||null,certName:(r.cert_types||{}).name||null,peopleCount:n.get(r.id)||0}))
     .sort((a,b)=>String(b.requested_at).localeCompare(String(a.requested_at)));
 }
+const RQ_C={ok:'var(--good)',warn:'var(--warn)',info:'var(--accent)',none:'var(--muted)',bad:'var(--crit)'};
+/* the 5-step road of a request (same look as the road on ใบรับคำร้อง cards) */
+function rqRoad(s,cls){
+  if(s==='cancelled'||s==='draft')return `<p class="sfr-rqoff">${s==='draft'?'Draft · เคยขอพื้นที่นี้มาแล้ว เจ้าหน้าที่ความปลอดภัยจะตัดสินว่าจะรับคำขอนี้หรือไม่':'ยกเลิกคำขอแล้ว'}</p>`;
+  const i=RQ_STEPS.indexOf(s);
+  return `<ol class="jb-path sfr-road ${cls||''}" aria-label="ขั้นตอน ${esc((RQ_STATUS[s]||[])[1]||s)}">${RQ_STEPS.map((x,j)=>`<li class="${j<i||s==='completed'?'done':j===i?'now':'todo'}" title="${esc(RQ_STATUS[x][1])}"><i aria-hidden="true"></i><span>${esc(RQ_STATUS[x][1])}</span></li>`).join('')}</ol>`;
+}
+const rqOpen=x=>!['completed','cancelled','draft'].includes(x.status);
 function drawReqs(){
-  const b=$('#sfBody');sfLoad('reqs',loadReqs);sfLoad('emps',loadEmps);
-  if(SF.err.reqs&&!SF.reqs){b.innerHTML=sfError(SF.err.reqs);return}
-  if(!SF.reqs){b.innerHTML=loading();return}
-  const all=SF.reqs;const f=S.sf.rqf||'';
+  sfLoad('reqs',loadReqs);sfLoad('emps',loadEmps);
+  if(SF.err.reqs&&!SF.reqs){sfPut('',sfError(SF.err.reqs));return}
+  if(!SF.reqs){sfPut('',loading());return}
+  const all=SF.reqs;const f=S.sf.rqf||'';const q=norm(S.sf.rq);
   const cnt=s=>all.filter(x=>x.status===s).length;
-  const list=all.filter(x=>!f||(f==='open'?!['completed','cancelled'].includes(x.status):x.status===f));
-  const stepCell=s=>{const i=RQ_STEPS.indexOf(s);return i<0?'':`<span class="sf-track" aria-hidden="true">${RQ_STEPS.map((_,j)=>`<i class="${j<i?'done':j===i?'on':''}"></i>`).join('')}</span>`};
-  b.innerHTML=`<div class="sf-stages" role="group" aria-label="กรองตามขั้นตอน">
-      <button type="button" class="sf-stage${!f?' on':''}" data-sf-rqf=""><span>ทั้งหมด</span><b>${all.length}</b></button>
-      <button type="button" class="sf-stage${f==='open'?' on':''}" data-sf-rqf="open"><span>กำลังดำเนินการ</span><b>${all.filter(x=>!['completed','cancelled'].includes(x.status)).length}</b></button>
-      ${RQ_STEPS.map((s,i)=>`<button type="button" class="sf-stage k-${RQ_STATUS[s][0]}${f===s?' on':''}" data-sf-rqf="${s}"><span><em>${i+1}</em>${esc(RQ_STATUS[s][1])}</span><b>${cnt(s)}</b></button>`).join('')}
-      ${cnt('draft')||cnt('cancelled')?`<button type="button" class="sf-stage k-none${f==='draft'?' on':''}" data-sf-rqf="draft"><span>Draft</span><b>${cnt('draft')}</b></button><button type="button" class="sf-stage k-none${f==='cancelled'?' on':''}" data-sf-rqf="cancelled"><span>ยกเลิก</span><b>${cnt('cancelled')}</b></button>`:''}
-    </div>
-    <section class="panel sf-list">
-      <div class="sf-list-h"><span class="hint">คำขออบรมที่ ${esc(DEPT())} เคยส่ง · สถานะเปลี่ยนโดยเจ้าหน้าที่ความปลอดภัยในแอป Safety · กดแถวเพื่อดูรายละเอียด</span></div>
-      <div class="scroll-x plain"><table class="list sf-table"><thead><tr><th>รหัสคำขอ</th><th>พื้นที่ / ใบรับรอง</th><th>ผู้จอง</th><th>คน</th><th>สถานะ</th></tr></thead><tbody>
-      ${list.map(x=>`<tr class="sf-row" data-sf-req="${esc(x.id)}" tabindex="0"><td><span class="mono sf-code">${esc(reqCode(x.request_no,x.requested_at,x.id))}</span><span class="sub">ส่ง ${esc(sfDate(x.requested_at))}</span></td>
-        <td><b>${esc(x.areaName||'—')}</b><span class="sub">${esc(x.certName||'—')} · ${esc(RQ_TYPE[x.request_type]||'')}</span></td>
-        <td class="hint">${esc(String(x.requested_by||'—').split('@')[0])}</td><td class="num"><b>${x.peopleCount}</b></td>
-        <td><div class="sf-stcell">${rqPill(x.status)}${stepCell(x.status)}</div></td></tr>`).join('')
-        ||`<tr><td colspan="5" class="hint" style="padding:22px 14px">${all.length?'ไม่มีคำขอในขั้นตอนนี้':'ยังไม่เคยส่งคำขออบรม'}</td></tr>`}
-      </tbody></table></div></section>`;
+  const st=[['','ทั้งหมด',all.length],['open','กำลังดำเนินการ',all.filter(rqOpen).length]].concat(RQ_STEPS.map((s,i)=>[s,`${i+1} · ${RQ_STATUS[s][1]}`,cnt(s)]));
+  if(cnt('draft'))st.push(['draft','Draft',cnt('draft')]);if(cnt('cancelled'))st.push(['cancelled','ยกเลิก',cnt('cancelled')]);
+  const list=all.filter(x=>(!f||(f==='open'?rqOpen(x):x.status===f))&&(!q||norm([reqCode(x.request_no,x.requested_at,x.id),x.areaName,x.certName,x.course_name,x.requested_by,RQ_TYPE[x.request_type]].join(' ')).includes(q)));
+  const head=`<div class="jbl-stats sfr-stats" role="group" aria-label="กรองตามขั้นตอน">${st.map(x=>sfSt('data-sf-rqf',f,x)).join('')}</div>
+    <div class="jbl-tools">${sfQ('sf-rq','ค้นหารหัสคำขอ · พื้นที่ · ใบรับรอง · ผู้จอง',S.sf.rq)}</div>`;
+  sfPut(head,`<p class="jbl-meta"><b>${list.length} คำขอ</b><span>คำขออบรมที่ ${esc(DEPT())} ส่ง · สถานะเปลี่ยนโดยเจ้าหน้าที่ความปลอดภัยในแอป Safety · กดการ์ดเพื่อดูรายละเอียด แก้รายชื่อ หรือยกเลิก</span></p>
+    <div class="jbl-grid sfr-rqg" id="sfRqList">${list.map(rqCard).join('')||`<div class="jbl-empty"><b>${all.length?'ไม่มีคำขอที่ตรงกับตัวกรอง':'ยังไม่เคยส่งคำขออบรม'}</b><span>${all.length?'ลองเลือกขั้นตอนอื่น หรือล้างคำค้น':'กด "+ ขออบรม" มุมขวาบนเพื่อส่งคำขอแรก'}</span></div>`}</div>`);
+}
+function rqCard(x){
+  const k=(RQ_STATUS[x.status]||['none'])[0];const sess=RQ_SESSION[x.session];
+  return `<article class="jbl-card sfr-rq st-${esc(x.status)}" data-sf-req="${esc(x.id)}" tabindex="0" role="button" style="--c:${RQ_C[k]||RQ_C.none}" aria-label="${esc(`${reqCode(x.request_no,x.requested_at,x.id)} ${x.areaName||''} ${(RQ_STATUS[x.status]||[])[1]||''}`)}">
+    <header><b class="jbl-pn mono">${esc(reqCode(x.request_no,x.requested_at,x.id))}</b>${rqPill(x.status)}</header>
+    <div class="jbl-cust"><b>${esc(x.areaName||'—')}</b><span>${esc(x.certName||'ยังไม่ระบุใบรับรอง')}${x.course_name?' · '+esc(x.course_name):''}</span></div>
+    <dl class="jbl-info"><div><dt>ส่งคำขอ</dt><dd>${esc(sfDate(x.requested_at))}</dd></div><div><dt>วันอบรม</dt><dd>${x.training_date?`${esc(sfDate(x.training_date))}${sess?`<small>${esc(sess)}</small>`:''}`:'<span class="hint">ยังไม่นัด</span>'}</dd></div><div><dt>ผู้เข้าอบรม</dt><dd>${x.peopleCount} คน</dd></div></dl>
+    ${rqRoad(x.status)}
+    <footer class="sfr-rqby"><span>ผู้จอง ${esc(String(x.requested_by||'—').split('@')[0])}${x.work_date?` · วันปฏิบัติงาน ${esc(sfDate(x.work_date))}`:''}</span><span class="sfr-tp">${esc(RQ_TYPE[x.request_type]||'')}</span></footer></article>`;
 }
 const RQ={id:null,people:null,events:[],editing:false,sel:new Set(),q:''};
 const rqOf=id=>(SF.reqs||[]).find(x=>x.id===id)||null;
@@ -223,14 +388,18 @@ function drawRequest(){
   const r=rqOf(RQ.id);if(!r)return;
   const open=r.status==='requested'||r.status==='draft';const step=RQ_STEPS.indexOf(r.status);
   const f=(k,v)=>v?`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`:'';
+  /* links open in a new tab (http / https only), phone numbers dial (telLinks) */
+  const fl=(k,v)=>{v=String(v||'').trim();if(!v)return '';const u=/^https?:\/\/\S+$/i.test(v)?v:/^(www\.|teams\.|meet\.|zoom\.|[\w-]+\.zoom\.us)\S*$/i.test(v)?'https://'+v:'';
+    return u?`<div><dt>${k}</dt><dd class="sfr-link"><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a><button type="button" class="btn sm" data-sf-copy="${esc(v)}">คัดลอก</button></dd></div>`:f(k,v)};
+  const ft=(k,v)=>v?`<div><dt>${k}</dt><dd>${telLinks(v)}</dd></div>`:'';
   const ppl=RQ.people;const passed=ppl?ppl.filter(x=>x.result==='passed').length:0;const showRes=r.status==='completed'||r.status==='awaiting_card';
-  let body=`<div class="sf-status">${rqPill(r.status)}${r.status!=='cancelled'&&r.status!=='draft'?`<ol class="sf-steps">${RQ_STEPS.map((s,i)=>`<li class="${i<step?'done':i===step?'on':''}">${esc(RQ_STATUS[s][1])}</li>`).join('')}</ol>`:''}</div>
+  let body=`<div class="sf-status sfr-rqst"><div>${rqPill(r.status)} <span class="sfr-tp">${esc(RQ_TYPE[r.request_type]||'')}</span>${step>=0?` <small class="hint">ขั้นที่ ${step+1} จาก ${RQ_STEPS.length}</small>`:''}</div>${rqRoad(r.status)}</div>
     <h4 class="sf-h">รายละเอียดการนัดอบรม</h4>
     <dl class="sf-dl">${f('วันที่ส่งคำขอ',sfDate(r.requested_at))}${f('ผู้จอง',r.requested_by)}${f('ประเภทคำขอ',RQ_TYPE[r.request_type])}${f('ใบรับรอง',r.certName)}
       ${f('หลักสูตร',r.course_name)}${f('วันที่อบรม',r.training_date&&sfDate(r.training_date))}${f('รอบ',RQ_SESSION[r.session])}${f('เวลาอบรม',r.training_time)}${f('เวลารถออก',r.bus_time)}
-      ${f('สถานที่',r.place)}${f('ลิงก์ประชุม',r.meeting_link)}${f('ผู้ประสานงาน',r.coordinator_name?r.coordinator_name+(r.coordinator_phone?' · '+r.coordinator_phone:''):'')}
+      ${f('สถานที่',r.place)}${fl('ลิงก์ประชุม',r.meeting_link)}${ft('ผู้ประสานงาน',r.coordinator_name?r.coordinator_name+(r.coordinator_phone?' · '+r.coordinator_phone:''):'')}
       ${f('วันตรวจสุขภาพ',r.health_check_date&&sfDate(r.health_check_date))}${f('วันปฏิบัติงาน',r.work_date&&sfDate(r.work_date))}
-      ${f('ผู้ติดต่อเจ้าของงาน',[r.client_contact_name,r.client_contact_phone,r.client_contact_email].filter(Boolean).join(' · '))}${f('ข้อความถึงผู้วางแผน',r.message_to_planer)}${f('หมายเหตุ',r.note)}</dl>
+      ${ft('ผู้ติดต่อเจ้าของงาน',[r.client_contact_name,r.client_contact_phone,r.client_contact_email].filter(Boolean).join(' · '))}${f('ข้อความถึงผู้วางแผน',r.message_to_planer)}${f('หมายเหตุ',r.note)}</dl>
     ${r.prep_note?`<p class="sf-note">เอกสารที่ต้องเตรียม: ${esc(r.prep_note)}</p>`:''}
     ${!r.course_name&&!r.training_date&&!r.place&&!r.prep_note?'<p class="hint">เจ้าหน้าที่ความปลอดภัยยังไม่ได้กรอกรายละเอียดนัดอบรม</p>':''}
     <h4 class="sf-h">รายชื่อ (${ppl?ppl.length:'…'} คน)${open&&!RQ.editing&&ppl?' <button type="button" class="lnk" data-sf="rq-edit">แก้ไขรายชื่อ</button>':''}</h4>`;
@@ -295,22 +464,28 @@ function canDownload(a,d){
   if(a.kind==='id_card_photo')return d.photoOk;
   const t=d.types.get(a.doc_type_id);return !!(t&&t.planner_download);
 }
+/* files grouped by person: one card each, newest first; counters filter by what can be downloaded / ID-card photos / expiry */
+const SF_DK={ok:(a,d)=>canDownload(a,d),photo:a=>a.kind==='id_card_photo',exp:a=>!!a.expiry_date&&sfLeft(a.expiry_date)<=30};
 function drawDocs(){
-  const b=$('#sfBody');sfLoad('docs',loadDocs);
-  if(SF.err.docs&&!SF.docs){b.innerHTML=sfError(SF.err.docs);return}
-  if(!SF.docs){b.innerHTML=loading();return}
-  const d=SF.docs;const q=norm(S.sf.dq);const ty=S.sf.dtype;
+  sfLoad('docs',loadDocs);
+  if(SF.err.docs&&!SF.docs){sfPut('',sfError(SF.err.docs));return}
+  if(!SF.docs){sfPut('',loading());return}
+  const d=SF.docs;const q=norm(S.sf.dq);const ty=S.sf.dtype;const dk=S.sf.dk||'';
   const typeOf=a=>a.kind==='id_card_photo'?'รูปหน้าบัตร / ใบรับรอง':(d.types.get(a.doc_type_id)||{}).name||(a.kind==='document'?'เอกสาร':'อื่นๆ');
-  const list=d.atts.filter(a=>(!ty||(ty==='photo'?a.kind==='id_card_photo':a.doc_type_id===ty))&&(!q||norm([empName(a.emp_code),a.emp_code,a.note,typeOf(a)].join(' ')).includes(q)));
-  b.innerHTML=`<div class="toolbar"><select id="sf-dtype" aria-label="ชนิดเอกสาร"><option value="">ทุกชนิดเอกสาร</option><option value="photo"${ty==='photo'?' selected':''}>รูปหน้าบัตร / ใบรับรอง</option>${d.typeList.map(t=>`<option value="${esc(t.id)}"${ty===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select>
-      <input type="search" id="sf-dq" placeholder="ค้นหาชื่อพนักงาน / ชื่อไฟล์" value="${esc(S.sf.dq)}" autocomplete="off" aria-label="ค้นหาเอกสาร"></div>
-    <p class="hint">เจ้าหน้าที่ความปลอดภัยเป็นผู้กำหนดว่าเอกสารชนิดไหนดาวน์โหลดได้ · ไฟล์ที่คุณอัปโหลดเองดาวน์โหลดได้เสมอ</p>
-    <div class="scroll-x"><table class="list sf-table"><thead><tr><th>พนักงาน</th><th>ชนิด</th><th>ไฟล์</th><th>หมดอายุ</th><th>อัปโหลดเมื่อ</th><th></th></tr></thead><tbody>
-    ${list.slice(0,500).map(a=>{const ok=canDownload(a,d);return `<tr><td><b>${esc(empName(a.emp_code))}</b><span class="sub">${esc(a.emp_code||'')}</span></td><td>${esc(typeOf(a))}</td>
-      <td class="hint">${esc(a.note||String(a.storage_path).split('/').pop())}</td><td class="hint">${a.expiry_date?esc(sfDate(a.expiry_date)):'—'}</td><td class="hint">${esc(sfDate(a.uploaded_at))}</td>
-      <td>${ok?`<button type="button" class="btn sm" data-sf-dl="${esc(a.id)}">ดาวน์โหลด</button>`:'<span class="hint" title="เจ้าหน้าที่ความปลอดภัยไม่ได้เปิดให้ดาวน์โหลดเอกสารชนิดนี้">ไม่เปิดให้ดาวน์โหลด</span>'}</td></tr>`}).join('')
-      ||'<tr><td colspan="6" class="hint" style="padding:20px 12px">ไม่พบเอกสาร</td></tr>'}
-    </tbody></table><div class="count-note">${list.length.toLocaleString('th-TH')} ไฟล์${list.length>500?' (แสดง 500 รายการล่าสุด)':''}</div></div>`;
+  const base=d.atts.filter(a=>(!ty||(ty==='photo'?a.kind==='id_card_photo':a.doc_type_id===ty))&&(!q||norm([empName(a.emp_code),a.emp_code,a.note,typeOf(a)].join(' ')).includes(q)));
+  const list=base.filter(a=>!dk||SF_DK[dk](a,d));
+  const n=k=>base.filter(a=>SF_DK[k](a,d)).length;const ne=n('exp');
+  const head=`<div class="jbl-stats sfr-stats" role="group" aria-label="กรองเอกสาร">${[['','ไฟล์ทั้งหมด',base.length],['ok','ดาวน์โหลดได้',n('ok')],['photo','รูปหน้าบัตร',n('photo')],['exp','หมด / ใกล้หมดใน 30 วัน',ne,'',ne?'warnt':'']].map(x=>sfSt('data-sf-dk',dk,x)).join('')}</div>
+    <div class="jbl-tools">${sfQ('sf-dq','ค้นหาชื่อพนักงาน / ชื่อไฟล์',S.sf.dq)}
+      <select id="sf-dtype" class="sfr-sel" aria-label="ชนิดเอกสาร"><option value="">ทุกชนิดเอกสาร</option><option value="photo"${ty==='photo'?' selected':''}>รูปหน้าบัตร / ใบรับรอง</option>${d.typeList.map(t=>`<option value="${esc(t.id)}"${ty===t.id?' selected':''}>${esc(t.name)}</option>`).join('')}</select></div>`;
+  const by=new Map();list.slice(0,500).forEach(a=>{const k=a.emp_code||'';if(!by.has(k))by.set(k,[]);by.get(k).push(a)});
+  const cards=[...by.entries()].sort((a,b)=>empName(a[0]).localeCompare(empName(b[0]),'th')).map(([code,fs])=>`<article class="sfr-dc">
+      <header><span class="avatar sm" aria-hidden="true">${esc(initialOf(empName(code)))}</span><div><b>${esc(code?empName(code):'เอกสารของคำขอ')}</b><small>${esc(code||'ไม่ผูกกับพนักงาน')} · ${fs.length} ไฟล์</small></div>${code?`<button type="button" class="lnk" data-sf-emp="${esc(code)}">ใบรับรอง</button>`:''}</header>
+      <ul>${fs.map(a=>{const ok=canDownload(a,d);const l=a.expiry_date?sfLeft(a.expiry_date):null;const k=l==null?'':l<0?'bad':l<=30?'warn':'ok';
+        return `<li><span class="sfr-fi${a.kind==='id_card_photo'?' ph':''}" aria-hidden="true"></span><div><b>${esc(a.note||String(a.storage_path).split('/').pop())}</b><small>${esc(typeOf(a))} · อัปโหลด ${esc(sfDate(a.uploaded_at))}${a.expiry_date?` · <span class="k-${k}">หมดอายุ ${esc(sfDate(a.expiry_date))}</span>`:''}</small></div>
+          ${ok?`<button type="button" class="btn sm" data-sf-dl="${esc(a.id)}">ดาวน์โหลด</button>`:'<span class="sfr-lock" title="เจ้าหน้าที่ความปลอดภัยไม่ได้เปิดให้ดาวน์โหลดเอกสารชนิดนี้">🔒 ไม่เปิดให้ดาวน์โหลด</span>'}</li>`}).join('')}</ul></article>`).join('');
+  sfPut(head,`<p class="jbl-meta"><b>${list.length.toLocaleString('th-TH')} ไฟล์</b><span>${by.size} คน${list.length>500?' · แสดง 500 ไฟล์ล่าสุด':''} · เจ้าหน้าที่ความปลอดภัยเป็นผู้กำหนดว่าเอกสารชนิดไหนดาวน์โหลดได้ · ไฟล์ที่คุณอัปโหลดเองดาวน์โหลดได้เสมอ</span></p>
+    <div class="sfr-dg">${cards||'<div class="jbl-empty"><b>ไม่พบเอกสาร</b><span>ลองเปลี่ยนตัวกรองหรือคำค้น</span></div>'}</div>`);
 }
 async function downloadAtt(id,btn){
   const a=((SF.docs||{}).atts||[]).find(x=>x.id===id);if(!a)return;
@@ -323,21 +498,32 @@ async function downloadAtt(id,btn){
 
 /* ---------- events ---------- */
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.name==='sf-tab'){S.sf.tab=t.value;render();return}
-  if(t.id==='sf-areaSel'){S.sf.area=t.value;fillSafety();return}
   if(t.id==='sf-dtype'){S.sf.dtype=t.value;fillSafety();return}
   if(t.dataset&&t.dataset.rqEmp){t.checked?RQ.sel.add(t.dataset.rqEmp):RQ.sel.delete(t.dataset.rqEmp)}
 });
+/* a search box: redraw after a short pause and keep the caret */
+function sfQRedraw(t,fn){const id=t.id;clearTimeout(t._tm);t._tm=setTimeout(()=>{const pos=t.selectionStart;fn();const i=$('#'+id);if(i&&i!==document.activeElement){i.focus();i.setSelectionRange(pos,pos)}},200)}
 document.addEventListener('input',e=>{const t=e.target;
-  if(t.id==='sf-q'){S.sf.q=t.value;drawDashTable()}
-  if(t.id==='sf-dq'){S.sf.dq=t.value;clearTimeout(t._tm);t._tm=setTimeout(()=>{fillSafety();const i=$('#sf-dq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)}
+  if(t.id==='sf-q'){S.sf.q=t.value;drawDashTable();return}
+  if(t.id==='sf-aq'){const q=norm(t.value);document.querySelectorAll('#sfAl .sfr-ai').forEach(b=>{b.hidden=!!q&&!b.dataset.q.includes(q)});return}
+  if(t.id==='sf-dq'){S.sf.dq=t.value;sfQRedraw(t,fillSafety);return}
+  if(t.id==='sf-rq'){S.sf.rq=t.value;sfQRedraw(t,fillSafety);return}
   if(t.id==='rq-q'){RQ.q=t.value;const sel=t.selectionStart;drawRequest();const i=$('#rq-q');if(i){i.focus();i.setSelectionRange(sel,sel)}}
 });
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-sf-close]')||e.target===$('#sfDlg')){$('#sfDlg').close();return}
-  const ar=e.target.closest('[data-sf-area]');if(ar){S.sf.area=ar.dataset.sfArea;fillSafety();return}
+  const cp=e.target.closest('[data-sf-copy]');if(cp){copyText(cp.dataset.sfCopy,'คัดลอกลิงก์แล้ว');return}
+  const po=e.target.closest('[data-sf-phopen]');if(po){sfPhOpen(+po.dataset.sfPhopen);return}
+  const pd=e.target.closest('[data-sf-phdl]');if(pd){sfPhDownload(+pd.dataset.sfPhdl);return}
+  const tb=e.target.closest('[data-sf-tab]');if(tb){if(S.sf.tab!==tb.dataset.sfTab){S.sf.tab=tb.dataset.sfTab;S.sf.ap=false;render()}return}
+  const ask=e.target.closest('[data-sf-ask]');if(ask){openRequestForm({area:ask.dataset.sfAsk,cert:ask.dataset.sfCert,type:ask.dataset.sfType,people:ask.dataset.sfEmps?ask.dataset.sfEmps.split(','):[]});return}
+  const ap=e.target.closest('[data-sf-ap]');if(ap){sfApSet(!S.sf.ap);return}
+  const ar=e.target.closest('[data-sf-area]');if(ar){S.sf.area=ar.dataset.sfArea;S.sf.ap=false;S.sf.filter='all';fillSafety();const a=$('#sfArea');if(a&&ar.closest('.sfr-app'))a.scrollIntoView({block:'start'});return}
+  const jp=e.target.closest('[data-sf-jump]');if(jp){const k=jp.dataset.sfJump;if(k==='link'){S.sf.tab='link';S.sfl.filter='todo';render();return}const el=$('#'+k);if(el){el.scrollIntoView({behavior:'smooth',block:'start'});el.classList.remove('sfr-flash');void el.offsetWidth;el.classList.add('sfr-flash')}return}
+  const mo=e.target.closest('[data-sf-more]');if(mo){if(mo.dataset.sfMore==='renew')S.sf.allRenew=!S.sf.allRenew;else S.sf.allPlans=!S.sf.allPlans;fillSafety();return}
   const fl=e.target.closest('[data-sf-filter]');if(fl){S.sf.filter=fl.dataset.sfFilter;drawDashTable();return}
   const rf=e.target.closest('[data-sf-rqf]');if(rf){S.sf.rqf=rf.dataset.sfRqf;fillSafety();return}
+  const dk=e.target.closest('[data-sf-dk]');if(dk){S.sf.dk=dk.dataset.sfDk;fillSafety();return}
   const emp=e.target.closest('[data-sf-emp]');if(emp){openPerson(emp.dataset.sfEmp);return}
   const rq=e.target.closest('[data-sf-req]');if(rq){openRequest(rq.dataset.sfReq);return}
   const dl=e.target.closest('[data-sf-dl]');if(dl){downloadAtt(dl.dataset.sfDl,dl);return}
@@ -350,5 +536,6 @@ document.addEventListener('click',e=>{
     case 'rq-delete':rqDelete();break;
   }
 });
-document.addEventListener('keydown',e=>{if(e.key!=='Enter'||!e.target.classList||!e.target.classList.contains('sf-row'))return;
-  const t=e.target;if(t.dataset.sfEmp)openPerson(t.dataset.sfEmp);else if(t.dataset.sfReq)openRequest(t.dataset.sfReq)});
+/* cards with role=button: Enter / Space opens them */
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const t=e.target;if(!t.matches||!t.matches('.sfr-pc,.sfr-rq,.sf-row'))return;
+  e.preventDefault();if(t.dataset.sfEmp)openPerson(t.dataset.sfEmp);else if(t.dataset.sfReq)openRequest(t.dataset.sfReq)});

@@ -16,10 +16,10 @@ function sfTimeout(p,ms){let t;return Promise.race([p,new Promise((_,rej)=>{t=se
 let sfRedrawLater=false;
 function sfRedraw(){
   if(S.view!=='safety'||typeof fillSafety!=='function'||!$('#sfBody'))return;
-  const a=document.activeElement;if(a&&a!==document.body&&$('#sfBody').contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){sfRedrawLater=true;return}
+  const a=document.activeElement;if(a&&a!==document.body&&($('#sfBody').closest('.sfr')||$('#sfBody')).contains(a)&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)){sfRedrawLater=true;return}
   sfRedrawLater=false;fillSafety();
 }
-document.addEventListener('focusout',e=>{if(sfRedrawLater&&e.target.closest&&e.target.closest('#sfBody'))setTimeout(()=>{if(sfRedrawLater)sfRedraw()},150)});
+document.addEventListener('focusout',e=>{if(sfRedrawLater&&e.target.closest&&e.target.closest('.sfr,#sfBody'))setTimeout(()=>{if(sfRedrawLater)sfRedraw()},150)});
 
 async function safePages(mk,order){
   const out=[];

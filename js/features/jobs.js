@@ -228,13 +228,15 @@ const jbPathHtml=(j,ps,cls)=>`<ol class="jb-path ${cls||''}" aria-label="เส�
 const jbKinds=j=>{const l=(j.items||[]).filter(it=>String(it.tag||'').trim());return {fm:l.filter(it=>jbItemKind(it,j)==='fm').length,ins:l.filter(it=>jbItemKind(it,j)==='ins').length,jn:l.filter(it=>it.jobNo).length,n:l.length}};
 function jbCard(j){
   const ps=jbPlans(j);const lead=jbLead(j);const k=jbKinds(j);const s=JB_STATE[j.state]||JB_STATE.pending;
-  return `<article class="jbl-card st-${esc(j.state||'pending')}${jbUrgent(j)?' urg':''}" data-job-open="${esc(j.id)}" tabindex="0" role="button" aria-label="${esc(`${jbNo(j)} ${j.customer||''} ${s.th}`)}" style="--c:${s.c}">
+  const acc=j.state==='pending'&&jbCanAccept();/* รับงาน straight from the card (v4.85.0) */
+  return `<article class="jbl-card st-${esc(j.state||'pending')}${jbUrgent(j)?' urg':''}${acc?' can-acc':''}" data-job-open="${esc(j.id)}" tabindex="0" role="button" aria-label="${esc(`${jbNo(j)} ${j.customer||''} ${s.th}`)}" style="--c:${s.c}">
     <header><b class="jbl-pn mono${j.planNo?'':' none'}">${esc(jbNo(j))}</b>${jbStatePill(j)}${jbNeedsReview(j)?'<span class="jb-rev">รอ review</span>':''}<span class="grow"></span>${flowChip(jobFlow(j,ps))}</header>
     <div class="jbl-cust"><b>${esc(j.customer||'—')}</b>${j.location?`<span>${esc(j.location)}</span>`:''}</div>
     <div class="jbl-chips">${jbSvcList(j.svcType).map(x=>`<span class="c svc">${esc(jbSvcShort[x])}</span>`).join('')}${k.fm?`<span class="c fm">Flow Meter ${k.fm}</span>`:''}${k.ins?`<span class="c ins">Instrument ${k.ins}</span>`:''}${!k.n?'<span class="c none">ยังไม่มีเครื่อง</span>':''}${k.n&&k.jn?`<span class="c jn">JOB No. ${k.jn}/${k.n}</span>`:''}${jbLabChip(j)}${j.state!=='cancelled'&&jbReqN(j)?`<span class="c jreq" title="Sale ขอเปิด JOB No. ก่อนกำหนด · รอ Planner อนุมัติ">ขอเปิด JOB ${jbReqN(j)}</span>`:''}${j.src==='mp'?'<span class="c mp">จาก Master Plan</span>':''}${jbUrgent(j)?'<span class="jb-urgent">ด่วน</span>':''}</div>
     <dl class="jbl-info"><div><dt>ลูกค้าต้องการ</dt><dd>${esc(jbWant(j))}${lead!=null?`<small class="${jbShort(j)?'bad':''}">${lead<0?'ส่งหลังวันงาน':`ล่วงหน้า ${lead} วันทำงาน`}</small>`:''}</dd></div><div><dt>Sale</dt><dd>${esc(j.sale||'—')}</dd></div><div><dt>รับคำร้อง</dt><dd>${esc(j.bookedAt?fmtShort(new Date(j.bookedAt)):'—')}</dd></div></dl>
     ${jbPathHtml(j,ps)}
-    ${j.detail?`<p class="jbl-det">${esc(j.detail)}</p>`:''}</article>`;
+    ${j.detail?`<p class="jbl-det">${esc(j.detail)}</p>`:''}
+    ${acc?`<footer class="jbl-acc"><span>รอ${isPlanner()?' Planner':'คุณ'}รับงาน · ${esc((acceptFlow(j)||[])[1]||'')}</span><button type="button" class="btn primary sm" data-jb-qacc="${esc(j.id)}" aria-label="${esc(`รับงาน ${jbNo(j)} ${j.customer||''}`)}">✓ รับงาน</button></footer>`:''}</article>`;
 }
 function fillJobs(){
   const box=$('#jbCards');if(!box)return;const list=jbFiltered();
@@ -315,7 +317,7 @@ function openJob(id){
     <nav class="jbf-nav" aria-label="หัวข้อในใบรับคำร้อง">${NAV.map(([id,l],i)=>`<button type="button" data-jbs-go="${id}"><span class="jbf-no">${i+1}</span><span class="jbf-nl">${l}</span><i id="jbn-${id}" aria-hidden="true"></i></button>`).join('')}</nav>
     <div class="jbf-main">
       ${j&&j.state==='cancelled'?`<div class="reason-box cancelled"><b>ยกเลิกเมื่อ ${esc(jbWhen(j.cancelledAt))}${j.cancelledBy?' โดย '+esc(String(j.cancelledBy).split('@')[0]):''}</b><span>${esc(j.cancelReason||'—')}</span></div>`:''}
-      ${j&&jbNeedsReview(j)?jbReviewHtml(j):''}${j&&j.state==='pending'&&jbCanAccept()?jbAcceptHtml(j):''}
+      ${j&&jbNeedsReview(j)?jbReviewHtml(j):''}
       ${sec('cust',1,'ลูกค้าและผู้ติดต่อ','ส่วนที่ 1 · สำหรับ Sale · เลขที่คำร้องออกจากปีที่ทำงาน',`<div class="ncr-grid jb-grid">
         ${f('workYear','ปีที่ทำงาน (ค.ศ.) <b class="req">*</b>',`<select id="jb-workYear" name="workYear"${yLock?' disabled title="ล็อกตามเลข PN ที่ออกแล้ว"':dis}>${yrs.map(y=>`<option value="${y}"${String(y)===wy?' selected':''}>${y} (พ.ศ. ${y+543})</option>`).join('')}</select>`)}
         <div class="field"><span class="lbl">เลขที่คำร้อง (PN No.)</span><span class="jb-line" id="jbPnShow">${pnShow}</span></div>
@@ -361,6 +363,8 @@ function openJob(id){
   jbEdit.live=true;jbSideSync();jbNavSpy();
   $('#jbSave').hidden=!ed;$('#jbSave').textContent=j?'บันทึกใบรับคำร้อง':'ส่งใบรับคำร้อง (ออก PN)';$('#jbDel').hidden=!j||!isPlanner()/* deletes everything linked: Admin / Planner only (v4.76.0) */;$('#jbPrint').hidden=!j&&!ed;$('#jbPdf').hidden=!j&&!ed;/* a new request prints as a draft (user, 27 Nov 2026) */
   const ns=j?jbSheets(j).length:0;$('#jbPdfAll').hidden=!ns;$('#jbPdfAll').textContent=`PDF ทั้งชุด (${ns+1} ใบ)`;
+  /* รับงาน = a bar fixed above the footer, on screen wherever the form is scrolled (v4.85.0) */
+  const ab=$('#jbAccBar');if(ab){const acc=!!(j&&j.state==='pending'&&jbCanAccept());ab.hidden=!acc;ab.innerHTML=acc?jbAcceptHtml(j):''}
   const d=$('#jbDlg');if(!d.open)d.showModal();
   if(j&&j.state==='accepted')jbLoadPlans(j).then(()=>{if(jbEdit&&jbEdit.id===j.id){const b=$('#jbPlans');if(b)b.outerHTML=jbPlansHtml(jbById(j.id)||j)}});
   setTimeout(()=>{const x=$('#jb-customer');if(x&&ed&&!j)x.focus()},40);
@@ -446,10 +450,64 @@ function jbReviewHtml(j){
     <ul>${(r.ch||[]).map(([k,a,b])=>`<li><b>${esc(JB_LABEL[k]||k)}</b> <s>${esc(a||'—')}</s> → ${esc(b||'—')}</li>`).join('')}</ul>
     ${isPlanner()?`<div class="v-row"><button type="button" class="btn primary sm" data-job-review="push">รับทราบ + อัปเดตแผนที่ลงไว้</button><button type="button" class="btn sm" data-job-review="ok">รับทราบ (ปรับแผนเอง)</button></div><small class="hint">"อัปเดตแผน" คัดลอก ${JB_SHARED.map(k=>JB_LABEL[k]).join(' · ')} ที่เปลี่ยนไปใส่ทุกแผนของใบรับคำร้องนี้ · วันที่ คน และรายละเอียดรายวันให้ปรับเองในแผน</small>`:'<small class="hint">Planner จะเห็นรายการนี้ในหน้าใบรับคำร้องขอรับบริการสอบเทียบ (ป้าย "รอ review")</small>'}</div>`;
 }
+/* รับงาน made easier (v4.85.0, user 4 Dec 2026: "ปรับตำแหน่งของการกดรับงานให้ง่ายขึ้นกว่านี้หน่อย"; chose a button on the list card +
+   a bar fixed at the bottom of the form). Both use the same PN / note fields and jbAcceptDo. */
+const jbPnHint=j=>j.planNo?'PN ออกให้แล้วตอน Sale ส่ง · แก้เลขได้ (แถวใน Master Plan เปลี่ยนตาม)':'ระบบเสนอเลขถัดไปของปีที่ทำงาน แก้ได้';
+const jbAccFields=(j,pre)=>`<label class="jb-acf pn"><span>PN No.</span><input id="${pre}-pn" class="mono" maxlength="40" value="${esc(j.planNo||nextPlanNo(j.workYear||j.wantFrom))}" placeholder="PN-YY-NNNN" autocomplete="off" title="${esc(jbPnHint(j))}"></label>
+  <label class="jb-acf note"><span>หมายเหตุถึง Sale <small>(ไม่บังคับ)</small></span><input id="${pre}-accNote" maxlength="300" placeholder="เช่น รับได้วันที่ 20 แทน" autocomplete="off"></label>`;
 function jbAcceptHtml(j){
-  return `<div class="jb-accept"><b>${isPlanner()?'Planner':'Engineer Lab'} รับงาน${j.planNo?'':' · ออก PN No.'}</b><div class="jb-acc-row"><input id="jb-pn" class="mono" maxlength="40" value="${esc(j.planNo||nextPlanNo(j.workYear||j.wantFrom))}" aria-label="PN No." placeholder="PN-YY-NNNN">
-    <input id="jb-accNote" maxlength="300" placeholder="หมายเหตุถึง Sale (ไม่บังคับ) เช่น รับได้วันที่ 20 แทน" aria-label="หมายเหตุถึง Sale"><button type="button" class="btn primary" data-job-accept>รับงาน</button></div>
-    <small class="hint">${j.planNo?'PN ออกให้แล้วตอน Sale ส่ง · แก้เลขได้ (แถวใน Master Plan เปลี่ยนตาม)':'ระบบเสนอเลขถัดไปของปีที่ทำงาน แก้ได้'} · การรับงาน = ยืนยันว่ารับทราบแล้ว และบันทึกเวลาตอบรับ</small></div>`;
+  const f=acceptFlow(j);
+  return `<div class="jb-acb-in"><div class="jb-acb-t"><b>${isPlanner()?'Planner':'Engineer Lab'} รับงาน</b><span>${flowChip(f)} ${esc(f?f[1]:'')}</span></div>
+    ${jbAccFields(j,'jb')}<button type="button" class="btn primary jb-acb-go" data-job-accept>✓ รับงาน</button></div>
+    <p class="jb-acb-err" id="jbAccErr" role="alert" hidden></p>`;
+}
+/* the write of รับงาน — returns the accepted copy, or false (the message goes to err) */
+async function jbAcceptDo(j,pnIn,noteIn,err){
+  const pn=cleanPlan(pnIn||'');
+  if(!PLAN_RE.test(pn)){err('PN No. ต้องเป็นรูปแบบ PN-YY-NNNN เช่น PN-26-0015','pn');return false}
+  const dup=S.jobs.find(o=>o.id!==j.id&&o.planNo===pn&&o.state!=='cancelled');if(dup){err(`PN ${pn} ใช้กับใบรับคำร้องของ ${dup.customer||'ลูกค้าอื่น'} แล้ว`,'pn');return false}
+  const now=new Date().toISOString();const note=String(noteIn||'').trim().slice(0,300);const was=j.planNo||'';
+  try{await Store.update('jobs',j.id,{state:'accepted',planNo:pn,acceptedAt:now,acceptedBy:S.me||null,acceptNote:note,updatedAt:now,updatedBy:S.me||null});
+    const x=Object.assign({},j,{state:'accepted',planNo:pn,acceptedAt:now,acceptedBy:S.me||null,acceptNote:note});const f=acceptFlow(x);
+    toast(`รับงาน ${pn} แล้ว${f?` · ${FLOW[f[0]].th} (${f[1]})`:''}`);
+    /* another PN typed: the Master Plan rows sent under the old one follow (mp-jobs.js), then the meters are sent again */
+    if(was&&was!==pn&&typeof mpjRenamePn==='function')await mpjRenamePn(was,pn,String(j.wantFrom||ymd(new Date())).slice(0,7));
+    if(typeof jbToMp==='function')jbToMp(x);/* meters → Master Plan */
+    return x}
+  catch(e){err(errText(e));noteWriteError(e);return false}
+}
+/* the quick accept dialog of a list card: the request in brief + PN + note, without opening the whole form */
+function jbQuickAcc(id){
+  const j=jbById(id);if(!j||!jbCanAccept()||j.state!=='pending')return;
+  let d=$('#jbQAccDlg');
+  if(!d){d=document.createElement('dialog');d.id='jbQAccDlg';d.className='confirm-dlg jbq-dlg';d.setAttribute('aria-labelledby','jbqT');document.body.appendChild(d);
+    d.addEventListener('click',e=>{const b=e.target.closest('[data-jbq]');if(!b){if(e.target===d)d.close();return}const k=b.dataset.jbq;
+      if(k==='ok'){jbQuickGo(d);return}d.close();if(k==='open')openJob(d._id)});
+    d.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();jbQuickGo(d)}})}
+  d._id=id;d._busy=false;const k=jbKinds(j);const f=acceptFlow(j);const lead=jbLead(j);
+  const svc=jbSvcList(j.svcType).map(v=>(JB_SVC.find(x=>x[0]===v)||[])[1]).filter(Boolean).join(' + ');
+  const tags=(j.items||[]).map(it=>String(it.tag||'').trim()).filter(Boolean);
+  const row=(dt,dd)=>`<div><dt>${dt}</dt><dd>${dd}</dd></div>`;
+  d.innerHTML=`<div class="jbq-wrap">
+    <header class="jbq-hd"><div><h2 id="jbqT">รับงาน <span class="mono">${esc(jbNo(j))}</span></h2><p>${esc(j.customer||'—')}${j.location?' · '+esc(j.location):''}</p></div>${flowChip(f)}</header>
+    <dl class="jbq-dl">${row('Sale',esc(j.sale||'—'))}${row('บริการ',esc(svc||'—'))}
+      ${row('เครื่อง',`${[k.fm?`Flow Meter ${k.fm}`:'',k.ins?`Instrument ${k.ins}`:''].filter(Boolean).join(' · ')||'ยังไม่มีเครื่อง'}${tags.length?`<small>${esc(tags.slice(0,6).join(', '))}${tags.length>6?` และอีก ${tags.length-6}`:''}</small>`:''}`)}
+      ${row('ลูกค้าต้องการ',`${esc(jbWant(j))}${lead!=null?`<small class="${jbShort(j)?'bad':''}">${lead<0?'ส่งหลังวันงาน':`ล่วงหน้า ${lead} วันทำงาน`}</small>`:''}`)}
+      ${row('รับคำร้อง',`${esc(jbWhen(j.bookedAt))}${f?`<small class="${f[0]==='delay'?'bad':''}">${esc(f[1])}</small>`:''}`)}</dl>
+    ${j.detail?`<p class="jbq-det">${esc(j.detail)}</p>`:''}
+    <div class="jbq-f">${jbAccFields(j,'jbq')}</div><p class="hint jbq-hint">${esc(jbPnHint(j))} · การรับงาน = ยืนยันว่ารับทราบแล้ว และบันทึกเวลาตอบรับ</p>
+    <p class="jb-acb-err" id="jbqErr" role="alert" hidden></p>
+    <div class="confirm-act"><button type="button" class="btn" data-jbq="close">ยกเลิก</button><button type="button" class="btn" data-jbq="open">ดูใบรับคำร้องเต็ม</button><button type="button" class="btn primary" data-jbq="ok">✓ รับงาน</button></div></div>`;
+  d.showModal();setTimeout(()=>{const b=d.querySelector('[data-jbq="ok"]');if(b)b.focus()},30);
+}
+async function jbQuickGo(d){
+  if(d._busy)return;const j=jbById(d._id);if(!j||j.state!=='pending'){d.close();return}
+  const ok=d.querySelector('[data-jbq="ok"]');const e=d.querySelector('#jbqErr');
+  const err=(m,at)=>{e.textContent=m;e.hidden=!m;if(at==='pn'){const p=d.querySelector('#jbq-pn');if(p)p.focus()}};
+  err('');d._busy=true;ok.disabled=true;
+  const x=await jbAcceptDo(j,(d.querySelector('#jbq-pn')||{}).value,(d.querySelector('#jbq-accNote')||{}).value,err);
+  d._busy=false;ok.disabled=false;if(!x)return;
+  d.close();if(typeof fillJobs==='function')fillJobs();jbAccAsk(x)/* ลงแผนงานเลยไหม */;
 }
 function jbPlansHtml(j){
   const ps=jbPlans(j);
@@ -646,20 +704,14 @@ async function jbRejectItem(i,btn){
   const now=new Date().toISOString();const res=await jbItemPut(i,{jobReq:Object.assign({},it.jobReq,{st:'no',ans:w,ansAt:now,ansBy:S.me||null})},btn);
   if(res)toast(`ไม่อนุมัติเปิด JOB ของ ${it.tag} แล้ว`);
 }
-async function acceptJob(){
-  const j=jbEdit&&jbById(jbEdit.id);if(!j||!jbCanAccept()||j.state!=='pending')return;
-  const pn=cleanPlan(($('#jb-pn')||{}).value);
-  if(!PLAN_RE.test(pn)){jbErr('PN No. ต้องเป็นรูปแบบ PN-YY-NNNN เช่น PN-26-0015');$('#jb-pn').focus();return}
-  const dup=S.jobs.find(o=>o.id!==j.id&&o.planNo===pn&&o.state!=='cancelled');if(dup){jbErr(`PN ${pn} ใช้กับใบรับคำร้องของ ${dup.customer||'ลูกค้าอื่น'} แล้ว`);$('#jb-pn').focus();return}
-  const now=new Date().toISOString();const note=String(($('#jb-accNote')||{}).value||'').trim().slice(0,300);const was=j.planNo||'';
-  try{await Store.update('jobs',j.id,{state:'accepted',planNo:pn,acceptedAt:now,acceptedBy:S.me||null,acceptNote:note,updatedAt:now,updatedBy:S.me||null});
-    const f=acceptFlow(Object.assign({},j,{state:'accepted',acceptedAt:now}));
-    toast(`รับงาน ${pn} แล้ว · ${FLOW[f[0]].th} (${f[1]})`);openJob(j.id);
-    /* the Planner typed another PN: the Master Plan rows sent under the old one follow (mp-jobs.js), then the meters are sent again */
-    if(was&&was!==pn&&typeof mpjRenamePn==='function')await mpjRenamePn(was,pn,String(j.wantFrom||ymd(new Date())).slice(0,7));
-    if(typeof jbToMp==='function')jbToMp(Object.assign({},j,{state:'accepted',planNo:pn}))/* meters → Master Plan */
-    jbAccAsk(Object.assign({},j,{state:'accepted',planNo:pn}))/* ลงแผนงานเลยไหม */}
-  catch(err){jbErr(errText(err));noteWriteError(err)}
+async function acceptJob(btn){
+  const j=jbEdit&&jbById(jbEdit.id);if(!j||!jbCanAccept()||j.state!=='pending'||(btn&&btn.disabled))return;
+  const e=$('#jbAccErr');const err=(m,at)=>{if(e){e.textContent=m;e.hidden=!m}else if(m)jbErr(m);if(at==='pn'){const p=$('#jb-pn');if(p)p.focus()}};
+  err('');if(btn)btn.disabled=true;
+  const x=await jbAcceptDo(j,($('#jb-pn')||{}).value,($('#jb-accNote')||{}).value,err);
+  if(btn)btn.disabled=false;if(!x)return;
+  if($('#jbDlg').open&&jbEdit&&jbEdit.id===j.id)openJob(j.id);
+  jbAccAsk(x)/* ลงแผนงานเลยไหม */;
 }
 async function reviewJob(push){
   const j=jbEdit&&jbById(jbEdit.id);if(!j||!isPlanner()||!jbNeedsReview(j))return;
@@ -975,10 +1027,11 @@ function jobKpiSection(){
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
   const nw=e.target.closest('[data-job-new]');if(nw){openJob(null);return}
+  const qa=e.target.closest('[data-jb-qacc]');if(qa){jbQuickAcc(qa.dataset.jbQacc);return}/* before data-job-open: the button sits on the card */
   const op=e.target.closest('[data-job-open]');if(op){openJob(op.dataset.jobOpen);return}
   const tb=e.target.closest('[data-jb-tab]');if(tb){S.jbF.tab=tb.dataset.jbTab;if(S.jbF.view==='kpi')S.jbF.view='list';render();return}
   const vw=e.target.closest('[data-jb-view]');if(vw){S.jbF.view=vw.dataset.jbView;render();return}
-  if(e.target.closest('[data-job-accept]')){acceptJob();return}
+  const ac=e.target.closest('[data-job-accept]');if(ac){acceptJob(ac);return}
   const rv=e.target.closest('[data-job-review]');if(rv){reviewJob(rv.dataset.jobReview==='push');return}
   if(e.target.closest('[data-job-cancel]')){cancelJob();return}
   if(e.target.closest('[data-job-plan]')){planFromJob();return}
@@ -1024,7 +1077,7 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target.id==='jbForm'){e.preventDefault();saveJob()}});
 /* Enter in the PN box accepts the job instead of saving the form */
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='jb-pn'||e.target.id==='jb-accNote')){e.preventDefault();acceptJob()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='jb-pn'||e.target.id==='jb-accNote')){e.preventDefault();acceptJob($('#jbAccBar [data-job-accept]'))}});
 document.addEventListener('close',e=>{if(e.target&&e.target.id==='jbDlg'&&S.view==='jobs')render()},true);
 
 /* ---------- นำเข้าจาก Excel: the UUT list (user, 1 Dec 2026: "ในใบคำร้อง ให้เพิ่มปุ่มนำเข้าจาก excel เพื่อ add ข้อมูล รายการเครื่องที่ส่งสอบเทียบ";

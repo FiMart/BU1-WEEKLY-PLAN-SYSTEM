@@ -24,9 +24,9 @@ function exactPending(){
   return S.staff.filter(p=>!linkedEmp(p.id)).map(p=>{const s=linkSuggest(p);return s.kind==='exact'&&s.list.length===1&&!used.has(s.list[0].emp_code)?{p,e:s.list[0]}:null}).filter(Boolean);
 }
 function drawLink(){
-  const b=$('#sfBody');sfLoad('emps',loadEmps);loadSafety();
-  if(SF.err.emps&&!SF.emps){b.innerHTML=sfError(SF.err.emps);return}
-  if(!SAFE.ready||!SF.emps){b.innerHTML=SAFE.err?sfError(SAFE.err):loading();return}
+  sfLoad('emps',loadEmps);loadSafety();
+  if(SF.err.emps&&!SF.emps){sfPut('',sfError(SF.err.emps));return}
+  if(!SAFE.ready||!SF.emps){sfPut('',SAFE.err?sfError(SAFE.err):loading());return}
   const people=S.staff.slice().sort((a,b)=>(a.active===false)-(b.active===false)||sortPeople(a,b));
   const linked=people.filter(p=>linkedEmp(p.id)).length;const can=sfCanLink();const bulk=can?exactPending():[];
   const owner=new Map();SAFE.empOf.forEach((e,pid)=>owner.set(e,pid));
@@ -35,18 +35,13 @@ function drawLink(){
   const list=people.filter(p=>(S.sfl.filter==='all'||(S.sfl.filter==='todo'?!linkedEmp(p.id):!!linkedEmp(p.id)))&&(!q||norm(p.name+' '+p.role+' '+linkedEmp(p.id)).includes(q)));
   /* the full HR list goes into a row's dropdown only when it is opened (dozens of rows × the whole HR list made every redraw slow) */
   const opt=(e,cur,pid)=>{const o=owner.get(e.emp_code);return `<option value="${esc(e.emp_code)}"${e.emp_code===cur?' selected':''}>${esc(e.full_name)} · ${esc(e.emp_code)}${o&&o!==pid?` (จับคู่กับ ${esc(staffName(o))} แล้ว)`:''}</option>`};
-  b.innerHTML=`<section class="panel sf-hero sf-link-hero">
-      <div class="sf-hero-t"><small>Team Service ↔ ทะเบียนพนักงาน HR</small><h3>จับคู่พนักงานกับ Safety</h3>
-        <p>ระบบเช็คบัตรเข้าพื้นที่ได้เฉพาะคนที่จับคู่กับรหัสพนักงาน HR แล้ว · ระบบแนะนำจากชื่อ แต่ต้องตรวจและยืนยันทีละคน (คนชื่อซ้ำกันระบบเดาเองไม่ได้)</p></div>
-      <div class="sf-hero-n"><span>จับคู่แล้ว</span><b>${linked}<small> / ${people.length} คน</small></b><div class="sf-bar"><i class="k-ok" style="width:${people.length?linked/people.length*100:0}%"></i></div></div>
-    </section>
-    ${can?'':`<p class="hint">${esc(isReadOnly()?'โหมดอ่านอย่างเดียว ยังบันทึกการจับคู่ไม่ได้':'ดูได้อย่างเดียว · การจับคู่ทำได้เฉพาะผู้ดูแลระบบและผู้วางแผน (Planer)')}</p>`}
-    <section class="panel sf-list">
-      <div class="sf-list-h">
-        <div class="seg" role="radiogroup" aria-label="แสดง">${[['todo','ยังไม่จับคู่',people.length-linked],['done','จับคู่แล้ว',linked],['all','ทั้งหมด',people.length]].map(([v,l,n])=>`<label><input type="radio" name="sfl-filter" value="${v}"${S.sfl.filter===v?' checked':''}><span>${l} <b>${n}</b></span></label>`).join('')}</div>
-        <input type="search" id="sfl-q" placeholder="ค้นหาชื่อพนักงาน" value="${esc(S.sfl.q)}" autocomplete="off" aria-label="ค้นหาชื่อพนักงาน">
-        ${bulk.length?`<button type="button" class="btn sm" data-sf="link-bulk">ยืนยันชื่อที่ตรงกันทุกตัวอักษร (${bulk.length} คน)</button>`:''}
-      </div>
+  /* v4.86.0: counters + search in the page bar, progress beside the list */
+  const head=`<div class="jbl-stats sfr-stats" role="group" aria-label="แสดง">${[['todo','ยังไม่จับคู่',people.length-linked,people.length-linked?'เช็คบัตรไม่ได้':'',people.length-linked?'warnt':''],['done','จับคู่แล้ว',linked],['all','ทั้งหมด',people.length]].map(x=>sfSt('data-sfl-f',S.sfl.filter,x)).join('')}</div>
+    <div class="jbl-tools">${sfQ('sfl-q','ค้นหาชื่อพนักงาน',S.sfl.q)}${bulk.length?`<button type="button" class="btn" data-sf="link-bulk">ยืนยันชื่อที่ตรงกันทุกตัวอักษร (${bulk.length} คน)</button>`:''}</div>`;
+  sfPut(head,`<div class="sfr-lkh"><div><b>Team Service ↔ ทะเบียนพนักงาน HR</b><span>ระบบเช็คบัตรเข้าพื้นที่ได้เฉพาะคนที่จับคู่กับรหัสพนักงาน HR แล้ว · ระบบแนะนำจากชื่อ แต่ต้องตรวจและยืนยันทีละคน (คนชื่อซ้ำกันระบบเดาเองไม่ได้)</span>
+        ${can?'':`<span class="hint">${esc(isReadOnly()?'โหมดอ่านอย่างเดียว ยังบันทึกการจับคู่ไม่ได้':'ดูได้อย่างเดียว · การจับคู่ทำได้เฉพาะผู้ดูแลระบบและผู้วางแผน (Planer)')}</span>`}</div>
+      <div class="sfr-hn"><span>จับคู่แล้ว</span><b>${linked}<small> / ${people.length} คน</small></b><div class="sf-bar"><i class="k-ok" style="width:${people.length?linked/people.length*100:0}%"></i></div></div></div>
+    <section class="mp-card sfr-tbl">
       <div class="scroll-x plain"><table class="list sf-table sf-link"><thead><tr><th>พนักงานในแผน (Team Service)</th><th>รหัสพนักงาน HR</th><th>สถานะ</th></tr></thead><tbody>
       ${list.map(p=>{const cur=linkedEmp(p.id);const e=cur&&empBy.get(cur);const row=linkRow(p.id);const s=cur?null:linkSuggest(p);
         const sug=s&&s.list.filter(x=>!owner.has(x.emp_code));
@@ -60,7 +55,7 @@ function drawLink(){
           <td>${cur?`${sfPill('ok','จับคู่แล้ว')}${row&&row.verified_by?`<span class="sub">โดย ${esc(String(row.verified_by).split('@')[0])}${row.verified_at?' · '+esc(sfDate(row.verified_at)):''}</span>`:''}`
             :sug&&sug.length?sfPill('warn',s.kind==='exact'?'มีชื่อที่ตรงกัน':`ชื่อต้นตรงกัน ${sug.length} คน`):sfPill('none','ยังไม่จับคู่')}</td></tr>`}).join('')
         ||`<tr><td colspan="3" class="hint" style="padding:22px 14px">${people.length?'ไม่มีรายชื่อที่ตรงกับตัวกรอง':'ยังไม่มีรายชื่อพนักงาน'}</td></tr>`}
-      </tbody></table></div></section>`;
+      </tbody></table></div></section>`);
 }
 async function saveLink(pid,emp){
   if(!sfCanLink()){toast(isReadOnly()?'โหมดอ่านอย่างเดียว ยังบันทึกการจับคู่ไม่ได้':'การจับคู่ทำได้เฉพาะผู้ดูแลระบบและผู้วางแผน');return false}
@@ -102,8 +97,9 @@ document.addEventListener('change',async e=>{const t=e.target;
   if(t.dataset&&t.dataset.linkPid!==undefined){t.disabled=true;const ok=await saveLink(t.dataset.linkPid,t.value);
     if(ok){toast(t.value?`จับคู่ ${staffName(t.dataset.linkPid)} กับ ${t.value} แล้ว`:`ยกเลิกการจับคู่ ${staffName(t.dataset.linkPid)} แล้ว`);linkSyncSoon()}fillSafety()}
 });
-document.addEventListener('input',e=>{if(e.target.id==='sfl-q'){S.sfl.q=e.target.value;const pos=e.target.selectionStart;fillSafety();const i=$('#sfl-q');if(i){i.focus();i.setSelectionRange(pos,pos)}}});
+document.addEventListener('input',e=>{if(e.target.id==='sfl-q'){S.sfl.q=e.target.value;sfQRedraw(e.target,fillSafety)}});
 document.addEventListener('click',async e=>{
+  const lf=e.target.closest('[data-sfl-f]');if(lf){S.sfl.filter=lf.dataset.sflF;fillSafety();return}
   if(e.target.closest('[data-sf-golink]')){if(dlg.open)dlg.close();S.sf.tab='link';S.sfl.filter='todo';goView('safety');window.scrollTo(0,0);return}
   const u=e.target.closest('[data-link-use]');if(u){const [pid,emp]=u.dataset.linkUse.split('|');if(await saveLink(pid,emp)){toast(`จับคู่ ${staffName(pid)} กับ ${emp} แล้ว`);linkSyncSoon()}fillSafety();return}
   if(e.target.closest('[data-sf="link-bulk"]'))linkBulk();
